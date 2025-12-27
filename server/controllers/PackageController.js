@@ -48,8 +48,8 @@ class PackageController {
             queryParams.push(limit, offset);
             const packagesQuery = `
         SELECT 
-          p.id, p.name, p.description, p.price, p.duration_months, p.features,
-          p.branch_id, p.is_active, p.created_at, p.updated_at,
+          p.id, p.name, p.description, p.base_price, p.duration_days, p.description as features,
+          p.branch_id, p.status, p.created_at,
           gb.name as branch_name
         FROM packages p
         LEFT JOIN gym_branches gb ON p.branch_id = gb.id
@@ -64,14 +64,13 @@ class PackageController {
                 id: pkg.id,
                 name: pkg.name,
                 description: pkg.description,
-                price: parseFloat(pkg.price),
-                durationMonths: pkg.duration_months,
+                basePrice: parseFloat(pkg.base_price),
+                durationDays: pkg.duration_days,
                 features: pkg.features,
                 branchId: pkg.branch_id,
                 branchName: pkg.branch_name,
-                isActive: pkg.is_active,
+                status: pkg.status,
                 createdAt: pkg.created_at,
-                updatedAt: pkg.updated_at,
             })), {
                 page: parseInt(page),
                 limit: parseInt(limit),
@@ -155,22 +154,22 @@ class PackageController {
             const {
                 name,
                 description,
-                price,
-                durationMonths,
-                features,
+                basePrice,
+                durationDays,
                 branchId,
+                status = true,
             } = req.body;
 
             // Validation
-            if (!name || !price || !durationMonths) {
+            if (!name || !basePrice || !durationDays) {
                 throw new ValidationError('Name, price, and duration are required');
             }
 
-            if (price <= 0) {
+            if (basePrice <= 0) {
                 throw new ValidationError('Price must be greater than 0');
             }
 
-            if (durationMonths <= 0) {
+            if (durationDays <= 0) {
                 throw new ValidationError('Duration must be greater than 0');
             }
 
@@ -179,16 +178,14 @@ class PackageController {
             if (req.user.role !== 'super_admin') {
                 // Branch Managers can only create for their own branch
                 targetBranchId = req.user.home_branch_id;
-            } else if (!branchId) {
-                throw new ValidationError('Branch ID is required for Super Admin');
             }
 
             const result = await pool.query(
                 `INSERT INTO packages (
-          name, description, price, duration_months, features, branch_id, is_active
-        ) VALUES ($1, $2, $3, $4, $5, $6, true)
-        RETURNING id, name, description, price, duration_months, features, branch_id, is_active, created_at`,
-                [name, description || null, price, durationMonths, features || null, targetBranchId]
+          name, description, base_price, duration_days, branch_id, status
+        ) VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, name, description, base_price, duration_days, branch_id, status, created_at`,
+                [name, description || null, basePrice, durationDays, targetBranchId || null, status]
             );
 
             const pkg = result.rows[0];
@@ -197,11 +194,10 @@ class PackageController {
                 id: pkg.id,
                 name: pkg.name,
                 description: pkg.description,
-                price: parseFloat(pkg.price),
-                durationMonths: pkg.duration_months,
-                features: pkg.features,
+                basePrice: parseFloat(pkg.base_price),
+                durationDays: pkg.duration_days,
                 branchId: pkg.branch_id,
-                isActive: pkg.is_active,
+                status: pkg.status,
                 createdAt: pkg.created_at,
             }, 'Package created successfully', 201);
 
@@ -224,10 +220,9 @@ class PackageController {
             const {
                 name,
                 description,
-                price,
-                durationMonths,
-                features,
-                isActive,
+                basePrice,
+                durationDays,
+                status,
             } = req.body;
 
             // Check if package exists and user has permission
@@ -241,16 +236,16 @@ class PackageController {
             }
 
             // Permission check
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== checkResult.rows[0].branch_id) {
+            if (req.user.role !== 'super_admin' && checkResult.rows[0].branch_id && req.user.home_branch_id !== checkResult.rows[0].branch_id) {
                 throw new ForbiddenError('You can only update packages from your branch');
             }
 
             // Validate price and duration if provided
-            if (price !== undefined && price <= 0) {
+            if (basePrice !== undefined && basePrice <= 0) {
                 throw new ValidationError('Price must be greater than 0');
             }
 
-            if (durationMonths !== undefined && durationMonths <= 0) {
+            if (durationDays !== undefined && durationDays <= 0) {
                 throw new ValidationError('Duration must be greater than 0');
             }
 
@@ -258,14 +253,12 @@ class PackageController {
                 `UPDATE packages SET
           name = COALESCE($1, name),
           description = $2,
-          price = COALESCE($3, price),
-          duration_months = COALESCE($4, duration_months),
-          features = $5,
-          is_active = COALESCE($6, is_active),
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = $7
-        RETURNING id, name, description, price, duration_months, features, is_active, updated_at`,
-                [name, description || null, price, durationMonths, features || null, isActive, id]
+          base_price = COALESCE($3, base_price),
+          duration_days = COALESCE($4, duration_days),
+          status = COALESCE($5, status)
+        WHERE id = $6
+        RETURNING id, name, description, base_price, duration_days, status`,
+                [name, description || null, basePrice, durationDays, status, id]
             );
 
             const pkg = result.rows[0];
@@ -274,11 +267,9 @@ class PackageController {
                 id: pkg.id,
                 name: pkg.name,
                 description: pkg.description,
-                price: parseFloat(pkg.price),
-                durationMonths: pkg.duration_months,
-                features: pkg.features,
-                isActive: pkg.is_active,
-                updatedAt: pkg.updated_at,
+                basePrice: parseFloat(pkg.base_price),
+                durationDays: pkg.duration_days,
+                status: pkg.status,
             }, 'Package updated successfully');
 
         } catch (err) {
@@ -326,7 +317,7 @@ class PackageController {
 
             // Soft delete
             const result = await pool.query(
-                `UPDATE packages SET is_active = false, updated_at = CURRENT_TIMESTAMP
+                `UPDATE packages SET status = false
          WHERE id = $1
          RETURNING id`,
                 [id]
