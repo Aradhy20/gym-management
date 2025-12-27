@@ -1,0 +1,59 @@
+import apiClient from './apiClient';
+
+/**
+ * Member API Service
+ */
+const memberService = {
+    /**
+     * Create new member
+     * @param {Object} memberData 
+     * @returns {Promise}
+     */
+    create: async (memberData) => {
+        const response = await apiClient.post('/members', memberData);
+        return response.data;
+    },
+
+    /**
+     * Get all members with pagination and filters
+     * @param {Object} params - { page, limit, search, memberType, branchId }
+     * @returns {Promise}
+     */
+    getAll: async (params = {}) => {
+        const response = await apiClient.get('/members', { params });
+        return response.data;
+    },
+
+    /**
+     * Get member by ID
+     * @param {number} id 
+     * @returns {Promise}
+     */
+    getById: async (id) => {
+        const response = await apiClient.get(`/members/${id}`);
+        return response.data;
+    },
+
+    /**
+     * Update member
+     * @param {number} id 
+     * @param {Object} memberData 
+     * @returns {Promise}
+     */
+    update: async (id, memberData) => {
+        const response = await apiClient.put(`/members/${id}`, memberData);
+        return response.data;
+    },
+
+    /**
+     * Delete (deactivate) member
+     * @param {number} id 
+     * @returns {Promise}
+     */
+    delete: async (id) => {
+        const response = await apiClient.delete(`/members/${id}`);
+        return response.data;
+    },
+};
+
+export default memberService;

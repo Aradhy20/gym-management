@@ -1,0 +1,114 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const path = require('path');
+require('dotenv').config();
+
+// Import routes
+const authRoutes = require('./routes/auth.routes');
+const memberRoutes = require('./routes/member.routes');
+const branchRoutes = require('./routes/branch.routes');
+const packageRoutes = require('./routes/package.routes');
+const subscriptionRoutes = require('./routes/subscription.routes');
+const paymentRoutes = require('./routes/payment.routes');
+const biometricsRoutes = require('./routes/biometrics.routes');
+const dietRoutes = require('./routes/diet.routes');
+const workoutRoutes = require('./routes/workout.routes');
+const dashboardRoutes = require('./routes/dashboard.routes');
+
+// Import database connection (this will test the connection)
+const pool = require('./config/db');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Middleware
+app.use(helmet()); // Security headers
+app.use(cors({
+    origin: ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:5000'],
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+app.use(morgan('dev')); // Logging
+app.use(express.json()); // Parse JSON bodies
+app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies
+
+// Serve uploaded files with CORS headers
+app.use('/uploads', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+});
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Health check route
+app.get('/health', (req, res) => {
+    res.json({
+        success: true,
+        message: 'Server is running',
+        timestamp: new Date().toISOString(),
+    });
+});
+
+// API Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/members', memberRoutes);
+app.use('/api/branches', branchRoutes);
+app.use('/api/packages', packageRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api', paymentRoutes);
+app.use('/api/biometrics', biometricsRoutes);
+app.use('/api/diet', dietRoutes);
+app.use('/api/workout', workoutRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+
+
+// 404 handler
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        message: 'Route not found',
+    });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+    console.error('Global error:', err);
+    res.status(err.statusCode || 500).json({
+        success: false,
+        message: err.message || 'Internal server error',
+        ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+    });
+});
+
+// Start server
+app.listen(PORT, () => {
+    console.log('');
+    console.log('==============================================');
+    console.log('  🏋️ University Gym ERP - Backend Server');
+    console.log('==============================================');
+    console.log(`  🚀 Server running on port ${PORT}`);
+    console.log(`  🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`  🔗 Health check: http://localhost:${PORT}/health`);
+    console.log(`  📡 API base: http://localhost:${PORT}/api`);
+    console.log('==============================================');
+    console.log('');
+});
+
+// Graceful shutdown
+process.on('SIGTERM', async () => {
+    console.log('SIGTERM received, closing server gracefully...');
+    await pool.end();
+    process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+    console.log('SIGINT received, closing server gracefully...');
+    await pool.end();
+    process.exit(0);
+});
+
+module.exports = app;

@@ -1,0 +1,107 @@
+import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import ProtectedRoute from "./components/ProtectedRoute";
+import RouteScrollToTop from "./helper/RouteScrollToTop";
+
+// Gym ERP Pages
+import Login from "./pages/gym/Login";
+import Dashboard from "./pages/gym/Dashboard";
+import Unauthorized from "./pages/gym/Unauthorized";
+import MemberRegistration from "./pages/gym/MemberRegistration";
+import MemberList from "./pages/gym/MemberList";
+import MemberProfile from "./pages/gym/MemberProfile";
+import MyProfile from "./pages/gym/MyProfile";
+import PackageList from "./pages/gym/PackageList";
+
+// Gym Layout
+import GymLayout from "./components/GymLayout";
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <RouteScrollToTop />
+        <Routes>
+          {/* Public Route */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/unauthorized" element={<Unauthorized />} />
+
+          {/* Protected Routes - Gym ERP */}
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <Dashboard />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/members/register"
+            element={
+              <ProtectedRoute allowedRoles={["super_admin", "branch_manager"]}>
+                <GymLayout>
+                  <MemberRegistration />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/members"
+            element={
+              <ProtectedRoute allowedRoles={["super_admin", "branch_manager"]}>
+                <GymLayout>
+                  <MemberList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/members/:id"
+            element={
+              <ProtectedRoute allowedRoles={["super_admin", "branch_manager"]}>
+                <GymLayout>
+                  <MemberProfile />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/my-profile"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <MyProfile />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/packages"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <PackageList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Root redirect */}
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+          {/* Catch all - redirect to dashboard */}
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;
