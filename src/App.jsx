@@ -12,6 +12,7 @@ import MemberList from "./pages/gym/MemberList";
 import MemberProfile from "./pages/gym/MemberProfile";
 import MyProfile from "./pages/gym/MyProfile";
 import PackageList from "./pages/gym/PackageList";
+import SubscriptionList from "./pages/gym/SubscriptionList";
 
 // Gym Layout
 import GymLayout from "./components/GymLayout";
@@ -88,6 +89,17 @@ function App() {
               <ProtectedRoute>
                 <GymLayout>
                   <PackageList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/subscriptions"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <SubscriptionList />
                 </GymLayout>
               </ProtectedRoute>
             }

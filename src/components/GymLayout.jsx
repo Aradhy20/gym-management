@@ -150,6 +150,20 @@ const GymLayout = ({ children }) => {
                 <span>Packages</span>
               </Link>
             </li>
+
+            {/* Subscriptions Link */}
+            <li>
+              <Link
+                to="/subscriptions"
+                className="d-flex align-items-center gap-2"
+              >
+                <Icon
+                  icon="solar:card-recive-linear"
+                  className="icon text-lg"
+                />
+                <span>Subscriptions</span>
+              </Link>
+            </li>
           </ul>
         </div>
       </aside>
