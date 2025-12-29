@@ -37,7 +37,7 @@ class SubscriptionController {
 
             // Member filter
             if (memberId) {
-                const memberFilter = whereClause ? `AND s.member_id = $${paramIndex}` : `WHERE s.member_id = $${paramIndex}`;
+                const memberFilter = whereClause ? `AND s.user_id = $${paramIndex}` : `WHERE s.user_id = $${paramIndex}`;
                 whereClause += memberFilter;
                 queryParams.push(memberId);
                 paramIndex++;
@@ -57,12 +57,12 @@ class SubscriptionController {
             queryParams.push(limit, offset);
             const subsQuery = `
         SELECT 
-          s.id, s.member_id, s.package_id, s.start_date, s.end_date,
-          s.status, s.payment_status, s.freeze_days_remaining, s.created_at,
+          s.id, s.user_id, s.package_id, s.start_date, s.end_date,
+          s.status, s.created_at,
           u.first_name, u.last_name, u.email,
-          p.name as package_name, p.price, p.duration_months
+          p.name as package_name, p.base_price, p.duration_days
         FROM subscriptions s
-        JOIN users u ON s.member_id = u.id
+        JOIN users u ON s.user_id = u.id
         JOIN packages p ON s.package_id = p.id
         ${whereClause}
         ORDER BY s.created_at DESC
@@ -73,18 +73,16 @@ class SubscriptionController {
 
             return paginated(res, subscriptions.rows.map(sub => ({
                 id: sub.id,
-                memberId: sub.member_id,
+                memberId: sub.user_id,
                 memberName: `${sub.first_name} ${sub.last_name}`,
                 memberEmail: sub.email,
                 packageId: sub.package_id,
                 packageName: sub.package_name,
-                price: parseFloat(sub.price),
-                durationMonths: sub.duration_months,
+                price: parseFloat(sub.base_price),
+                durationDays: sub.duration_days,
                 startDate: sub.start_date,
                 endDate: sub.end_date,
                 status: sub.status,
-                paymentStatus: sub.payment_status,
-                freezeDaysRemaining: sub.freeze_days_remaining,
                 createdAt: sub.created_at,
             })), {
                 page: parseInt(page),
@@ -108,12 +106,12 @@ class SubscriptionController {
 
             const result = await pool.query(
                 `SELECT 
-          s.id, s.member_id, s.package_id, s.start_date, s.end_date,
-          s.status, s.payment_status, s.freeze_days_remaining, s.created_at, s.updated_at,
+          s.id, s.user_id, s.package_id, s.start_date, s.end_date,
+          s.status, s.created_at,
           u.first_name, u.last_name, u.email, u.phone,
-          p.name as package_name, p.price, p.duration_months, p.features, p.branch_id
+          p.name as package_name, p.base_price, p.duration_days, p.description, p.branch_id
         FROM subscriptions s
-        JOIN users u ON s.member_id = u.id
+        JOIN users u ON s.user_id = u.id
         JOIN packages p ON s.package_id = p.id
         WHERE s.id = $1`,
                 [id]
@@ -142,7 +140,7 @@ class SubscriptionController {
             return success(res, {
                 id: sub.id,
                 member: {
-                    id: sub.member_id,
+                    id: sub.user_id,
                     name: `${sub.first_name} ${sub.last_name}`,
                     email: sub.email,
                     phone: sub.phone,
@@ -150,17 +148,14 @@ class SubscriptionController {
                 package: {
                     id: sub.package_id,
                     name: sub.package_name,
-                    price: parseFloat(sub.price),
-                    durationMonths: sub.duration_months,
-                    features: sub.features,
+                    price: parseFloat(sub.base_price),
+                    durationDays: sub.duration_days,
+                    description: sub.description,
                 },
                 startDate: sub.start_date,
                 endDate: sub.end_date,
                 status: sub.status,
-                paymentStatus: sub.payment_status,
-                freezeDaysRemaining: sub.freeze_days_remaining,
                 createdAt: sub.created_at,
-                updatedAt: sub.updated_at,
                 freezeHistory: freezeHistory.rows,
             });
 
@@ -188,7 +183,7 @@ class SubscriptionController {
 
             // Get package details
             const packageResult = await pool.query(
-                'SELECT id, price, duration_months, branch_id FROM packages WHERE id = $1 AND is_active = true',
+                'SELECT id, base_price, duration_days, branch_id FROM packages WHERE id = $1 AND status = true',
                 [packageId]
             );
 
@@ -217,29 +212,32 @@ class SubscriptionController {
                 throw new ValidationError('Member and package must be from the same branch');
             }
 
-            // Check for existing active subscription
-            const activeSubCheck = await pool.query(
-                `SELECT id FROM subscriptions 
-         WHERE member_id = $1 AND status = 'active'`,
+            // Check for existing active or frozen subscription
+            const existingSubCheck = await pool.query(
+                `SELECT id, status FROM subscriptions 
+         WHERE user_id = $1 AND status IN ('active', 'frozen')`,
                 [memberId]
             );
 
-            if (activeSubCheck.rows.length > 0) {
-                throw new ValidationError('Member already has an active subscription');
+            if (existingSubCheck.rows.length > 0) {
+                const status = existingSubCheck.rows[0].status;
+                throw new ValidationError(
+                    `Member already has ${status === 'active' ? 'an active' : 'a frozen'} subscription. ` +
+                    `Please ${status === 'frozen' ? 'unfreeze or cancel' : 'cancel'} the existing subscription before assigning a new one.`
+                );
             }
 
             // Calculate dates
             const start = startDate ? new Date(startDate) : new Date();
             const end = new Date(start);
-            end.setMonth(end.getMonth() + pkg.duration_months);
+            end.setDate(end.getDate() + pkg.duration_days);
 
             // Create subscription
             const subResult = await pool.query(
                 `INSERT INTO subscriptions (
-          member_id, package_id, start_date, end_date, status, 
-          payment_status, freeze_days_remaining
-        ) VALUES ($1, $2, $3, $4, 'active', 'pending', 0)
-        RETURNING id, member_id, package_id, start_date, end_date, status, payment_status, created_at`,
+          user_id, package_id, start_date, end_date, status
+        ) VALUES ($1, $2, $3, $4, 'active')
+        RETURNING id, user_id, package_id, start_date, end_date, status, created_at`,
                 [memberId, packageId, start, end]
             );
 
@@ -247,12 +245,11 @@ class SubscriptionController {
 
             return success(res, {
                 id: subscription.id,
-                memberId: subscription.member_id,
+                memberId: subscription.user_id,
                 packageId: subscription.package_id,
                 startDate: subscription.start_date,
                 endDate: subscription.end_date,
                 status: subscription.status,
-                paymentStatus: subscription.payment_status,
                 createdAt: subscription.created_at,
             }, 'Subscription created successfully', 201);
 
@@ -276,7 +273,7 @@ class SubscriptionController {
 
             // Get subscription
             const subResult = await pool.query(
-                `SELECT s.id, s.status, s.freeze_days_remaining, p.branch_id
+                `SELECT s.id, s.status, p.branch_id
          FROM subscriptions s
          JOIN packages p ON s.package_id = p.id
          WHERE s.id = $1`,
@@ -298,17 +295,18 @@ class SubscriptionController {
                 throw new ValidationError('Can only freeze active subscriptions');
             }
 
-            if (sub.freeze_days_remaining <= 0) {
-                throw new ValidationError('No freeze days remaining');
-            }
-
-            // Update subscription status
+            // Update subscription status and set frozen_start_date
             await pool.query(
-                `UPDATE subscriptions SET status = 'frozen', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
-                [id]
+                `UPDATE subscriptions 
+                 SET status = 'frozen', 
+                     frozen_start_date = CURRENT_DATE,
+                     freeze_reason = $2,
+                     updated_at = CURRENT_TIMESTAMP 
+                 WHERE id = $1`,
+                [id, reason || 'No reason provided']
             );
 
-            // Log freeze
+            // Log freeze in freeze history
             await pool.query(
                 `INSERT INTO subscription_freezes (subscription_id, freeze_date, reason)
          VALUES ($1, CURRENT_TIMESTAMP, $2)`,
@@ -371,9 +369,19 @@ class SubscriptionController {
             }
 
             const freeze = freezeResult.rows[0];
-            const freezeDate = new Date(freeze.freeze_date);
+
+            // Use DATE comparison to avoid timezone issues
+            // Calculate days frozen using date difference, not timestamp difference
+            const freezeDateStr = freeze.freeze_date;
+            const freezeDate = new Date(freezeDateStr);
             const now = new Date();
-            const daysFrozen = Math.ceil((now - freezeDate) / (1000 * 60 * 60 * 24));
+
+            // Reset time to midnight for accurate day calculation
+            const freezeDateOnly = new Date(freezeDate.getFullYear(), freezeDate.getMonth(), freezeDate.getDate());
+            const nowDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            // Calculate difference in days
+            const daysFrozen = Math.max(0, Math.ceil((nowDateOnly - freezeDateOnly) / (1000 * 60 * 60 * 24)));
 
             // Update freeze record
             await pool.query(
@@ -390,11 +398,10 @@ class SubscriptionController {
             // Update subscription
             await pool.query(
                 `UPDATE subscriptions 
-         SET status = 'active', end_date = $1, 
-             freeze_days_remaining = freeze_days_remaining - $2,
+         SET status = 'active', end_date = $1, frozen_end_date = CURRENT_DATE,
              updated_at = CURRENT_TIMESTAMP
-         WHERE id = $3`,
-                [newEndDate, daysFrozen, id]
+         WHERE id = $2`,
+                [newEndDate, id]
             );
 
             return success(res, {
@@ -423,12 +430,11 @@ class SubscriptionController {
 
             const result = await pool.query(
                 `SELECT 
-          s.id, s.package_id, s.start_date, s.end_date, s.status, 
-          s.payment_status, s.freeze_days_remaining,
-          p.name as package_name, p.price, p.duration_months, p.features
+          s.id, s.package_id, s.start_date, s.end_date, s.status,
+          p.name as package_name, p.base_price, p.duration_days, p.description
         FROM subscriptions s
         JOIN packages p ON s.package_id = p.id
-        WHERE s.member_id = $1 AND s.status = 'active'
+        WHERE s.user_id = $1 AND s.status = 'active'
         ORDER BY s.created_at DESC LIMIT 1`,
                 [memberId]
             );
@@ -444,20 +450,145 @@ class SubscriptionController {
                 package: {
                     id: sub.package_id,
                     name: sub.package_name,
-                    price: parseFloat(sub.price),
-                    durationMonths: sub.duration_months,
-                    features: sub.features,
+                    price: parseFloat(sub.base_price),
+                    durationDays: sub.duration_days,
+                    description: sub.description,
                 },
                 startDate: sub.start_date,
                 endDate: sub.end_date,
                 status: sub.status,
-                paymentStatus: sub.payment_status,
-                freezeDaysRemaining: sub.freeze_days_remaining,
             });
 
         } catch (err) {
             console.error('Get member subscription error:', err);
             return error(res, 'Failed to fetch member subscription');
+        }
+    }
+
+    /**
+     * Renew subscription
+     * POST /api/subscriptions/:id/renew
+     */
+    static async renew(req, res) {
+        try {
+            const { id } = req.params;
+            const { paymentMethod = 'cash', discountAmount = 0 } = req.body;
+
+            // Get subscription details
+            const subResult = await pool.query(
+                `SELECT s.id, s.user_id, s.package_id, s.end_date, s.status,
+                        p.name as package_name, p.base_price, p.duration_days, p.branch_id
+                 FROM subscriptions s
+                 JOIN packages p ON s.package_id = p.id
+                 WHERE s.id = $1`,
+                [id]
+            );
+
+            if (subResult.rows.length === 0) {
+                throw new NotFoundError('Subscription not found');
+            }
+
+            const sub = subResult.rows[0];
+
+            // Check permission
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+                throw new ForbiddenError('Access denied');
+            }
+
+            // Calculate new dates
+            const oldEndDate = new Date(sub.end_date);
+            const newStartDate = oldEndDate > new Date() ? oldEndDate : new Date();
+            const newEndDate = new Date(newStartDate);
+            newEndDate.setDate(newEndDate.getDate() + sub.duration_days);
+
+            const finalAmount = sub.base_price - discountAmount;
+
+            // Create new subscription
+            const renewResult = await pool.query(
+                `INSERT INTO subscriptions (
+                  user_id, package_id, start_date, end_date, status
+                ) VALUES ($1, $2, $3, $4, 'active')
+                RETURNING id, user_id, package_id, start_date, end_date, status, created_at`,
+                [sub.user_id, sub.package_id, newStartDate, newEndDate]
+            );
+
+            const newSubscription = renewResult.rows[0];
+
+            // Update old subscription to expired
+            await pool.query(
+                `UPDATE subscriptions SET status = 'expired' WHERE id = $1`,
+                [id]
+            );
+
+            return success(res, {
+                id: newSubscription.id,
+                memberId: newSubscription.user_id,
+                packageId: newSubscription.package_id,
+                startDate: newSubscription.start_date,
+                endDate: newSubscription.end_date,
+                status: newSubscription.status,
+                amount: finalAmount,
+                createdAt: newSubscription.created_at,
+            }, 'Subscription renewed successfully', 201);
+
+        } catch (err) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Renew subscription error:', err);
+            return error(res, 'Failed to renew subscription');
+        }
+    }
+
+    /**
+     * Cancel subscription
+     * DELETE /api/subscriptions/:id
+     */
+    static async cancel(req, res) {
+        try {
+            const { id } = req.params;
+            const { reason = 'No reason provided' } = req.body;
+
+            // Get subscription
+            const subResult = await pool.query(
+                `SELECT s.id, s.status, p.branch_id
+                 FROM subscriptions s
+                 JOIN packages p ON s.package_id = p.id
+                 WHERE s.id = $1`,
+                [id]
+            );
+
+            if (subResult.rows.length === 0) {
+                throw new NotFoundError('Subscription not found');
+            }
+
+            const sub = subResult.rows[0];
+
+            // Check permission
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+                throw new ForbiddenError('Access denied');
+            }
+
+            if (sub.status === 'cancelled') {
+                throw new ValidationError('Subscription already cancelled');
+            }
+
+            // Update subscription to cancelled
+            await pool.query(
+                `UPDATE subscriptions 
+                 SET status = 'cancelled'
+                 WHERE id = $1`,
+                [id]
+            );
+
+            return success(res, { id, status: 'cancelled', reason }, 'Subscription cancelled successfully');
+
+        } catch (err) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Cancel subscription error:', err);
+            return error(res, 'Failed to cancel subscription');
         }
     }
 }

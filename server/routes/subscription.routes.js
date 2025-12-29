@@ -22,6 +22,12 @@ router.post('/:id/freeze', can('subscription.update'), SubscriptionController.fr
 // Unfreeze subscription
 router.post('/:id/unfreeze', can('subscription.update'), SubscriptionController.unfreeze);
 
+// Renew subscription
+router.post('/:id/renew', can('subscription.create'), SubscriptionController.renew);
+
+// Cancel subscription (soft delete)
+router.delete('/:id', can('subscription.delete'), SubscriptionController.cancel);
+
 // Get member's active subscription
 router.get('/member/:memberId', can('subscription.read'), SubscriptionController.getMemberSubscription);
 
