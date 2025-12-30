@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { Icon } from "@iconify/react";
+import SidebarMenu from "./SidebarMenu";
 
 const GymLayout = ({ children }) => {
   const { user, logout } = useAuth();
@@ -145,102 +146,19 @@ const GymLayout = ({ children }) => {
               className="light-logo"
             />
             <img
-              src="/assets/images/logo-light.png"
+              src="/assets/images/logo.png"
               alt="Logo"
               className="dark-logo"
             />
             <img
-              src="/assets/images/logo-icon.png"
+              src="/assets/images/logo-small.png"
               alt="Logo"
               className="logo-icon"
             />
           </Link>
         </div>
         <div className="sidebar-menu-area">
-          <ul className="sidebar-menu" id="sidebar-menu">
-            <li className="sidebar-menu-group-title">Main Menu</li>
-            <li>
-              <NavLink
-                to="/dashboard"
-                className={({ isActive }) => (isActive ? "active-page" : "")}
-              >
-                <Icon
-                  icon="solar:home-smile-angle-bold"
-                  className="menu-icon"
-                />
-                <span>Dashboard</span>
-              </NavLink>
-            </li>
-
-            {/* Members Dropdown */}
-            <li className="dropdown">
-              <a href="javascript:void(0)">
-                <Icon
-                  icon="solar:users-group-rounded-bold"
-                  className="menu-icon"
-                />
-                <span>Members</span>
-              </a>
-              <ul className="sidebar-submenu">
-                <li>
-                  <NavLink
-                    to="/members/register"
-                    className={({ isActive }) =>
-                      isActive ? "active-page" : ""
-                    }
-                  >
-                    <i className="ri-circle-fill circle-icon text-primary-600 w-auto"></i>
-                    Register Member
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink
-                    to="/members"
-                    end
-                    className={({ isActive }) =>
-                      isActive ? "active-page" : ""
-                    }
-                  >
-                    <i className="ri-circle-fill circle-icon text-primary-600 w-auto"></i>
-                    View All Members
-                  </NavLink>
-                </li>
-              </ul>
-            </li>
-
-            {/* Packages Link */}
-            <li>
-              <NavLink
-                to="/packages"
-                className={({ isActive }) => (isActive ? "active-page" : "")}
-              >
-                <Icon icon="solar:box-bold" className="menu-icon" />
-                <span>Packages</span>
-              </NavLink>
-            </li>
-
-            {/* Subscriptions Link */}
-            <li>
-              <NavLink
-                to="/subscriptions"
-                className={({ isActive }) => (isActive ? "active-page" : "")}
-              >
-                <Icon icon="solar:card-recive-bold" className="menu-icon" />
-                <span>Subscriptions</span>
-              </NavLink>
-            </li>
-
-            {/* Invoices Link */}
-            <li>
-              <NavLink
-                to="/invoices"
-                className={({ isActive }) => (isActive ? "active-page" : "")}
-              >
-                <Icon icon="solar:bill-list-bold" className="menu-icon" />
-                <span>Invoices</span>
-              </NavLink>
-            </li>
-          </ul>
+          <SidebarMenu />
         </div>
       </aside>
 
@@ -303,7 +221,9 @@ const GymLayout = ({ children }) => {
                     data-bs-toggle="dropdown"
                   >
                     <img
-                      src="/assets/images/user.png"
+                      src={
+                        user?.profile_photo_url || "/assets/images/profile.png"
+                      }
                       alt="User"
                       className="w-40-px h-40-px object-fit-cover rounded-circle"
                     />

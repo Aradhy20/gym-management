@@ -16,6 +16,11 @@ import SubscriptionList from "./pages/gym/SubscriptionList";
 import InvoiceList from "./pages/gym/InvoiceList";
 import GymInvoice from "./pages/gym/GymInvoice";
 
+// RBAC Pages
+import RolesPage from "./pages/rbac/RolesPage";
+import PermissionsPage from "./pages/rbac/PermissionsPage";
+import RolePermissionsPage from "./pages/rbac/RolePermissionsPage";
+
 // Gym Layout
 import GymLayout from "./components/GymLayout";
 
@@ -44,7 +49,7 @@ function App() {
           <Route
             path="/members/register"
             element={
-              <ProtectedRoute allowedRoles={["super_admin", "branch_manager"]}>
+              <ProtectedRoute allowedPermissions={["member.create"]}>
                 <GymLayout>
                   <MemberRegistration />
                 </GymLayout>
@@ -55,7 +60,7 @@ function App() {
           <Route
             path="/members"
             element={
-              <ProtectedRoute allowedRoles={["super_admin", "branch_manager"]}>
+              <ProtectedRoute allowedPermissions={["member.read"]}>
                 <GymLayout>
                   <MemberList />
                 </GymLayout>
@@ -66,7 +71,7 @@ function App() {
           <Route
             path="/members/:id"
             element={
-              <ProtectedRoute allowedRoles={["super_admin", "branch_manager"]}>
+              <ProtectedRoute allowedPermissions={["member.read"]}>
                 <GymLayout>
                   <MemberProfile />
                 </GymLayout>
@@ -77,7 +82,7 @@ function App() {
           <Route
             path="/my-profile"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedPermissions={["profile.read"]}>
                 <GymLayout>
                   <MyProfile />
                 </GymLayout>
@@ -88,7 +93,7 @@ function App() {
           <Route
             path="/packages"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedPermissions={["package.read"]}>
                 <GymLayout>
                   <PackageList />
                 </GymLayout>
@@ -99,7 +104,7 @@ function App() {
           <Route
             path="/subscriptions"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedPermissions={["subscription.read"]}>
                 <GymLayout>
                   <SubscriptionList />
                 </GymLayout>
@@ -110,7 +115,7 @@ function App() {
           <Route
             path="/invoices"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedPermissions={["invoice.read"]}>
                 <GymLayout>
                   <InvoiceList />
                 </GymLayout>
@@ -121,9 +126,41 @@ function App() {
           <Route
             path="/invoices/:invoiceId"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedPermissions={["invoice.read"]}>
                 <GymLayout>
                   <GymInvoice />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* RBAC Management */}
+          <Route
+            path="/rbac/roles"
+            element={
+              <ProtectedRoute allowedPermissions={["data.access_all"]}>
+                <GymLayout>
+                  <RolesPage />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/rbac/permissions"
+            element={
+              <ProtectedRoute allowedPermissions={["data.access_all"]}>
+                <GymLayout>
+                  <PermissionsPage />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/rbac/assign"
+            element={
+              <ProtectedRoute allowedPermissions={["data.access_all"]}>
+                <GymLayout>
+                  <RolePermissionsPage />
                 </GymLayout>
               </ProtectedRoute>
             }

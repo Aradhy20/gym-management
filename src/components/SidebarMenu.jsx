@@ -1,71 +1,160 @@
-// src/components/SidebarMenu.jsx
+import React from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Icon } from "@iconify/react/dist/iconify.js";
-import { isAllowed } from "@/lib/acl";
-import { useAuth } from "@/context/AuthContext";
+import { Icon } from "@iconify/react";
+import { useAuth } from "../context/AuthContext";
+
+/**
+ * Check if user has permission to view a node
+ */
+function isAllowed(node, user) {
+  // If no permissions required, everyone can see
+  if (!node.permissions || node.permissions.length === 0) return true;
+
+  // If user has data.access_all, can see everything
+  if (user?.permissions?.includes("data.access_all")) return true;
+
+  // Check if user has ANY of the required permissions
+  // (Usually sidebar items might need just one permission to be visible)
+  return node.permissions.some((perm) => user?.permissions?.includes(perm));
+}
 
 /** Recursively render nodes */
-function Node({ node }) {
+function SidebarNode({ node }) {
+  const { user } = useAuth();
+
+  // Check permission
+  if (!isAllowed(node, user)) return null;
+
+  // If leaf node (link)
   if (node.to) {
     return (
       <li>
         <NavLink
           to={node.to}
-          className={(navData) => (navData.isActive ? "active-page" : "")}
+          className={({ isActive }) => (isActive ? "active-page" : "")}
         >
-          {node.icon ? <Icon icon={node.icon} className="menu-icon" /> : null}
-          {node.icon ? <span>{node.label}</span> : (
-            <>
-              <i className={`ri-circle-fill circle-icon ${node.dotClass || "text-info-main"} w-auto`} />
-              {node.label}
-            </>
+          {node.icon ? (
+            <Icon icon={node.icon} className="menu-icon" />
+          ) : (
+            <i className="ri-circle-fill circle-icon text-primary-600 w-auto"></i>
           )}
+          <span>{node.label}</span>
         </NavLink>
       </li>
     );
   }
 
-  // dropdown
+  // If dropdown node
+  // Filter children first to see if there are any reachable children
+  const visibleChildren = node.children?.filter((child) =>
+    isAllowed(child, user)
+  );
+
+  // If no children are visible, hide the parent dropdown too
+  if (!visibleChildren || visibleChildren.length === 0) return null;
+
   return (
     <li className="dropdown">
-      <Link to="#">
-        {node.icon ? <Icon icon={node.icon} className="menu-icon" /> : null}
+      <a href="javascript:void(0)">
+        {node.icon && <Icon icon={node.icon} className="menu-icon" />}
         <span>{node.label}</span>
-      </Link>
-      {node.children?.length ? (
-        <ul className="sidebar-submenu">
-          {node.children.map((child) => (
-            <Node key={child.id} node={child} />
-          ))}
-        </ul>
-      ) : null}
+      </a>
+      <ul className="sidebar-submenu">
+        {visibleChildren.map((child, index) => (
+          <SidebarNode key={index} node={child} />
+        ))}
+      </ul>
     </li>
   );
 }
 
-export default function SidebarMenu({ menu }) {
-  const auth = useAuth();
-  const location = useLocation();
+const menuData = [
+  {
+    label: "Main Menu",
+    isHeader: true,
+  },
+  {
+    label: "Dashboard",
+    to: "/dashboard",
+    icon: "solar:home-smile-angle-bold",
+    permissions: [], // Public to authenticated users
+  },
+  {
+    label: "Members",
+    icon: "solar:users-group-rounded-bold",
+    children: [
+      {
+        label: "Register Member",
+        to: "/members/register",
+        permissions: ["member.create"],
+      },
+      {
+        label: "View All Members",
+        to: "/members",
+        permissions: ["member.read"],
+      },
+      {
+        label: "My Profile",
+        to: "/my-profile",
+        permissions: ["profile.read"],
+      },
+    ],
+  },
+  {
+    label: "Packages",
+    to: "/packages",
+    icon: "solar:box-bold",
+    permissions: ["package.read"],
+  },
+  {
+    label: "Subscriptions",
+    to: "/subscriptions",
+    icon: "solar:card-recive-bold",
+    permissions: ["subscription.read"],
+  },
+  {
+    label: "Invoices",
+    to: "/invoices",
+    icon: "solar:bill-list-bold",
+    permissions: ["invoice.read"],
+  },
+  {
+    label: "RBAC Management",
+    icon: "solar:shield-user-bold",
+    permissions: ["data.access_all"], // Using super admin perm for now, or could use role.* permissions
+    children: [
+      {
+        label: "Roles",
+        to: "/rbac/roles",
+        permissions: ["data.access_all"],
+      },
+      {
+        label: "Permissions",
+        to: "/rbac/permissions",
+        permissions: ["data.access_all"],
+      },
+      {
+        label: "Roles & Permissions",
+        to: "/rbac/assign",
+        permissions: ["data.access_all"],
+      },
+    ],
+  },
+];
 
-  // Filter out nodes the user cannot see (based on perms)
-  const filterNodes = (nodes) =>
-    nodes
-      .filter((n) => isAllowed(n, auth))
-      .map((n) =>
-        n.children
-          ? { ...n, children: filterNodes(n.children).filter(Boolean) }
-          : n
-      )
-      .filter(Boolean);
-
-  const visible = filterNodes(menu);
-
-  // You’re already controlling the <ul className="sidebar-menu"> container in MasterLayout
+export default function SidebarMenu() {
   return (
-    <>
-      {visible.map((n) => (
-        <Node key={n.id} node={n} />
-      ))}
-    </>
+    <ul className="sidebar-menu" id="sidebar-menu">
+      {menuData.map((node, index) => {
+        if (node.isHeader) {
+          return (
+            <li key={index} className="sidebar-menu-group-title">
+              {node.label}
+            </li>
+          );
+        }
+        return <SidebarNode key={index} node={node} />;
+      })}
+    </ul>
   );
 }

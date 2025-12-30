@@ -64,6 +64,7 @@ app.use('/api/biometrics', biometricsRoutes);
 app.use('/api/diet', dietRoutes);
 app.use('/api/workout', workoutRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/rbac', require('./routes/rbac.routes'));
 
 
 // 404 handler

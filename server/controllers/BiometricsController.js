@@ -28,7 +28,9 @@ class BiometricsController {
             const device = deviceResult.rows[0];
 
             // Permission check
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== device.branch_id) {
+            // Permission check
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll && req.user.home_branch_id !== device.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -91,7 +93,9 @@ class BiometricsController {
             const queryParams = [];
 
             // Multi-gym filtering
-            if (req.user.role !== 'super_admin') {
+            // Multi-gym filtering
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll) {
                 whereClause = 'WHERE branch_id = $1';
                 queryParams.push(req.user.home_branch_id);
             }
@@ -134,10 +138,12 @@ class BiometricsController {
 
             // Determine branch ID
             let targetBranchId = branchId;
-            if (req.user.role !== 'super_admin') {
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+
+            if (!canAccessAll) {
                 targetBranchId = req.user.home_branch_id;
             } else if (!branchId) {
-                throw new ValidationError('Branch ID is required for Super Admin');
+                throw new ValidationError('Branch ID is required for Admins with global access');
             }
 
             const result = await pool.query(
@@ -190,7 +196,9 @@ class BiometricsController {
             const user = userResult.rows[0];
 
             // Permission check
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== user.home_branch_id) {
+            // Permission check
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll && req.user.home_branch_id !== user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -240,7 +248,9 @@ class BiometricsController {
             const user = userResult.rows[0];
 
             // Permission check
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== user.home_branch_id) {
+            // Permission check
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll && req.user.home_branch_id !== user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -315,7 +325,9 @@ class BiometricsController {
             let paramIndex = 1;
 
             // Multi-gym filtering
-            if (req.user.role !== 'super_admin') {
+            // Multi-gym filtering
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll) {
                 whereClause = `WHERE bd.branch_id = $${paramIndex}`;
                 queryParams.push(req.user.home_branch_id);
                 paramIndex++;
@@ -466,7 +478,9 @@ class BiometricsController {
             let paramIndex = 3;
 
             // Multi-gym filtering
-            if (req.user.role !== 'super_admin') {
+            // Multi-gym filtering
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll) {
                 whereClause = `AND bd.branch_id = $${paramIndex}`;
                 queryParams.push(req.user.home_branch_id);
                 paramIndex++;

@@ -310,14 +310,23 @@ class PaymentController {
             let paramIndex = 1;
             let whereClause = '';
 
-            // Branch filtering
-            if (req.user.role !== 'super_admin') {
-                whereClause = `WHERE i.branch_id = $${paramIndex}`;
+            // Scoped access control
+            if (req.user.permissions.includes('data.access_all')) {
+                // Super admin can filter by branch if provided
+                if (req.query.branchId) {
+                    whereClause = `WHERE i.branch_id = $${paramIndex}`;
+                    queryParams.push(parseInt(req.query.branchId));
+                    paramIndex++;
+                }
+            } else if (req.user.permissions.includes('branch.read')) {
+                // Branch manager sees invoices of users in their branch
+                whereClause = `WHERE u.home_branch_id = $${paramIndex}`;
                 queryParams.push(req.user.home_branch_id);
                 paramIndex++;
-            } else if (req.query.branchId) {
-                whereClause = `WHERE i.branch_id = $${paramIndex}`;
-                queryParams.push(parseInt(req.query.branchId));
+            } else {
+                // Members see only their own invoices
+                whereClause = `WHERE i.user_id = $${paramIndex}`;
+                queryParams.push(req.user.id);
                 paramIndex++;
             }
 
@@ -451,7 +460,13 @@ class PaymentController {
             const inv = result.rows[0];
 
             // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== inv.home_branch_id) {
+
+            // Check permissions for access
+            const hasSuperAccess = req.user.permissions.includes('data.access_all');
+            const hasBranchAccess = req.user.permissions.includes('branch.read') && req.user.home_branch_id === inv.home_branch_id;
+            const isOwner = req.user.id === inv.user_id;
+
+            if (!hasSuperAccess && !hasBranchAccess && !isOwner) {
                 throw new ForbiddenError('Access denied');
             }
 

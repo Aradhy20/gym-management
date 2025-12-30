@@ -18,12 +18,19 @@ class AuthController {
                 throw new ValidationError('Email and password are required');
             }
 
-            // Find user
-            const result = await pool.query(
-                `SELECT id, email, password_hash, first_name, last_name, role, home_branch_id, is_active, member_type
-         FROM users WHERE email = $1`,
-                [email]
-            );
+            // Find user with permissions
+            const userQuery = `
+                SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.home_branch_id, u.is_active, u.member_type,
+                       array_agg(p.slug) as permissions
+                FROM users u
+                LEFT JOIN roles r ON u.role_id = r.id
+                LEFT JOIN role_permissions rp ON r.id = rp.role_id
+                LEFT JOIN permissions p ON rp.permission_id = p.id
+                WHERE u.email = $1
+                GROUP BY u.id
+            `;
+
+            const result = await pool.query(userQuery, [email]);
 
             if (result.rows.length === 0) {
                 throw new UnauthorizedError('Invalid email or password');
@@ -54,6 +61,7 @@ class AuthController {
                 role: user.role,
                 homeBranchId: user.home_branch_id,
                 memberType: user.member_type,
+                permissions: user.permissions || [],
             };
 
             return success(res, {
@@ -114,7 +122,10 @@ class AuthController {
                 weightKg: user.weight_kg,
                 bloodGroup: user.blood_group,
                 profilePhotoUrl: user.profile_photo_url,
+                bloodGroup: user.blood_group,
+                profilePhotoUrl: user.profile_photo_url,
                 createdAt: user.created_at,
+                permissions: req.user.permissions || [],
             }, 'Profile retrieved successfully');
 
         } catch (err) {
