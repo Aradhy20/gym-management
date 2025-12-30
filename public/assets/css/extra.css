@@ -105,7 +105,7 @@
   margin: 0 -7px;
 }
 
-.slick-slide > div {
+.slick-slide>div {
   padding: 0 10px;
 }
 
@@ -136,8 +136,8 @@ table.dataTable td.dt-type-date {
 .sidebar-submenu {
   /* display: none; */
   list-style: none;
-  padding-left: 20px;
-  /* Adjust as needed */
+  padding-left: 0;
+  /* Remove default padding */
 }
 
 .sidebar-menu .sidebar-submenu {
@@ -146,16 +146,24 @@ table.dataTable td.dt-type-date {
 
 /* Optional: Add transition for smooth toggle */
 .sidebar-menu .dropdown .sidebar-submenu {
-  transition: max-height 0.3s linear;
+  transition: max-height 0.3s linear, padding 0.3s linear;
   overflow: hidden;
   max-height: 0px;
+  padding: 0;
+  /* No padding when closed */
+}
+
+/* Add padding when open */
+.sidebar-menu .dropdown.open .sidebar-submenu {
+  padding-left: 20px;
+  padding-top: 10px;
 }
 
 /* .sidebar-menu .dropdown.open .sidebar-submenu {
   max-height: 1000px;
 } */
 
-.sidebar-menu li > a > i {
+.sidebar-menu li>a>i {
   margin-inline-end: 0;
 }
 
@@ -167,14 +175,15 @@ table.dataTable td.dt-type-date {
   gap: 12px;
 }
 
-.sidebar-menu .sidebar-submenu li > .active-page {
+.sidebar-menu .sidebar-submenu li>.active-page {
   background-color: var(--button-secondary);
   color: var(--text-primary-light);
 }
 
-.sidebar-menu li > a.active-page:hover {
+.sidebar-menu li>a.active-page:hover {
   color: var(--text-primary-light);
 }
+
 .me-8 {
   margin-right: 8px;
 }
@@ -214,3 +223,32 @@ table.dataTable td.dt-type-date {
   width: 100%;
   height: 100vh;
 }
+
+/* Action Button Icon Alignment & Sizing */
+.btn-sm,
+.btn-sm .iconify,
+button.btn-sm {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.btn-sm .iconify,
+.btn-sm svg {
+  font-size: 1.125rem !important;
+  /* Slightly larger icons */
+  width: 1.125rem !important;
+  height: 1.125rem !important;
+  margin: 0 !important;
+}
+
+/* Ensure icon-only buttons are perfectly square and centered */
+.btn-sm:not(:has(span)):not(:has(text)) {
+  padding: 0.5rem !important;
+  min-width: 2rem !important;
+  min-height: 2rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+/* Limit ONLY Start Date and End Date columns to 2 lines */`r`ntable td:nth-child(3),`r`ntable td:nth-child(4) {`r`n  max-width: 120px;`r`n  overflow: hidden;`r`n  display: -webkit-box;`r`n  -webkit-line-clamp: 2;`r`n  -webkit-box-orient: vertical;`r`n  line-height: 1.4;`r`n  white-space: normal;`r`n  word-break: break-word;`r`n}

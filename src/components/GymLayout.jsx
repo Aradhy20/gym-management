@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { Icon } from "@iconify/react";
@@ -10,9 +10,24 @@ const GymLayout = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [sidebarActive, setSidebarActive] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    // Optional: Keep mount log or remove it. Better to remove for production.
+  }, []);
+
   const handleLogout = () => {
     logout();
     navigate("/login");
+  };
+
+  const sidebarControl = () => {
+    setSidebarActive((prev) => !prev);
+  };
+
+  const mobileMenuControl = () => {
+    setIsMobileMenuOpen((prev) => !prev);
   };
 
   // Sidebar dropdown functionality
@@ -49,20 +64,35 @@ const GymLayout = ({ children }) => {
     // Open active dropdown on page load
     const openActiveDropdown = () => {
       const allDropdowns = document.querySelectorAll(".sidebar-menu .dropdown");
+
+      // First, close all dropdowns
+      allDropdowns.forEach((dropdown) => {
+        dropdown.classList.remove("open");
+        const submenu = dropdown.querySelector(".sidebar-submenu");
+        if (submenu) {
+          submenu.style.maxHeight = "0px";
+        }
+      });
+
+      // Then, open only the dropdown containing the active page
       allDropdowns.forEach((dropdown) => {
         const submenuLinks = dropdown.querySelectorAll(".sidebar-submenu li a");
+        let hasActivePage = false;
+
         submenuLinks.forEach((link) => {
-          if (
-            link.getAttribute("href") === location.pathname ||
-            link.getAttribute("to") === location.pathname
-          ) {
-            dropdown.classList.add("open");
-            const submenu = dropdown.querySelector(".sidebar-submenu");
-            if (submenu) {
-              submenu.style.maxHeight = `${submenu.scrollHeight}px`;
-            }
+          const href = link.getAttribute("href");
+          if (href === location.pathname) {
+            hasActivePage = true;
           }
         });
+
+        if (hasActivePage) {
+          dropdown.classList.add("open");
+          const submenu = dropdown.querySelector(".sidebar-submenu");
+          if (submenu) {
+            submenu.style.maxHeight = `${submenu.scrollHeight}px`;
+          }
+        }
       });
     };
 
@@ -86,9 +116,27 @@ const GymLayout = ({ children }) => {
   }, [location.pathname]);
 
   return (
-    <section className="overlay">
+    <section
+      className={isMobileMenuOpen ? "overlay active" : "overlay"}
+      onClick={() => setIsMobileMenuOpen(false)}
+    >
       {/* Sidebar */}
-      <aside className="sidebar">
+      <aside
+        className={
+          sidebarActive
+            ? "sidebar active"
+            : isMobileMenuOpen
+            ? "sidebar sidebar-open"
+            : "sidebar"
+        }
+      >
+        <button
+          onClick={mobileMenuControl}
+          type="button"
+          className="sidebar-close-btn"
+        >
+          <Icon icon="radix-icons:cross-2" />
+        </button>
         <div>
           <Link to="/dashboard" className="sidebar-logo">
             <img
@@ -112,77 +160,121 @@ const GymLayout = ({ children }) => {
           <ul className="sidebar-menu" id="sidebar-menu">
             <li className="sidebar-menu-group-title">Main Menu</li>
             <li>
-              <Link to="/dashboard">
+              <NavLink
+                to="/dashboard"
+                className={({ isActive }) => (isActive ? "active-page" : "")}
+              >
                 <Icon
-                  icon="solar:home-smile-angle-outline"
+                  icon="solar:home-smile-angle-bold"
                   className="menu-icon"
                 />
                 <span>Dashboard</span>
-              </Link>
+              </NavLink>
             </li>
 
             {/* Members Dropdown */}
             <li className="dropdown">
               <a href="javascript:void(0)">
-                <Icon icon="gridicons:multiple-users" className="menu-icon" />
+                <Icon
+                  icon="solar:users-group-rounded-bold"
+                  className="menu-icon"
+                />
                 <span>Members</span>
               </a>
               <ul className="sidebar-submenu">
                 <li>
-                  <Link to="/members/register">
+                  <NavLink
+                    to="/members/register"
+                    className={({ isActive }) =>
+                      isActive ? "active-page" : ""
+                    }
+                  >
                     <i className="ri-circle-fill circle-icon text-primary-600 w-auto"></i>
                     Register Member
-                  </Link>
+                  </NavLink>
                 </li>
                 <li>
-                  <Link to="/members">
+                  <NavLink
+                    to="/members"
+                    end
+                    className={({ isActive }) =>
+                      isActive ? "active-page" : ""
+                    }
+                  >
                     <i className="ri-circle-fill circle-icon text-primary-600 w-auto"></i>
                     View All Members
-                  </Link>
+                  </NavLink>
                 </li>
               </ul>
             </li>
 
             {/* Packages Link */}
             <li>
-              <Link to="/packages" className="d-flex align-items-center gap-2">
-                <Icon icon="solar:box-linear" className="icon text-lg" />
+              <NavLink
+                to="/packages"
+                className={({ isActive }) => (isActive ? "active-page" : "")}
+              >
+                <Icon icon="solar:box-bold" className="menu-icon" />
                 <span>Packages</span>
-              </Link>
+              </NavLink>
             </li>
 
             {/* Subscriptions Link */}
             <li>
-              <Link
+              <NavLink
                 to="/subscriptions"
-                className="d-flex align-items-center gap-2"
+                className={({ isActive }) => (isActive ? "active-page" : "")}
               >
-                <Icon
-                  icon="solar:card-recive-linear"
-                  className="icon text-lg"
-                />
+                <Icon icon="solar:card-recive-bold" className="menu-icon" />
                 <span>Subscriptions</span>
-              </Link>
+              </NavLink>
+            </li>
+
+            {/* Invoices Link */}
+            <li>
+              <NavLink
+                to="/invoices"
+                className={({ isActive }) => (isActive ? "active-page" : "")}
+              >
+                <Icon icon="solar:bill-list-bold" className="menu-icon" />
+                <span>Invoices</span>
+              </NavLink>
             </li>
           </ul>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="dashboard-main">
+      <main
+        className={sidebarActive ? "dashboard-main active" : "dashboard-main"}
+      >
         <div className="navbar-header">
           <div className="row align-items-center justify-content-between">
             <div className="col-auto">
               <div className="d-flex flex-wrap align-items-center gap-4">
-                <button type="button" className="sidebar-toggle">
-                  <Icon
-                    icon="heroicons:bars-3-solid"
-                    className="icon text-2xl non-active"
-                  />
-                  <Icon
-                    icon="iconoir:arrow-right"
-                    className="icon text-2xl active"
-                  />
+                <button
+                  type="button"
+                  className="sidebar-toggle"
+                  onClick={sidebarControl}
+                >
+                  {sidebarActive ? (
+                    <Icon
+                      icon="iconoir:arrow-right"
+                      className="icon text-2xl non-active"
+                    />
+                  ) : (
+                    <Icon
+                      icon="heroicons:bars-3-solid"
+                      className="icon text-2xl non-active"
+                    />
+                  )}
+                </button>
+                <button
+                  onClick={mobileMenuControl}
+                  type="button"
+                  className="sidebar-mobile-toggle"
+                >
+                  <Icon icon="heroicons:bars-3-solid" className="icon" />
                 </button>
               </div>
             </div>

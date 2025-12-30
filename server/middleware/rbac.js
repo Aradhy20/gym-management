@@ -9,6 +9,12 @@ const can = (permission) => {
     return async (req, res, next) => {
         try {
             const { role } = req.user;
+
+            // Super Admin bypass
+            if (role === 'super_admin') {
+                return next();
+            }
+
             const [resource, action] = permission.split('.');
 
             // Check permission in database

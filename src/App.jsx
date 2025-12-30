@@ -13,6 +13,8 @@ import MemberProfile from "./pages/gym/MemberProfile";
 import MyProfile from "./pages/gym/MyProfile";
 import PackageList from "./pages/gym/PackageList";
 import SubscriptionList from "./pages/gym/SubscriptionList";
+import InvoiceList from "./pages/gym/InvoiceList";
+import GymInvoice from "./pages/gym/GymInvoice";
 
 // Gym Layout
 import GymLayout from "./components/GymLayout";
@@ -100,6 +102,28 @@ function App() {
               <ProtectedRoute>
                 <GymLayout>
                   <SubscriptionList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/invoices"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <InvoiceList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/invoices/:invoiceId"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <GymInvoice />
                 </GymLayout>
               </ProtectedRoute>
             }

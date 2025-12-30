@@ -379,31 +379,31 @@ const GymDashboard = () => {
               <div className="row g-3">
                 <div className="col-md-3">
                   <button
-                    className="btn btn-outline-primary w-100"
+                    className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2"
                     onClick={() => navigate("/members/register")}
                   >
-                    <Icon icon="solar:user-plus-bold" className="me-2" />
+                    <Icon icon="solar:user-plus-bold" />
                     Register Member
                   </button>
                 </div>
                 <div className="col-md-3">
-                  <button className="btn btn-outline-success w-100">
-                    <Icon icon="solar:card-bold" className="me-2" />
+                  <button className="btn btn-outline-success w-100 d-flex align-items-center justify-content-center gap-2">
+                    <Icon icon="solar:card-bold" />
                     New Subscription
                   </button>
                 </div>
                 <div className="col-md-3">
                   <button
-                    className="btn btn-outline-info w-100"
+                    className="btn btn-outline-info w-100 d-flex align-items-center justify-content-center gap-2"
                     onClick={() => navigate("/members")}
                   >
-                    <Icon icon="gridicons:multiple-users" className="me-2" />
+                    <Icon icon="gridicons:multiple-users" />
                     View Members
                   </button>
                 </div>
                 <div className="col-md-3">
-                  <button className="btn btn-outline-warning w-100">
-                    <Icon icon="solar:settings-bold" className="me-2" />
+                  <button className="btn btn-outline-warning w-100 d-flex align-items-center justify-content-center gap-2">
+                    <Icon icon="solar:settings-bold" />
                     Settings
                   </button>
                 </div>

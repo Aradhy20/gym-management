@@ -18,6 +18,7 @@ const MemberRegistration = () => {
     phone: "",
     memberType: "Student",
     universityCode: "",
+    employeeCode: "",
     sponsorEmployeeCode: "",
     relationshipType: "",
     dob: "",
@@ -71,6 +72,7 @@ const MemberRegistration = () => {
         ...prev,
         memberType: value,
         universityCode: "",
+        employeeCode: "",
         sponsorEmployeeCode: "",
         relationshipType: "",
       }));
@@ -175,53 +177,68 @@ const MemberRegistration = () => {
           )}
 
           <form onSubmit={handleSubmit}>
-            {/* Member Type Selection */}
-            <div className="row mb-20">
+            {/* Member Type Selection - Slider Tabs */}
+            <div className="row gy-3">
               <div className="col-12">
-                <h6 className="text-md fw-semibold mb-12">Member Type *</h6>
-                <div className="d-flex gap-3">
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="radio"
-                      name="memberType"
-                      id="typeStudent"
-                      value="Student"
-                      checked={formData.memberType === "Student"}
-                      onChange={handleChange}
+                <h6 className="text-md fw-semibold mb-12">Member Type</h6>
+                <div
+                  className="d-inline-flex gap-2 p-2 bg-neutral-50 radius-8"
+                  style={{ border: "1px solid var(--neutral-200)" }}
+                >
+                  <button
+                    type="button"
+                    className={`btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 ${
+                      formData.memberType === "Student"
+                        ? "btn-primary text-white"
+                        : "btn-white text-secondary-light"
+                    }`}
+                    onClick={() =>
+                      handleChange({
+                        target: { name: "memberType", value: "Student" },
+                      })
+                    }
+                    disabled={loading}
+                  >
+                    <Icon icon="solar:user-id-bold" className="me-6" />
+                    Student
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 ${
+                      formData.memberType === "Employee"
+                        ? "btn-primary text-white"
+                        : "btn-white text-secondary-light"
+                    }`}
+                    onClick={() =>
+                      handleChange({
+                        target: { name: "memberType", value: "Employee" },
+                      })
+                    }
+                    disabled={loading}
+                  >
+                    <Icon icon="solar:case-round-bold" className="me-6" />
+                    Employee
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 ${
+                      formData.memberType === "Relative"
+                        ? "btn-primary text-white"
+                        : "btn-white text-secondary-light"
+                    }`}
+                    onClick={() =>
+                      handleChange({
+                        target: { name: "memberType", value: "Relative" },
+                      })
+                    }
+                    disabled={loading}
+                  >
+                    <Icon
+                      icon="solar:users-group-rounded-bold"
+                      className="me-6"
                     />
-                    <label className="form-check-label" htmlFor="typeStudent">
-                      Student
-                    </label>
-                  </div>
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="radio"
-                      name="memberType"
-                      id="typeEmployee"
-                      value="Employee"
-                      checked={formData.memberType === "Employee"}
-                      onChange={handleChange}
-                    />
-                    <label className="form-check-label" htmlFor="typeEmployee">
-                      Employee
-                    </label>
-                  </div>
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="radio"
-                      name="memberType"
-                      id="typeRelative"
-                      value="Relative"
-                      checked={formData.memberType === "Relative"}
-                      onChange={handleChange}
-                    />
-                    <label className="form-check-label" htmlFor="typeRelative">
-                      Relative
-                    </label>
-                  </div>
+                    Relative
+                  </button>
                 </div>
               </div>
             </div>
@@ -392,6 +409,31 @@ const MemberRegistration = () => {
                     className="form-control radius-8"
                     placeholder="Enter university code"
                     value={formData.universityCode}
+                    onChange={handleChange}
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </div>
+            )}
+
+            {formData.memberType === "Employee" && (
+              <div className="row gy-3 mt-16">
+                <div className="col-12">
+                  <h6 className="text-md fw-semibold mb-12">
+                    Employee Details
+                  </h6>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Employee Code <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="employeeCode"
+                    className="form-control radius-8"
+                    placeholder="Enter employee code"
+                    value={formData.employeeCode}
                     onChange={handleChange}
                     required
                     disabled={loading}

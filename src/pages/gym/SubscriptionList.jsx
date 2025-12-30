@@ -1,15 +1,19 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import { useAuth } from "../../context/AuthContext";
+import { useNavigate } from "react-router-dom";
 import subscriptionService from "../../api/subscriptionService";
 import packageService from "../../api/packageService";
 import memberService from "../../api/memberService";
+import branchService from "../../api/branchService";
 
 const SubscriptionList = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [subscriptions, setSubscriptions] = useState([]);
   const [members, setMembers] = useState([]);
   const [packages, setPackages] = useState([]);
+  const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -18,9 +22,15 @@ const SubscriptionList = () => {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasPreviousPage, setHasPreviousPage] = useState(false);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState("");
+  const [packageFilter, setPackageFilter] = useState("");
+  const [branchFilter, setBranchFilter] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
 
   // Modals
   const [showAssignModal, setShowAssignModal] = useState(false);
@@ -34,6 +44,9 @@ const SubscriptionList = () => {
     memberId: "",
     packageId: "",
     startDate: new Date().toISOString().split("T")[0],
+    paymentMethod: "cash",
+    discountAmount: 0,
+    transactionRef: "",
   });
 
   const [renewForm, setRenewForm] = useState({
@@ -51,12 +64,22 @@ const SubscriptionList = () => {
 
   useEffect(() => {
     fetchSubscriptions();
-  }, [page, limit, statusFilter]);
+  }, [page, limit, statusFilter, packageFilter, branchFilter, sortBy]);
+
+  useEffect(() => {
+    // Fetch packages and branches on mount
+    fetchPackages();
+    if (user?.role === "super_admin") {
+      fetchBranches();
+    }
+  }, [user]);
 
   useEffect(() => {
     if (showAssignModal) {
       fetchMembers();
-      fetchPackages();
+      if (packages.length === 0) {
+        fetchPackages();
+      }
     }
   }, [showAssignModal]);
 
@@ -67,11 +90,17 @@ const SubscriptionList = () => {
         page,
         limit,
         status: statusFilter,
+        packageId: packageFilter,
+        branchId: branchFilter,
+        sortBy,
       };
       const response = await subscriptionService.getAll(params);
       if (response.success) {
         setSubscriptions(response.data || []);
         setTotal(response.pagination?.total || 0);
+        setTotalPages(response.pagination?.totalPages || 0);
+        setHasNextPage(response.pagination?.hasNextPage || false);
+        setHasPreviousPage(response.pagination?.hasPreviousPage || false);
       }
     } catch (err) {
       if (showError) {
@@ -105,6 +134,17 @@ const SubscriptionList = () => {
       }
     } catch (err) {
       console.error("Failed to fetch packages:", err);
+    }
+  };
+
+  const fetchBranches = async () => {
+    try {
+      const response = await branchService.getAll({ limit: 100 });
+      if (response.success) {
+        setBranches(response.data || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch branches:", err);
     }
   };
 
@@ -225,6 +265,9 @@ const SubscriptionList = () => {
       memberId: "",
       packageId: "",
       startDate: new Date().toISOString().split("T")[0],
+      paymentMethod: "cash",
+      discountAmount: 0,
+      transactionRef: "",
     });
   };
 
@@ -308,10 +351,10 @@ const SubscriptionList = () => {
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
         <h6 className="fw-semibold mb-0">Subscriptions</h6>
         <button
-          className="btn btn-primary"
+          className="btn btn-primary d-flex align-items-center gap-2"
           onClick={() => setShowAssignModal(true)}
         >
-          <Icon icon="solar:add-circle-bold" className="me-2" />
+          <Icon icon="solar:add-circle-bold" />
           Assign Subscription
         </button>
       </div>
@@ -332,11 +375,32 @@ const SubscriptionList = () => {
       <div className="card mb-24">
         <div className="card-body">
           <div className="row g-3">
+            {/* Sort Dropdown */}
             <div className="col-md-3">
+              <label className="form-label">Sort By</label>
+              <select
+                className="form-select"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1); // Reset to first page when changing sort
+                }}
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+              </select>
+            </div>
+
+            {/* Status Filter */}
+            <div className="col-md-3">
+              <label className="form-label">Status</label>
               <select
                 className="form-select"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1); // Reset to first page when changing filter
+                }}
               >
                 <option value="">All Status</option>
                 <option value="active">Active</option>
@@ -345,6 +409,48 @@ const SubscriptionList = () => {
                 <option value="cancelled">Cancelled</option>
               </select>
             </div>
+
+            {/* Package Filter */}
+            <div className="col-md-3">
+              <label className="form-label">Package</label>
+              <select
+                className="form-select"
+                value={packageFilter}
+                onChange={(e) => {
+                  setPackageFilter(e.target.value);
+                  setPage(1); // Reset to first page when changing filter
+                }}
+              >
+                <option value="">All Packages</option>
+                {packages.map((pkg) => (
+                  <option key={pkg.id} value={pkg.id}>
+                    {pkg.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Branch Filter - Only for super_admin */}
+            {user?.role === "super_admin" && (
+              <div className="col-md-3">
+                <label className="form-label">Branch</label>
+                <select
+                  className="form-select"
+                  value={branchFilter}
+                  onChange={(e) => {
+                    setBranchFilter(e.target.value);
+                    setPage(1); // Reset to first page when changing filter
+                  }}
+                >
+                  <option value="">All Branches</option>
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -403,6 +509,19 @@ const SubscriptionList = () => {
                             <td>{formatCurrency(sub.price)}</td>
                             <td>
                               <div className="d-flex gap-2">
+                                {/* View Invoice Button */}
+                                {sub.invoiceId && (
+                                  <button
+                                    className="btn btn-sm btn-outline-primary"
+                                    onClick={() =>
+                                      navigate(`/invoices/${sub.invoiceId}`)
+                                    }
+                                    title="View Invoice"
+                                  >
+                                    <Icon icon="solar:document-text-bold" />
+                                  </button>
+                                )}
+
                                 {/* Renew Button */}
                                 {(sub.status === "active" ||
                                   sub.status === "expired") && (
@@ -467,23 +586,28 @@ const SubscriptionList = () => {
                 <div className="d-flex justify-content-between align-items-center mt-3">
                   <span className="text-secondary-light">
                     Showing {(page - 1) * limit + 1} to{" "}
-                    {Math.min(page * limit, total)} of {total}
+                    {Math.min(page * limit, total)} of {total} subscriptions
                   </span>
-                  <div className="d-flex gap-2">
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      disabled={page === 1}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      disabled={page * limit >= total}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      Next
-                    </button>
+                  <div className="d-flex align-items-center gap-3">
+                    <span className="text-secondary-light">
+                      Page {page} of {totalPages}
+                    </span>
+                    <div className="d-flex gap-2">
+                      <button
+                        className="btn btn-sm btn-outline-primary"
+                        disabled={!hasPreviousPage}
+                        onClick={() => setPage(page - 1)}
+                      >
+                        Previous
+                      </button>
+                      <button
+                        className="btn btn-sm btn-outline-primary"
+                        disabled={!hasNextPage}
+                        onClick={() => setPage(page + 1)}
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -574,6 +698,110 @@ const SubscriptionList = () => {
                       required
                     />
                   </div>
+
+                  {/* Payment Details Section */}
+                  <hr />
+                  <h6 className="mb-3">Payment Details</h6>
+
+                  <div className="row">
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Payment Method *</label>
+                      <select
+                        className="form-select"
+                        value={assignForm.paymentMethod}
+                        onChange={(e) =>
+                          setAssignForm({
+                            ...assignForm,
+                            paymentMethod: e.target.value,
+                          })
+                        }
+                        required
+                      >
+                        <option value="cash">Cash</option>
+                        <option value="card">Card</option>
+                        <option value="upi">UPI</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                      </select>
+                    </div>
+
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Discount Amount</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={assignForm.discountAmount}
+                        onChange={(e) => {
+                          const value =
+                            e.target.value === ""
+                              ? 0
+                              : parseFloat(e.target.value);
+                          setAssignForm({
+                            ...assignForm,
+                            discountAmount: value,
+                          });
+                        }}
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                      />
+                    </div>
+                  </div>
+
+                  {(assignForm.paymentMethod === "card" ||
+                    assignForm.paymentMethod === "upi") && (
+                    <div className="mb-3">
+                      <label className="form-label">
+                        Transaction Reference
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={assignForm.transactionRef}
+                        onChange={(e) =>
+                          setAssignForm({
+                            ...assignForm,
+                            transactionRef: e.target.value,
+                          })
+                        }
+                        placeholder="Enter transaction ID"
+                      />
+                    </div>
+                  )}
+
+                  {/* Amount Summary */}
+                  {assignForm.packageId && (
+                    <div className="alert alert-info mb-0">
+                      <div className="d-flex justify-content-between mb-1">
+                        <span>Package Price:</span>
+                        <strong>
+                          {formatCurrency(
+                            packages.find(
+                              (p) => p.id === parseInt(assignForm.packageId)
+                            )?.basePrice || 0
+                          )}
+                        </strong>
+                      </div>
+                      {assignForm.discountAmount > 0 && (
+                        <div className="d-flex justify-content-between mb-1 text-success">
+                          <span>Discount:</span>
+                          <strong>
+                            - {formatCurrency(assignForm.discountAmount)}
+                          </strong>
+                        </div>
+                      )}
+                      <hr className="my-2" />
+                      <div className="d-flex justify-content-between">
+                        <span className="fw-bold">Total Amount:</span>
+                        <strong className="text-primary fs-5">
+                          {formatCurrency(
+                            (packages.find(
+                              (p) => p.id === parseInt(assignForm.packageId)
+                            )?.basePrice || 0) - assignForm.discountAmount
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="modal-footer">
                   <button

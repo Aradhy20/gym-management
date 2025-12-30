@@ -9,7 +9,19 @@ class SubscriptionController {
      */
     static async getAll(req, res) {
         try {
-            const { page = 1, limit = 10, status = '', memberId = '', branchId = '' } = req.query;
+            const {
+                page = 1,
+                limit = 10,
+                status = '',
+                memberId = '',
+                branchId = '',
+                packageId = '',
+                sortBy = 'newest'
+            } = req.query;
+
+            console.log('GET ALL SUBSCRIPTIONS - Query params:', req.query);
+            console.log('Extracted values - packageId:', packageId, 'branchId:', branchId, 'status:', status, 'sortBy:', sortBy);
+
             const offset = (page - 1) * limit;
 
             let whereClause = '';
@@ -23,13 +35,13 @@ class SubscriptionController {
                 paramIndex++;
             } else if (branchId) {
                 whereClause = `WHERE p.branch_id = $${paramIndex}`;
-                queryParams.push(branchId);
+                queryParams.push(parseInt(branchId)); // Parse to integer
                 paramIndex++;
             }
 
             // Status filter
             if (status) {
-                const statusFilter = whereClause ? `AND s.status = $${paramIndex}` : `WHERE s.status = $${paramIndex}`;
+                const statusFilter = whereClause ? ` AND s.status = $${paramIndex}` : `WHERE s.status = $${paramIndex}`;
                 whereClause += statusFilter;
                 queryParams.push(status);
                 paramIndex++;
@@ -37,11 +49,22 @@ class SubscriptionController {
 
             // Member filter
             if (memberId) {
-                const memberFilter = whereClause ? `AND s.user_id = $${paramIndex}` : `WHERE s.user_id = $${paramIndex}`;
+                const memberFilter = whereClause ? ` AND s.user_id = $${paramIndex}` : `WHERE s.user_id = $${paramIndex}`;
                 whereClause += memberFilter;
                 queryParams.push(memberId);
                 paramIndex++;
             }
+
+            // Package filter
+            if (packageId) {
+                const packageFilter = whereClause ? ` AND s.package_id = $${paramIndex}` : `WHERE s.package_id = $${paramIndex}`;
+                whereClause += packageFilter;
+                queryParams.push(parseInt(packageId)); // Parse to integer
+                paramIndex++;
+            }
+
+            // Determine sort order
+            const orderBy = sortBy === 'oldest' ? 'ASC' : 'DESC';
 
             // Get total count
             const countQuery = `
@@ -50,26 +73,40 @@ class SubscriptionController {
         JOIN packages p ON s.package_id = p.id
         ${whereClause}
       `;
+            console.log('COUNT QUERY:', countQuery);
+            console.log('COUNT PARAMS:', queryParams);
             const countResult = await pool.query(countQuery, queryParams);
             const total = parseInt(countResult.rows[0].count);
 
             // Get subscriptions with pagination
-            queryParams.push(limit, offset);
+            // Note: We need to append limit and offset to a COPY of queryParams
+            // to avoid messing up the parameter indices
+            const paginatedParams = [...queryParams, limit, offset];
             const subsQuery = `
         SELECT 
           s.id, s.user_id, s.package_id, s.start_date, s.end_date,
           s.status, s.created_at,
           u.first_name, u.last_name, u.email,
-          p.name as package_name, p.base_price, p.duration_days
+          p.name as package_name, p.base_price, p.duration_days,
+          i.id as invoice_id, i.invoice_number
         FROM subscriptions s
         JOIN users u ON s.user_id = u.id
         JOIN packages p ON s.package_id = p.id
+        LEFT JOIN invoices i ON i.subscription_id = s.id
         ${whereClause}
-        ORDER BY s.created_at DESC
+        ORDER BY s.created_at ${orderBy}
         LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
       `;
 
-            const subscriptions = await pool.query(subsQuery, queryParams);
+            console.log('SUBS QUERY:', subsQuery);
+            console.log('SUBS PARAMS:', paginatedParams);
+            const subscriptions = await pool.query(subsQuery, paginatedParams);
+
+            // Calculate enhanced pagination metadata
+            const totalPages = Math.ceil(total / limit);
+            const currentPage = parseInt(page);
+            const hasNextPage = currentPage < totalPages;
+            const hasPreviousPage = currentPage > 1;
 
             return paginated(res, subscriptions.rows.map(sub => ({
                 id: sub.id,
@@ -84,10 +121,15 @@ class SubscriptionController {
                 endDate: sub.end_date,
                 status: sub.status,
                 createdAt: sub.created_at,
+                invoiceId: sub.invoice_id,
+                invoiceNumber: sub.invoice_number,
             })), {
-                page: parseInt(page),
+                page: currentPage,
                 limit: parseInt(limit),
                 total,
+                totalPages,
+                hasNextPage,
+                hasPreviousPage,
             });
 
         } catch (err) {
@@ -169,21 +211,36 @@ class SubscriptionController {
     }
 
     /**
-     * Create subscription (assign package to member)
+     * Create subscription (assign package to member) with invoice and payment
      * POST /api/subscriptions
      */
     static async create(req, res) {
+        const client = await pool.connect();
         try {
-            const { memberId, packageId, startDate } = req.body;
+            await client.query('BEGIN');
+
+            const {
+                memberId,
+                packageId,
+                startDate,
+                paymentMethod = 'cash',
+                discountAmount = 0,
+                transactionRef = '',
+                paymentNotes = ''
+            } = req.body;
 
             // Validation
             if (!memberId || !packageId) {
                 throw new ValidationError('Member ID and Package ID are required');
             }
 
+            if (!['cash', 'card', 'upi', 'bank_transfer'].includes(paymentMethod)) {
+                throw new ValidationError('Invalid payment method');
+            }
+
             // Get package details
-            const packageResult = await pool.query(
-                'SELECT id, base_price, duration_days, branch_id FROM packages WHERE id = $1 AND status = true',
+            const packageResult = await client.query(
+                'SELECT id, name, base_price, duration_days, branch_id FROM packages WHERE id = $1 AND status = true',
                 [packageId]
             );
 
@@ -199,8 +256,8 @@ class SubscriptionController {
             }
 
             // Check if member exists and belongs to the same branch
-            const memberResult = await pool.query(
-                'SELECT id, home_branch_id FROM users WHERE id = $1 AND role = $2',
+            const memberResult = await client.query(
+                'SELECT id, home_branch_id, first_name, last_name FROM users WHERE id = $1 AND role = $2',
                 [memberId, 'member']
             );
 
@@ -213,7 +270,7 @@ class SubscriptionController {
             }
 
             // Check for existing active or frozen subscription
-            const existingSubCheck = await pool.query(
+            const existingSubCheck = await client.query(
                 `SELECT id, status FROM subscriptions 
          WHERE user_id = $1 AND status IN ('active', 'frozen')`,
                 [memberId]
@@ -227,13 +284,41 @@ class SubscriptionController {
                 );
             }
 
+            // Calculate amounts
+            const subtotal = parseFloat(pkg.base_price);
+            const discount = parseFloat(discountAmount) || 0;
+            const totalAmount = subtotal - discount;
+
+            if (discount < 0 || discount > subtotal) {
+                throw new ValidationError('Invalid discount amount');
+            }
+
             // Calculate dates
             const start = startDate ? new Date(startDate) : new Date();
             const end = new Date(start);
             end.setDate(end.getDate() + pkg.duration_days);
 
+            // Generate unique invoice number (INV-YYYYMMDD-####)
+            const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
+            const prefix = `INV-${today}`;
+
+            const lastInvoiceResult = await client.query(
+                `SELECT invoice_number FROM invoices 
+                 WHERE invoice_number LIKE $1 
+                 ORDER BY id DESC LIMIT 1`,
+                [`${prefix}%`]
+            );
+
+            let sequence = 1;
+            if (lastInvoiceResult.rows.length > 0) {
+                const lastNumber = lastInvoiceResult.rows[0].invoice_number;
+                sequence = parseInt(lastNumber.split('-')[2]) + 1;
+            }
+
+            const invoiceNumber = `${prefix}-${String(sequence).padStart(4, '0')}`;
+
             // Create subscription
-            const subResult = await pool.query(
+            const subResult = await client.query(
                 `INSERT INTO subscriptions (
           user_id, package_id, start_date, end_date, status
         ) VALUES ($1, $2, $3, $4, 'active')
@@ -243,22 +328,73 @@ class SubscriptionController {
 
             const subscription = subResult.rows[0];
 
+            // Create invoice
+            const invoiceResult = await client.query(
+                `INSERT INTO invoices (
+          invoice_number, user_id, subscription_id, 
+          subtotal, tax_amount, discount_amount, total_amount, 
+          paid_amount, status, generated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
+        RETURNING id, invoice_number, total_amount, paid_amount, status`,
+                [
+                    invoiceNumber,
+                    memberId,
+                    subscription.id,
+                    subtotal,
+                    0, // tax_amount (can be added later)
+                    discount,
+                    totalAmount,
+                    totalAmount, // paid_amount = total_amount (100% upfront)
+                    'Paid'
+                ]
+            );
+
+            const invoice = invoiceResult.rows[0];
+
+            // Record payment
+            await client.query(
+                `INSERT INTO payments (
+          invoice_id, amount, method, transaction_ref, paid_at
+        ) VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)`,
+                [invoice.id, totalAmount, paymentMethod, transactionRef || null]
+            );
+
+            await client.query('COMMIT');
+
             return success(res, {
-                id: subscription.id,
-                memberId: subscription.user_id,
-                packageId: subscription.package_id,
-                startDate: subscription.start_date,
-                endDate: subscription.end_date,
-                status: subscription.status,
-                createdAt: subscription.created_at,
-            }, 'Subscription created successfully', 201);
+                subscription: {
+                    id: subscription.id,
+                    memberId: subscription.user_id,
+                    memberName: `${memberResult.rows[0].first_name} ${memberResult.rows[0].last_name}`,
+                    packageId: subscription.package_id,
+                    packageName: pkg.name,
+                    startDate: subscription.start_date,
+                    endDate: subscription.end_date,
+                    status: subscription.status,
+                    createdAt: subscription.created_at,
+                },
+                invoice: {
+                    id: invoice.id,
+                    invoiceNumber: invoice.invoice_number,
+                    subtotal: subtotal,
+                    discount: discount,
+                    totalAmount: parseFloat(invoice.total_amount),
+                    paidAmount: parseFloat(invoice.paid_amount),
+                    status: invoice.status,
+                    paymentMethod: paymentMethod,
+                    transactionRef: transactionRef
+                }
+            }, 'Subscription created and payment recorded successfully', 201);
 
         } catch (err) {
+            await client.query('ROLLBACK');
             if (err instanceof ValidationError || err instanceof ForbiddenError) {
                 return error(res, err.message, err.statusCode);
             }
             console.error('Create subscription error:', err);
             return error(res, 'Failed to create subscription');
+        } finally {
+            client.release();
         }
     }
 

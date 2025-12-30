@@ -290,6 +290,131 @@ class PaymentController {
     }
 
     /**
+     * Get all invoices
+     * GET /api/invoices
+     */
+    static async getAllInvoices(req, res) {
+        try {
+            const {
+                page = 1,
+                limit = 10,
+                status = '',
+                startDate = '',
+                endDate = '',
+                search = '',
+                sortBy = 'newest'
+            } = req.query;
+
+            const offset = (page - 1) * limit;
+            const queryParams = [];
+            let paramIndex = 1;
+            let whereClause = '';
+
+            // Branch filtering
+            if (req.user.role !== 'super_admin') {
+                whereClause = `WHERE i.branch_id = $${paramIndex}`;
+                queryParams.push(req.user.home_branch_id);
+                paramIndex++;
+            } else if (req.query.branchId) {
+                whereClause = `WHERE i.branch_id = $${paramIndex}`;
+                queryParams.push(parseInt(req.query.branchId));
+                paramIndex++;
+            }
+
+            // Status filter
+            if (status) {
+                const prefix = whereClause ? ' AND' : 'WHERE';
+                whereClause += `${prefix} i.status = $${paramIndex}`;
+                queryParams.push(status);
+                paramIndex++;
+            }
+
+            // Date range filter
+            if (startDate) {
+                const prefix = whereClause ? ' AND' : 'WHERE';
+                whereClause += `${prefix} i.generated_at >= $${paramIndex}`;
+                queryParams.push(startDate);
+                paramIndex++;
+            }
+
+            if (endDate) {
+                const prefix = whereClause ? ' AND' : 'WHERE';
+                whereClause += `${prefix} i.generated_at <= $${paramIndex}`;
+                queryParams.push(endDate);
+                paramIndex++;
+            }
+
+            // Search filter (invoice number or user name)
+            if (search) {
+                const prefix = whereClause ? ' AND' : 'WHERE';
+                whereClause += `${prefix} (i.invoice_number ILIKE $${paramIndex} OR u.first_name ILIKE $${paramIndex} OR u.last_name ILIKE $${paramIndex})`;
+                queryParams.push(`%${search}%`);
+                paramIndex++;
+            }
+
+            // Sort order
+            const orderBy = sortBy === 'oldest' ? 'ASC' : 'DESC';
+
+            // Get total count
+            const countQuery = `
+                SELECT COUNT(*) 
+                FROM invoices i
+                JOIN users u ON i.user_id = u.id
+                ${whereClause}
+            `;
+            const countResult = await pool.query(countQuery, queryParams);
+            const total = parseInt(countResult.rows[0].count);
+
+            // Get invoices
+            const paginatedParams = [...queryParams, limit, offset];
+            const invoicesQuery = `
+                SELECT 
+                    i.id, i.invoice_number, i.total_amount, i.paid_amount, 
+                    i.status, i.generated_at, i.due_amount,
+                    u.first_name, u.last_name, u.email,
+                    gb.name as branch_name
+                FROM invoices i
+                JOIN users u ON i.user_id = u.id
+                JOIN subscriptions s ON i.subscription_id = s.id
+                JOIN packages pkg ON s.package_id = pkg.id
+                JOIN gym_branches gb ON pkg.branch_id = gb.id
+                ${whereClause}
+                ORDER BY i.generated_at ${orderBy}
+                LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+            `;
+
+            const invoices = await pool.query(invoicesQuery, paginatedParams);
+
+            const totalPages = Math.ceil(total / limit);
+            const currentPage = parseInt(page);
+
+            return paginated(res, invoices.rows.map(inv => ({
+                id: inv.id,
+                invoiceNumber: inv.invoice_number,
+                memberName: `${inv.first_name} ${inv.last_name}`,
+                email: inv.email,
+                branchName: inv.branch_name,
+                totalAmount: parseFloat(inv.total_amount),
+                paidAmount: parseFloat(inv.paid_amount),
+                dueAmount: parseFloat(inv.due_amount),
+                status: inv.status,
+                generatedAt: inv.generated_at,
+            })), {
+                page: currentPage,
+                limit: parseInt(limit),
+                total,
+                totalPages,
+                hasNextPage: currentPage < totalPages,
+                hasPreviousPage: currentPage > 1,
+            });
+
+        } catch (err) {
+            console.error('Get all invoices error:', err);
+            return error(res, 'Failed to fetch invoices');
+        }
+    }
+
+    /**
      * Get invoice by ID
      * GET /api/invoices/:id
      */
@@ -297,20 +422,25 @@ class PaymentController {
         try {
             const { id } = req.params;
 
+            // Fetch invoice with all related data
             const result = await pool.query(
                 `SELECT 
-          i.id, i.invoice_number, i.subscription_id, i.member_id,
-          i.amount, i.issue_date, i.due_date, i.status, i.created_at,
-          u.first_name, u.last_name, u.email, u.phone,
-          pkg.name as package_name, pkg.duration_months,
-          gb.name as branch_name, gb.location as branch_location,
-          i.branch_id
-        FROM invoices i
-        JOIN users u ON i.member_id = u.id
-        JOIN subscriptions s ON i.subscription_id = s.id
-        JOIN packages pkg ON s.package_id = pkg.id
-        JOIN gym_branches gb ON i.branch_id = gb.id
-        WHERE i.id = $1`,
+                    i.id, i.invoice_number, i.subscription_id, i.user_id,
+                    i.subtotal, i.tax_amount, i.discount_amount, i.total_amount, 
+                    i.paid_amount, i.due_amount, i.status, i.generated_at,
+                    u.first_name, u.last_name, u.email, u.phone, u.address,
+                    u.home_branch_id,
+                    s.start_date, s.end_date, s.status as subscription_status,
+                    pkg.id as package_id, pkg.name as package_name, 
+                    pkg.duration_days, pkg.base_price as package_price,
+                    gb.name as branch_name, gb.address as branch_address, 
+                    gb.phone as branch_phone, gb.email as branch_email
+                FROM invoices i
+                JOIN users u ON i.user_id = u.id
+                JOIN subscriptions s ON i.subscription_id = s.id
+                JOIN packages pkg ON s.package_id = pkg.id
+                JOIN gym_branches gb ON pkg.branch_id = gb.id
+                WHERE i.id = $1`,
                 [id]
             );
 
@@ -321,33 +451,67 @@ class PaymentController {
             const inv = result.rows[0];
 
             // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== inv.branch_id) {
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== inv.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
+
+            // Fetch payment history for this invoice
+            const paymentsResult = await pool.query(
+                `SELECT id, amount, method, transaction_ref, paid_at
+                 FROM payments
+                 WHERE invoice_id = $1
+                 ORDER BY paid_at DESC`,
+                [id]
+            );
 
             return success(res, {
                 id: inv.id,
                 invoiceNumber: inv.invoice_number,
                 subscriptionId: inv.subscription_id,
+                generatedAt: inv.generated_at,
+                status: inv.status,
                 member: {
-                    id: inv.member_id,
+                    id: inv.user_id,
+                    firstName: inv.first_name,
+                    lastName: inv.last_name,
                     name: `${inv.first_name} ${inv.last_name}`,
                     email: inv.email,
                     phone: inv.phone,
+                    address: inv.address,
+                },
+                subscription: {
+                    id: inv.subscription_id,
+                    startDate: inv.start_date,
+                    endDate: inv.end_date,
+                    status: inv.subscription_status,
                 },
                 package: {
+                    id: inv.package_id,
                     name: inv.package_name,
-                    durationMonths: inv.duration_months,
+                    durationDays: inv.duration_days,
+                    basePrice: parseFloat(inv.package_price),
                 },
                 branch: {
                     name: inv.branch_name,
-                    location: inv.branch_location,
+                    address: inv.branch_address,
+                    phone: inv.branch_phone,
+                    email: inv.branch_email,
                 },
-                amount: parseFloat(inv.amount),
-                issueDate: inv.issue_date,
-                dueDate: inv.due_date,
-                status: inv.status,
-                createdAt: inv.created_at,
+                amounts: {
+                    subtotal: parseFloat(inv.subtotal),
+                    taxAmount: parseFloat(inv.tax_amount),
+                    discountAmount: parseFloat(inv.discount_amount),
+                    totalAmount: parseFloat(inv.total_amount),
+                    paidAmount: parseFloat(inv.paid_amount),
+                    dueAmount: parseFloat(inv.due_amount),
+                },
+                payments: paymentsResult.rows.map(p => ({
+                    id: p.id,
+                    amount: parseFloat(p.amount),
+                    method: p.method,
+                    transactionRef: p.transaction_ref,
+                    paidAt: p.paid_at,
+                })),
             });
 
         } catch (err) {
