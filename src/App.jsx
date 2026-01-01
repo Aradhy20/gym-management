@@ -9,6 +9,8 @@ import Dashboard from "./pages/gym/Dashboard";
 import Unauthorized from "./pages/gym/Unauthorized";
 import MemberRegistration from "./pages/gym/MemberRegistration";
 import MemberList from "./pages/gym/MemberList";
+import EmployeeList from "./pages/gym/EmployeeList";
+import EmployeeProfile from "./pages/gym/EmployeeProfile";
 import MemberProfile from "./pages/gym/MemberProfile";
 import MyProfile from "./pages/gym/MyProfile";
 import PackageList from "./pages/gym/PackageList";
@@ -24,10 +26,14 @@ import RolePermissionsPage from "./pages/rbac/RolePermissionsPage";
 // Gym Layout
 import GymLayout from "./components/GymLayout";
 
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ToastContainer position="top-right" autoClose={5000} theme="colored" />
         <RouteScrollToTop />
         <Routes>
           {/* Public Route */}
@@ -63,6 +69,28 @@ function App() {
               <ProtectedRoute allowedPermissions={["member.read"]}>
                 <GymLayout>
                   <MemberList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/employees"
+            element={
+              <ProtectedRoute allowedPermissions={["employee.read"]}>
+                <GymLayout>
+                  <EmployeeList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/employees/:id"
+            element={
+              <ProtectedRoute allowedPermissions={["employee.read"]}>
+                <GymLayout>
+                  <EmployeeProfile />
                 </GymLayout>
               </ProtectedRoute>
             }

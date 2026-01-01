@@ -79,10 +79,10 @@ const GymInvoice = () => {
           Invoice not found
         </div>
         <button
-          className="btn btn-primary"
+          className="btn btn-primary d-flex align-items-center gap-2"
           onClick={() => navigate("/subscriptions")}
         >
-          <Icon icon="solar:arrow-left-outline" className="me-2" />
+          <Icon icon="solar:arrow-left-outline" />
           Back to Subscriptions
         </button>
       </div>
@@ -94,10 +94,10 @@ const GymInvoice = () => {
       {/* Action Buttons */}
       <div className="invoice-actions mb-3">
         <button
-          className="btn btn-secondary"
+          className="btn btn-secondary d-flex align-items-center gap-2"
           onClick={() => navigate("/subscriptions")}
         >
-          <Icon icon="solar:arrow-left-outline" className="me-2" />
+          <Icon icon="solar:arrow-left-outline" />
           Back
         </button>
       </div>

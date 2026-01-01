@@ -1,0 +1,16 @@
+/* Global Overrides */
+
+/* Increase padding for status badges */
+.badge {
+    padding: 0.5em 0.8em !important;
+    font-size: 0.85em !important;
+    line-height: normal;
+}
+
+/* Fix dropdown arrow spacing */
+.form-select {
+    padding-right: 2.5rem !important;
+    /* Increase space for the arrow */
+    background-position: right 1rem center !important;
+    /* Move arrow slightly left */
+}

@@ -1,0 +1,360 @@
+import React, { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import employeeService from "../../api/employeeService";
+import Pagination from "../../components/Pagination";
+import { useAuth } from "../../context/AuthContext";
+import { toast } from "react-toastify";
+import branchService from "../../api/branchService";
+
+const EmployeeList = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [employees, setEmployees] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [search, setSearch] = useState("");
+
+  // For Create Modal
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [branches, setBranches] = useState([]);
+  const [createForm, setCreateForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    password: "",
+    role: "staff",
+    homeBranchId: "",
+  });
+
+  useEffect(() => {
+    fetchEmployees();
+  }, [page, limit, search]);
+
+  useEffect(() => {
+    if (showCreateModal) {
+      fetchBranches();
+      if (user?.role !== "super_admin" && user?.home_branch_id) {
+        setCreateForm((prev) => ({
+          ...prev,
+          homeBranchId: user.home_branch_id,
+        }));
+      }
+    }
+  }, [showCreateModal]);
+
+  const fetchEmployees = async () => {
+    try {
+      setLoading(true);
+      const response = await employeeService.getAll({ page, limit, search });
+      if (response.success) {
+        setEmployees(response.data || []);
+        setTotal(response.pagination?.total || 0);
+        setTotalPages(response.pagination?.totalPages || 0);
+      }
+    } catch (err) {
+      console.error("Failed to fetch employees", err);
+      toast.error("Failed to fetch employees");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchBranches = async () => {
+    try {
+      const response = await branchService.getAll();
+      if (response.success) setBranches(response.data);
+    } catch (err) {
+      console.error("Failed to fetch branches");
+    }
+  };
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    try {
+      const response = await employeeService.create(createForm);
+      if (response.success) {
+        toast.success("Employee created successfully");
+        setShowCreateModal(false);
+        setCreateForm({
+          firstName: "",
+          lastName: "",
+          email: "",
+          phone: "",
+          password: "",
+          role: "staff",
+          homeBranchId: "",
+        });
+        fetchEmployees();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to create employee");
+    }
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setCreateForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  return (
+    <div className="dashboard-main-body">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
+        <h6 className="fw-semibold mb-0">Employees</h6>
+        <div className="d-flex align-items-center gap-2">
+          <div className="position-relative">
+            <input
+              type="text"
+              className="form-control ps-5"
+              placeholder="Search employees..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Icon
+              icon="solar:magnifer-linear"
+              className="position-absolute top-50 start-0 translate-middle-y ms-3 text-secondary-light"
+            />
+          </div>
+          <button
+            className="btn btn-primary d-flex align-items-center gap-2"
+            onClick={() => setShowCreateModal(true)}
+          >
+            <Icon icon="solar:user-plus-bold" />
+            Add Employee
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-body">
+          {loading ? (
+            <div className="text-center py-5">
+              <div className="spinner-border text-primary" role="status">
+                <span className="visually-hidden">Loading...</span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="table-responsive">
+                <table className="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Phone</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th>Created At</th>
+                      <th className="text-end">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan="7" className="text-center p-4">
+                          Loading...
+                        </td>
+                      </tr>
+                    ) : employees.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="text-center p-4">
+                          No employees found
+                        </td>
+                      </tr>
+                    ) : (
+                      employees.map((emp) => (
+                        <tr key={emp.id}>
+                          <td className="fw-medium">
+                            {emp.first_name} {emp.last_name}
+                          </td>
+                          <td>{emp.email}</td>
+                          <td>{emp.phone || "-"}</td>
+                          <td>
+                            <span className="badge bg-info-100 text-info-600">
+                              {emp.role}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                emp.is_active
+                                  ? "bg-success-100 text-success-600"
+                                  : "bg-danger-100 text-danger-600"
+                              }`}
+                            >
+                              {emp.is_active ? "Active" : "Inactive"}
+                            </span>
+                          </td>
+                          <td>
+                            {new Date(emp.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="text-end">
+                            <button
+                              type="button"
+                              className="btn btn-light btn-sm text-primary btn-icon"
+                              onClick={() => navigate(`/employees/${emp.id}`)}
+                            >
+                              <Icon icon="solar:eye-bold" width="18" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {total > limit && (
+                <div className="d-flex justify-content-between align-items-center mt-3">
+                  <span className="text-secondary-light">
+                    Showing {(page - 1) * limit + 1} to{" "}
+                    {Math.min(page * limit, total)} of {total} employees
+                  </span>
+                  <Pagination
+                    currentPage={page}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Create Employee Modal */}
+      {showCreateModal && (
+        <div
+          className="modal show d-block"
+          style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">Add New Employee</h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  onClick={() => setShowCreateModal(false)}
+                ></button>
+              </div>
+              <form onSubmit={handleCreate}>
+                <div className="modal-body">
+                  <div className="row g-3">
+                    <div className="col-md-6">
+                      <label className="form-label">First Name *</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="firstName"
+                        value={createForm.firstName}
+                        onChange={handleInputChange}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Last Name</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="lastName"
+                        value={createForm.lastName}
+                        onChange={handleInputChange}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Email *</label>
+                      <input
+                        type="email"
+                        className="form-control"
+                        name="email"
+                        value={createForm.email}
+                        onChange={handleInputChange}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Phone</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="phone"
+                        value={createForm.phone}
+                        onChange={handleInputChange}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Password *</label>
+                      <input
+                        type="password"
+                        className="form-control"
+                        name="password"
+                        value={createForm.password}
+                        onChange={handleInputChange}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Role *</label>
+                      <select
+                        className="form-select"
+                        name="role"
+                        value={createForm.role}
+                        onChange={handleInputChange}
+                        required
+                      >
+                        <option value="staff">Staff</option>
+                        <option value="trainer">Trainer</option>
+                        <option value="branch_manager">Branch Manager</option>
+                        <option value="super_admin">Super Admin</option>
+                      </select>
+                    </div>
+                    {user?.role === "super_admin" && (
+                      <div className="col-12">
+                        <label className="form-label">Home Branch</label>
+                        <select
+                          className="form-select"
+                          name="homeBranchId"
+                          value={createForm.homeBranchId}
+                          onChange={handleInputChange}
+                        >
+                          <option value="">Select Branch</option>
+                          {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowCreateModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary">
+                    Create Employee
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default EmployeeList;

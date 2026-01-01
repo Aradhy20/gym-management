@@ -1,16 +1,23 @@
-import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import memberService from "../../api/memberService";
+import branchService from "../../api/branchService";
 import apiClient from "../../api/apiClient";
+import React, { useState } from "react";
+import { useAuth } from "../../context/AuthContext";
+import ImageCropperModal from "../../components/ImageCropperModal";
 
 const MemberRegistration = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [branches, setBranches] = useState([]);
 
   const [formData, setFormData] = useState({
+    homeBranchId: "",
+    branchIds: [],
     email: "",
     password: "",
     firstName: "",
@@ -34,6 +41,43 @@ const MemberRegistration = () => {
 
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
+  const [showCropper, setShowCropper] = useState(false);
+  const [originalImage, setOriginalImage] = useState(null);
+
+  React.useEffect(() => {
+    fetchBranches();
+  }, []);
+
+  React.useEffect(() => {
+    if (user && branches.length > 0) {
+      if (user.role === "super_admin") {
+        // Optionally set a default or leave empty
+      } else {
+        // For branch managers, pre-select their home branch (they can add others if available)
+        if (
+          user.home_branch_id &&
+          !formData.branchIds.includes(user.home_branch_id)
+        ) {
+          setFormData((prev) => ({
+            ...prev,
+            branchIds: [user.home_branch_id],
+            homeBranchId: user.home_branch_id,
+          }));
+        }
+      }
+    }
+  }, [user, branches]);
+
+  const fetchBranches = async () => {
+    try {
+      const response = await branchService.getAll();
+      if (response.success) {
+        setBranches(response.data);
+      }
+    } catch (err) {
+      console.error("Failed to fetch branches", err);
+    }
+  };
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
@@ -48,15 +92,31 @@ const MemberRegistration = () => {
         setError("File size must be less than 5MB");
         return;
       }
-      setPhotoFile(file);
-      // Create preview
+
+      // Read file for cropper
       const reader = new FileReader();
       reader.onloadend = () => {
-        setPhotoPreview(reader.result);
+        setOriginalImage(reader.result);
+        setShowCropper(true);
       };
       reader.readAsDataURL(file);
       setError("");
     }
+  };
+
+  const handleCropComplete = (croppedBlob) => {
+    // Create a File from the Blob
+    const file = new File([croppedBlob], "profile-pic.jpg", {
+      type: "image/jpeg",
+    });
+    setPhotoFile(file);
+
+    // Create preview
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPhotoPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleChange = (e) => {
@@ -86,6 +146,25 @@ const MemberRegistration = () => {
     e.preventDefault();
     setError("");
     setSuccess("");
+
+    // Validations
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(formData.email)) {
+      setError("Please enter a valid email address");
+      return;
+    }
+
+    const phoneRegex = /^\d{10}$/; // Simple 10 digit validation
+    if (formData.phone && !phoneRegex.test(formData.phone)) {
+      setError("Please enter a valid 10-digit phone number");
+      return;
+    }
+
+    if (!formData.branchIds || formData.branchIds.length === 0) {
+      setError("Please select at least one branch");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -113,12 +192,10 @@ const MemberRegistration = () => {
         }
       }
 
-      setSuccess("Member registered successfully!");
-
-      // Reset form
-      setTimeout(() => {
-        navigate("/members");
-      }, 2000);
+      // Redirect immediately with success message
+      navigate("/members", {
+        state: { message: "Member registered successfully!" },
+      });
     } catch (err) {
       const errorMessage =
         err.response?.data?.message ||
@@ -181,65 +258,111 @@ const MemberRegistration = () => {
             <div className="row gy-3">
               <div className="col-12">
                 <h6 className="text-md fw-semibold mb-12">Member Type</h6>
-                <div
-                  className="d-inline-flex gap-2 p-2 bg-neutral-50 radius-8"
-                  style={{ border: "1px solid var(--neutral-200)" }}
-                >
-                  <button
-                    type="button"
-                    className={`btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 ${
-                      formData.memberType === "Student"
-                        ? "btn-primary text-white"
-                        : "btn-white text-secondary-light"
-                    }`}
-                    onClick={() =>
-                      handleChange({
-                        target: { name: "memberType", value: "Student" },
-                      })
-                    }
-                    disabled={loading}
-                  >
-                    <Icon icon="solar:user-id-bold" className="me-6" />
-                    Student
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 ${
-                      formData.memberType === "Employee"
-                        ? "btn-primary text-white"
-                        : "btn-white text-secondary-light"
-                    }`}
-                    onClick={() =>
-                      handleChange({
-                        target: { name: "memberType", value: "Employee" },
-                      })
-                    }
-                    disabled={loading}
-                  >
-                    <Icon icon="solar:case-round-bold" className="me-6" />
-                    Employee
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 ${
-                      formData.memberType === "Relative"
-                        ? "btn-primary text-white"
-                        : "btn-white text-secondary-light"
-                    }`}
-                    onClick={() =>
-                      handleChange({
-                        target: { name: "memberType", value: "Relative" },
-                      })
-                    }
-                    disabled={loading}
-                  >
-                    <Icon
-                      icon="solar:users-group-rounded-bold"
-                      className="me-6"
-                    />
-                    Relative
-                  </button>
+                <div className="position-relative d-inline-flex bg-neutral-50 radius-8 p-1 gap-2 border border-neutral-200">
+                  {/* Slider Background */}
+                  <div
+                    className="position-absolute bg-primary radius-6"
+                    style={{
+                      height: "calc(100% - 8px)",
+                      top: "4px",
+                      left: `calc(4px + ${
+                        ["Student", "Employee", "Relative"].indexOf(
+                          formData.memberType || "Student"
+                        ) * 33.333
+                      }%)`,
+                      width: "calc(33.333% - 8px)", // approximate, simplified for p-1
+                      // Accurate math: (100% - 8px gap total) / 3 ? No p-1 is 4px. total padding 8px?
+                      // With p-1 (0.25rem = 4px).
+                      // left = 4px + (index * ((100%-8px)/3))
+                      // width = ((100%-8px)/3)
+                      // Ideally use flexbox logic or simple % if padding is small.
+                      // Let's stick to the previous working math for p-1 from Step 695:
+                      // left: `calc(${index * 33.333}% + 4px)`
+                      // width: "calc(33.333% - 8px)"
+                      transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                      opacity: formData.memberType ? 1 : 0,
+                    }}
+                  />
+
+                  {/* Tab Buttons */}
+                  {[
+                    { type: "Student", icon: "solar:user-id-bold" },
+                    { type: "Employee", icon: "solar:case-round-bold" },
+                    {
+                      type: "Relative",
+                      icon: "solar:users-group-rounded-bold",
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() =>
+                        handleChange({
+                          target: { name: "memberType", value: item.type },
+                        })
+                      }
+                      disabled={loading}
+                      className={`position-relative z-1 btn btn-sm px-20 py-8 radius-6 fw-medium transition-2 border-0 d-flex align-items-center justify-content-center gap-2 ${
+                        formData.memberType === item.type
+                          ? "text-white"
+                          : "text-secondary-light hover-text-primary"
+                      }`}
+                      style={{
+                        minWidth: "120px",
+                        background: "transparent",
+                      }}
+                    >
+                      <Icon icon={item.icon} className="text-lg" />
+                      {item.type}
+                    </button>
+                  ))}
                 </div>
+              </div>
+
+              {/* Branch Selection */}
+              <div className="col-12 mt-3">
+                <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                  Assign Branches <span className="text-danger-600">*</span>
+                  <span className="text-xs text-secondary-light ms-2">
+                    (Select multiple if needed)
+                  </span>
+                </label>
+                <div className="d-flex flex-wrap gap-2">
+                  {branches.map((branch) => {
+                    const isSelected = formData.branchIds?.includes(branch.id);
+                    return (
+                      <button
+                        key={branch.id}
+                        type="button"
+                        onClick={() => {
+                          const currentIds = formData.branchIds || [];
+                          const newIds = isSelected
+                            ? currentIds.filter((id) => id !== branch.id)
+                            : [...currentIds, branch.id];
+                          setFormData({ ...formData, branchIds: newIds });
+                        }}
+                        className={`btn btn-sm px-3 py-2 radius-8 fw-medium transition-2 border ${
+                          isSelected
+                            ? "btn-primary border-primary"
+                            : "btn-outline-light border-neutral-200 text-secondary-light hover-bg-neutral-50"
+                        }`}
+                      >
+                        {branch.name}
+                        {isSelected && (
+                          <Icon
+                            icon="solar:check-circle-bold"
+                            className="ms-2"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(!formData.branchIds || formData.branchIds.length === 0) && (
+                  <p className="text-danger-600 text-xs mt-1">
+                    Please select at least one branch
+                  </p>
+                )}
               </div>
             </div>
 
@@ -654,6 +777,12 @@ const MemberRegistration = () => {
           </form>
         </div>
       </div>
+      <ImageCropperModal
+        show={showCropper}
+        image={originalImage}
+        onClose={() => setShowCropper(false)}
+        onCropComplete={handleCropComplete}
+      />
     </div>
   );
 };

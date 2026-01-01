@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import { useAuth } from "../../context/AuthContext";
 import apiClient from "../../api/apiClient";
 import branchService from "../../api/branchService";
+import Pagination from "../../components/Pagination";
 
 const InvoiceList = () => {
   const { user } = useAuth();
@@ -20,6 +21,7 @@ const InvoiceList = () => {
   const [totalPages, setTotalPages] = useState(0);
 
   // Filters
+  /* Initialize statusFilter to empty to show all by default */
   const [statusFilter, setStatusFilter] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -188,12 +190,7 @@ const InvoiceList = () => {
             </div>
           ) : (
             <div className="table-responsive">
-              <table
-                className="table table-bordered"
-                id="dataTable"
-                width="100%"
-                cellSpacing="0"
-              >
+              <table className="table bordered-table mb-0">
                 <thead>
                   <tr>
                     <th>Invoice #</th>
@@ -285,45 +282,11 @@ const InvoiceList = () => {
                 Showing {(page - 1) * limit + 1} to{" "}
                 {Math.min(page * limit, total)} of {total} entries
               </div>
-              <nav aria-label="Page navigation">
-                <ul className="pagination mb-0">
-                  <li className={`page-item ${page === 1 ? "disabled" : ""}`}>
-                    <button
-                      className="page-link"
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    >
-                      <Icon icon="solar:alt-arrow-left-linear" />
-                    </button>
-                  </li>
-                  {[...Array(totalPages)].map((_, i) => (
-                    <li
-                      key={i + 1}
-                      className={`page-item ${page === i + 1 ? "active" : ""}`}
-                    >
-                      <button
-                        className="page-link"
-                        onClick={() => setPage(i + 1)}
-                      >
-                        {i + 1}
-                      </button>
-                    </li>
-                  ))}
-                  <li
-                    className={`page-item ${
-                      page === totalPages ? "disabled" : ""
-                    }`}
-                  >
-                    <button
-                      className="page-link"
-                      onClick={() =>
-                        setPage((p) => Math.min(totalPages, p + 1))
-                      }
-                    >
-                      <Icon icon="solar:alt-arrow-right-linear" />
-                    </button>
-                  </li>
-                </ul>
-              </nav>
+              <Pagination
+                currentPage={page}
+                totalPages={totalPages}
+                onPageChange={setPage}
+              />
             </div>
           )}
         </div>

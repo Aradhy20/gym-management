@@ -2,13 +2,22 @@ import React, { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "react-hot-toast";
 import rbacService from "../../api/rbacService";
-import { Modal } from "react-bootstrap"; // Assuming bootstrap is used based on template
+import { Modal } from "react-bootstrap";
+import Pagination from "../../components/Pagination";
 
 const RolesPage = () => {
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editMode, setEditMode] = useState(false);
+
+  // Pagination & Search
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [search, setSearch] = useState("");
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
   const [formData, setFormData] = useState({
     id: null,
     name: "",
@@ -19,9 +28,15 @@ const RolesPage = () => {
   const fetchRoles = async () => {
     try {
       setLoading(true);
-      const res = await rbacService.getRoles();
+      const res = await rbacService.getRoles({ page, limit, search });
       if (res.success) {
-        setRoles(res.data);
+        if (res.data.data) {
+          setRoles(res.data.data);
+          setTotal(res.data.pagination.total);
+          setTotalPages(res.data.pagination.totalPages);
+        } else {
+          setRoles(res.data);
+        }
       }
     } catch (error) {
       toast.error("Failed to fetch roles");
@@ -32,7 +47,7 @@ const RolesPage = () => {
 
   useEffect(() => {
     fetchRoles();
-  }, []);
+  }, [page, limit, search]);
 
   const handleShow = (role = null) => {
     if (role) {
@@ -127,69 +142,110 @@ const RolesPage = () => {
       <div className="card basic-data-table">
         <div className="card-header d-flex align-items-center justify-content-between">
           <h5 className="card-title mb-0">All Roles</h5>
-          <button
-            className="btn btn-primary-600 radius-8 px-20 py-11"
-            onClick={() => handleShow()}
-          >
-            + Add Role
-          </button>
+          <div className="d-flex gap-2">
+            <div className="position-relative">
+              <input
+                type="text"
+                className="form-control radius-8 pe-40"
+                placeholder="Search roles..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <Icon
+                icon="ion:search-outline"
+                className="position-absolute top-50 end-0 translate-middle-y me-2 text-secondary-light text-xl"
+              />
+            </div>
+            <button
+              className="btn btn-primary-600 radius-8 px-20 py-11"
+              onClick={() => handleShow()}
+            >
+              + Add Role
+            </button>
+          </div>
         </div>
         <div className="card-body">
           {loading ? (
             <div className="text-center p-3">Loading...</div>
           ) : (
-            <div className="table-responsive">
-              <table className="table bordered-table mb-0">
-                <thead>
-                  <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Display Name</th>
-                    <th scope="col">Description</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roles.map((role) => (
-                    <tr key={role.id}>
-                      <td>{role.id}</td>
-                      <td>{role.name}</td>
-                      <td>{role.display_name}</td>
-                      <td>{role.description}</td>
-                      <td>
-                        <div className="form-switch switch-primary d-flex align-items-center justify-content-center">
-                          <input
-                            className="form-check-input"
-                            type="checkbox"
-                            role="switch"
-                            id={`status-${role.id}`}
-                            checked={role.status}
-                            onChange={() => handleStatusToggle(role)}
-                          />
-                        </div>
-                      </td>
-                      <td>
-                        <div className="d-flex align-items-center gap-2">
-                          <button
-                            className="w-32-px h-32-px bg-success-focus text-success-main rounded-circle d-inline-flex align-items-center justify-content-center"
-                            onClick={() => handleShow(role)}
-                          >
-                            <Icon icon="lucide:edit" />
-                          </button>
-                          <button
-                            className="w-32-px h-32-px bg-danger-focus text-danger-main rounded-circle d-inline-flex align-items-center justify-content-center"
-                            onClick={() => handleDelete(role.id)}
-                          >
-                            <Icon icon="mingcute:delete-2-line" />
-                          </button>
-                        </div>
-                      </td>
+            <>
+              <div className="table-responsive">
+                <table className="table bordered-table mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col">ID</th>
+                      <th scope="col">Name</th>
+                      <th scope="col">Display Name</th>
+                      <th scope="col">Description</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {roles.length > 0 ? (
+                      roles.map((role) => (
+                        <tr key={role.id}>
+                          <td>{role.id}</td>
+                          <td>{role.name}</td>
+                          <td>{role.display_name}</td>
+                          <td>{role.description}</td>
+                          <td>
+                            <div className="form-switch switch-primary d-flex align-items-center justify-content-center">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id={`status-${role.id}`}
+                                checked={role.status}
+                                onChange={() => handleStatusToggle(role)}
+                              />
+                            </div>
+                          </td>
+                          <td>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                className="w-32-px h-32-px bg-success-focus text-success-main rounded-circle d-inline-flex align-items-center justify-content-center"
+                                onClick={() => handleShow(role)}
+                              >
+                                <Icon icon="lucide:edit" />
+                              </button>
+                              <button
+                                className="w-32-px h-32-px bg-danger-focus text-danger-main rounded-circle d-inline-flex align-items-center justify-content-center"
+                                onClick={() => handleDelete(role.id)}
+                              >
+                                <Icon icon="mingcute:delete-2-line" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="6" className="text-center py-4">
+                          No roles found
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination UI */}
+              <div className="d-flex align-items-center justify-content-between mt-3">
+                <div className="text-secondary text-sm">
+                  Showing {(page - 1) * limit + 1} to{" "}
+                  {Math.min(page * limit, total)} of {total} entries
+                </div>
+                <Pagination
+                  currentPage={page}
+                  totalPages={totalPages}
+                  onPageChange={setPage}
+                />
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -213,7 +269,7 @@ const RolesPage = () => {
                 onChange={(e) =>
                   setFormData({ ...formData, name: e.target.value })
                 }
-                disabled={editMode} // Name is unique key, ideally uneditable
+                disabled={editMode}
                 required
               />
             </div>

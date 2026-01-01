@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
+import { toast } from "react-toastify";
 import { useAuth } from "../../context/AuthContext";
 import packageService from "../../api/packageService";
 import branchService from "../../api/branchService";
-
+import Pagination from "../../components/Pagination";
 const PackageList = () => {
   const { user } = useAuth();
   const [packages, setPackages] = useState([]);
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  // Removed local error/success state in favor of toasts
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -61,7 +61,7 @@ const PackageList = () => {
         setTotal(response.pagination?.total || 0);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to fetch packages");
+      toast.error(err.response?.data?.message || "Failed to fetch packages");
     } finally {
       setLoading(false);
     }
@@ -89,53 +89,47 @@ const PackageList = () => {
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
-      setError("");
       const response = await packageService.create(formData);
       if (response.success) {
-        setSuccess("Package created successfully");
+        toast.success("Package created successfully");
         setShowCreateModal(false);
         resetForm();
         fetchPackages();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to create package");
+      toast.error(err.response?.data?.message || "Failed to create package");
     }
   };
 
   const handleEdit = async (e) => {
     e.preventDefault();
     try {
-      setError("");
       const response = await packageService.update(
         selectedPackage.id,
         formData
       );
       if (response.success) {
-        setSuccess("Package updated successfully");
+        toast.success("Package updated successfully");
         setShowEditModal(false);
         resetForm();
         fetchPackages();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to update package");
+      toast.error(err.response?.data?.message || "Failed to update package");
     }
   };
 
   const handleDelete = async () => {
     try {
-      setError("");
       const response = await packageService.delete(selectedPackage.id);
       if (response.success) {
-        setSuccess("Package deleted successfully");
+        toast.success("Package deleted successfully");
         setShowDeleteModal(false);
         setSelectedPackage(null);
         fetchPackages();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to delete package");
+      toast.error(err.response?.data?.message || "Failed to delete package");
     }
   };
 
@@ -191,16 +185,7 @@ const PackageList = () => {
       </div>
 
       {/* Alerts */}
-      {error && (
-        <div className="alert alert-danger mb-24" role="alert">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="alert alert-success mb-24" role="alert">
-          {success}
-        </div>
-      )}
+      {/* Alerts removed - using toasts */}
 
       {/* Filters */}
       <div className="card mb-24">
@@ -322,22 +307,11 @@ const PackageList = () => {
                     Showing {(page - 1) * limit + 1} to{" "}
                     {Math.min(page * limit, total)} of {total}
                   </span>
-                  <div className="d-flex gap-2">
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      disabled={page === 1}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      disabled={page * limit >= total}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      Next
-                    </button>
-                  </div>
+                  <Pagination
+                    currentPage={page}
+                    totalPages={Math.ceil(total / limit)}
+                    onPageChange={setPage}
+                  />
                 </div>
               )}
             </>

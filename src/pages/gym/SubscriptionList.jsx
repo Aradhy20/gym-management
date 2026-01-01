@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
+import { toast } from "react-toastify";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import subscriptionService from "../../api/subscriptionService";
 import packageService from "../../api/packageService";
 import memberService from "../../api/memberService";
 import branchService from "../../api/branchService";
+import Pagination from "../../components/Pagination";
 
 const SubscriptionList = () => {
   const { user } = useAuth();
@@ -15,8 +17,7 @@ const SubscriptionList = () => {
   const [packages, setPackages] = useState([]);
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  // Removed local error/success state in favor of toasts
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -41,12 +42,14 @@ const SubscriptionList = () => {
 
   // Form data
   const [assignForm, setAssignForm] = useState({
+    branchId: "",
     memberId: "",
     packageId: "",
     startDate: new Date().toISOString().split("T")[0],
     paymentMethod: "cash",
     discountAmount: 0,
     transactionRef: "",
+    taxes: [], // Array of { type: '', percentage: 0 }
   });
 
   const [renewForm, setRenewForm] = useState({
@@ -76,12 +79,51 @@ const SubscriptionList = () => {
 
   useEffect(() => {
     if (showAssignModal) {
-      fetchMembers();
+      // Initialize branch for non-admin
+      if (user?.role !== "super_admin" && user?.home_branch_id) {
+        setAssignForm((prev) => ({ ...prev, branchId: user.home_branch_id }));
+      }
+
       if (packages.length === 0) {
-        fetchPackages();
+        fetchPackages(); // Initial fetch for filter dropdowns if empty
+      }
+      if (branches.length === 0 && user?.role === "super_admin") {
+        fetchBranches();
       }
     }
   }, [showAssignModal]);
+
+  // Effect to fetch members and packages based on selected branch in modal
+  useEffect(() => {
+    if (showAssignModal && assignForm.branchId) {
+      fetchModalData(assignForm.branchId);
+    } else if (
+      showAssignModal &&
+      user?.role === "super_admin" &&
+      !assignForm.branchId
+    ) {
+      // Reset if branch is cleared
+      setMembers([]);
+    }
+  }, [showAssignModal, assignForm.branchId]);
+
+  const fetchModalData = async (branchId) => {
+    try {
+      const [membersRes, packagesRes] = await Promise.all([
+        memberService.getAll({ limit: 100, branchId, isActive: "true" }),
+        packageService.getAll({ limit: 100, branchId }),
+      ]);
+
+      if (membersRes.success) setMembers(membersRes.data || []);
+      if (packagesRes.success) {
+        // Filter active packages for that branch
+        setPackages(packagesRes.data || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch modal data:", err);
+      toast.error("Failed to fetch branch data");
+    }
+  };
 
   const fetchSubscriptions = async (showError = true) => {
     try {
@@ -104,7 +146,7 @@ const SubscriptionList = () => {
       }
     } catch (err) {
       if (showError) {
-        setError(
+        toast.error(
           err.response?.data?.message || "Failed to fetch subscriptions"
         );
       } else {
@@ -151,75 +193,73 @@ const SubscriptionList = () => {
   const handleAssign = async (e) => {
     e.preventDefault();
     try {
-      setError("");
       const response = await subscriptionService.assign(assignForm);
       if (response.success) {
-        setSuccess("Subscription assigned successfully");
+        toast.success("Subscription assigned successfully");
         setShowAssignModal(false);
         resetAssignForm();
         fetchSubscriptions();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to assign subscription");
+      toast.error(
+        err.response?.data?.message || "Failed to assign subscription"
+      );
     }
   };
 
   const handleRenew = async (e) => {
     e.preventDefault();
     try {
-      setError("");
       const response = await subscriptionService.renew(
         selectedSubscription.id,
         renewForm
       );
       if (response.success) {
-        setSuccess("Subscription renewed successfully");
+        toast.success("Subscription renewed successfully");
         setShowRenewModal(false);
         resetRenewForm();
         fetchSubscriptions();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to renew subscription");
+      toast.error(
+        err.response?.data?.message || "Failed to renew subscription"
+      );
     }
   };
 
   const handleFreeze = async (e) => {
     e.preventDefault();
     try {
-      setError("");
       const response = await subscriptionService.freeze(
         selectedSubscription.id,
         freezeForm.reason
       );
       if (response.success) {
-        setSuccess("Subscription frozen successfully");
+        toast.success("Subscription frozen successfully");
         setShowFreezeModal(false);
         resetFreezeForm();
-        setTimeout(() => setSuccess(""), 3000);
 
         // Refresh list silently - don't show error if list fetch fails
         fetchSubscriptions(false);
       } else {
-        setError(response.message || "Failed to freeze subscription");
+        toast.error(response.message || "Failed to freeze subscription");
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to freeze subscription");
+      toast.error(
+        err.response?.data?.message || "Failed to freeze subscription"
+      );
     }
   };
 
   const handleUnfreeze = async (sub) => {
     try {
-      setError("");
       const response = await subscriptionService.unfreeze(sub.id);
       if (response.success) {
-        setSuccess("Subscription unfrozen successfully");
+        toast.success("Subscription unfrozen successfully");
         fetchSubscriptions();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(
+      toast.error(
         err.response?.data?.message || "Failed to unfreeze subscription"
       );
     }
@@ -228,20 +268,20 @@ const SubscriptionList = () => {
   const handleCancel = async (e) => {
     e.preventDefault();
     try {
-      setError("");
       const response = await subscriptionService.cancel(
         selectedSubscription.id,
         cancelForm.reason
       );
       if (response.success) {
-        setSuccess("Subscription cancelled successfully");
+        toast.success("Subscription cancelled successfully");
         setShowCancelModal(false);
         resetCancelForm();
         fetchSubscriptions();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to cancel subscription");
+      toast.error(
+        err.response?.data?.message || "Failed to cancel subscription"
+      );
     }
   };
 
@@ -262,12 +302,14 @@ const SubscriptionList = () => {
 
   const resetAssignForm = () => {
     setAssignForm({
+      branchId: user?.role !== "super_admin" ? user.home_branch_id : "",
       memberId: "",
       packageId: "",
       startDate: new Date().toISOString().split("T")[0],
       paymentMethod: "cash",
       discountAmount: 0,
       transactionRef: "",
+      taxes: [],
     });
   };
 
@@ -360,16 +402,7 @@ const SubscriptionList = () => {
       </div>
 
       {/* Alerts */}
-      {error && (
-        <div className="alert alert-danger mb-24" role="alert">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="alert alert-success mb-24" role="alert">
-          {success}
-        </div>
-      )}
+      {/* Alerts removed in favor of toasts */}
 
       {/* Filters */}
       <div className="card mb-24">
@@ -588,27 +621,11 @@ const SubscriptionList = () => {
                     Showing {(page - 1) * limit + 1} to{" "}
                     {Math.min(page * limit, total)} of {total} subscriptions
                   </span>
-                  <div className="d-flex align-items-center gap-3">
-                    <span className="text-secondary-light">
-                      Page {page} of {totalPages}
-                    </span>
-                    <div className="d-flex gap-2">
-                      <button
-                        className="btn btn-sm btn-outline-primary"
-                        disabled={!hasPreviousPage}
-                        onClick={() => setPage(page - 1)}
-                      >
-                        Previous
-                      </button>
-                      <button
-                        className="btn btn-sm btn-outline-primary"
-                        disabled={!hasNextPage}
-                        onClick={() => setPage(page + 1)}
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
+                  <Pagination
+                    currentPage={page}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
+                  />
                 </div>
               )}
             </>
@@ -637,6 +654,32 @@ const SubscriptionList = () => {
               </div>
               <form onSubmit={handleAssign}>
                 <div className="modal-body">
+                  {/* Branch Selection for Super Admin */}
+                  {user?.role === "super_admin" && (
+                    <div className="mb-3">
+                      <label className="form-label">Branch *</label>
+                      <select
+                        className="form-select"
+                        value={assignForm.branchId}
+                        onChange={(e) =>
+                          setAssignForm({
+                            ...assignForm,
+                            branchId: e.target.value,
+                            memberId: "", // Reset dependent fields
+                            packageId: "",
+                          })
+                        }
+                        required
+                      >
+                        <option value="">Select Branch</option>
+                        {branches.map((branch) => (
+                          <option key={branch.id} value={branch.id}>
+                            {branch.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="mb-3">
                     <label className="form-label">Member *</label>
                     <select
@@ -649,6 +692,7 @@ const SubscriptionList = () => {
                         })
                       }
                       required
+                      disabled={!assignForm.branchId}
                     >
                       <option value="">Select Member</option>
                       {members.map((member) => (
@@ -673,6 +717,7 @@ const SubscriptionList = () => {
                         });
                       }}
                       required
+                      disabled={!assignForm.branchId}
                     >
                       <option value="">Select Package</option>
                       {packages.map((pkg) => (
@@ -747,6 +792,78 @@ const SubscriptionList = () => {
                     </div>
                   </div>
 
+                  <div className="mb-3">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <label className="form-label mb-0">Taxes</label>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary"
+                        onClick={() =>
+                          setAssignForm({
+                            ...assignForm,
+                            taxes: [
+                              ...assignForm.taxes,
+                              { type: "", percentage: "" },
+                            ],
+                          })
+                        }
+                      >
+                        + Add Tax
+                      </button>
+                    </div>
+
+                    {assignForm.taxes.map((tax, index) => (
+                      <div key={index} className="row g-2 mb-2 align-items-end">
+                        <div className="col-5">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Tax Type (e.g. GST)"
+                            value={tax.type}
+                            onChange={(e) => {
+                              const newTaxes = [...assignForm.taxes];
+                              newTaxes[index].type = e.target.value;
+                              setAssignForm({ ...assignForm, taxes: newTaxes });
+                            }}
+                          />
+                        </div>
+                        <div className="col-5">
+                          <div className="input-group input-group-sm">
+                            <input
+                              type="number"
+                              className="form-control"
+                              placeholder="%"
+                              value={tax.percentage}
+                              onChange={(e) => {
+                                const newTaxes = [...assignForm.taxes];
+                                newTaxes[index].percentage = e.target.value;
+                                setAssignForm({
+                                  ...assignForm,
+                                  taxes: newTaxes,
+                                });
+                              }}
+                            />
+                            <span className="input-group-text">%</span>
+                          </div>
+                        </div>
+                        <div className="col-2">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger w-100"
+                            onClick={() => {
+                              const newTaxes = assignForm.taxes.filter(
+                                (_, i) => i !== index
+                              );
+                              setAssignForm({ ...assignForm, taxes: newTaxes });
+                            }}
+                          >
+                            <Icon icon="solar:trash-bin-trash-bold" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
                   {(assignForm.paymentMethod === "card" ||
                     assignForm.paymentMethod === "upi") && (
                     <div className="mb-3">
@@ -781,6 +898,26 @@ const SubscriptionList = () => {
                           )}
                         </strong>
                       </div>
+                      {assignForm.taxes.map((tax, i) => {
+                        const basePrice =
+                          packages.find(
+                            (p) => p.id === parseInt(assignForm.packageId)
+                          )?.basePrice || 0;
+                        const taxAmount =
+                          (basePrice * (parseFloat(tax.percentage) || 0)) / 100;
+                        if (taxAmount <= 0) return null;
+                        return (
+                          <div
+                            key={i}
+                            className="d-flex justify-content-between mb-1 text-secondary"
+                          >
+                            <span>
+                              {tax.type || "Tax"} ({tax.percentage}%):
+                            </span>
+                            <span>+{formatCurrency(taxAmount)}</span>
+                          </div>
+                        );
+                      })}
                       {assignForm.discountAmount > 0 && (
                         <div className="d-flex justify-content-between mb-1 text-success">
                           <span>Discount:</span>
@@ -794,9 +931,23 @@ const SubscriptionList = () => {
                         <span className="fw-bold">Total Amount:</span>
                         <strong className="text-primary fs-5">
                           {formatCurrency(
-                            (packages.find(
-                              (p) => p.id === parseInt(assignForm.packageId)
-                            )?.basePrice || 0) - assignForm.discountAmount
+                            (() => {
+                              const basePrice =
+                                packages.find(
+                                  (p) => p.id === parseInt(assignForm.packageId)
+                                )?.basePrice || 0;
+                              const totalTax = assignForm.taxes.reduce(
+                                (acc, tax) =>
+                                  acc +
+                                  (basePrice *
+                                    (parseFloat(tax.percentage) || 0)) /
+                                    100,
+                                0
+                              );
+                              return (
+                                basePrice + totalTax - assignForm.discountAmount
+                              );
+                            })()
                           )}
                         </strong>
                       </div>

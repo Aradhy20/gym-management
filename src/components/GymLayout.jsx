@@ -216,16 +216,23 @@ const GymLayout = ({ children }) => {
                 {/* User Profile Dropdown */}
                 <div className="dropdown">
                   <button
-                    className="d-flex justify-content-center align-items-center rounded-circle"
+                    className="w-40-px h-40-px d-flex justify-content-center align-items-center rounded-circle p-0 border-0"
                     type="button"
                     data-bs-toggle="dropdown"
                   >
                     <img
                       src={
-                        user?.profile_photo_url || "/assets/images/profile.png"
+                        user?.profile_photo_url
+                          ? user.profile_photo_url.startsWith("http")
+                            ? user.profile_photo_url
+                            : `${import.meta.env.VITE_API_BASE_URL.replace(
+                                "/api",
+                                ""
+                              )}${user.profile_photo_url}`
+                          : "/assets/images/user-grid/user-grid-img14.png"
                       }
                       alt="User"
-                      className="w-40-px h-40-px object-fit-cover rounded-circle"
+                      className="w-100 h-100 object-fit-cover rounded-circle"
                     />
                   </button>
                   <div className="dropdown-menu to-top dropdown-menu-sm">

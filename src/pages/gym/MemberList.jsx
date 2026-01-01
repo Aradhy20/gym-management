@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Icon } from "@iconify/react";
+import { toast } from "react-toastify";
 import memberService from "../../api/memberService";
 import branchService from "../../api/branchService";
 
 const MemberList = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState({
@@ -34,7 +36,17 @@ const MemberList = () => {
       }
     };
     fetchBranches();
+    fetchBranches();
   }, []);
+
+  // Check for success message from redirect
+  useEffect(() => {
+    if (location.state?.message) {
+      toast.success(location.state.message);
+      // Clear state to prevent toast on refresh
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
 
   useEffect(() => {
     fetchMembers();

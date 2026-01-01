@@ -2,8 +2,8 @@ import apiClient from './apiClient';
 
 const rbacService = {
     // Roles
-    getRoles: async () => {
-        const response = await apiClient.get('/rbac/roles');
+    getRoles: async (params) => {
+        const response = await apiClient.get('/rbac/roles', { params });
         return response.data;
     },
     createRole: async (data) => {
@@ -20,8 +20,8 @@ const rbacService = {
     },
 
     // Permissions
-    getPermissions: async () => {
-        const response = await apiClient.get('/rbac/permissions');
+    getPermissions: async (params) => {
+        const response = await apiClient.get('/rbac/permissions', { params });
         return response.data;
     },
     updatePermission: async (id, data) => {

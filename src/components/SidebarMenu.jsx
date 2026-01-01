@@ -31,6 +31,7 @@ function SidebarNode({ node }) {
       <li>
         <NavLink
           to={node.to}
+          end
           className={({ isActive }) => (isActive ? "active-page" : "")}
         >
           {node.icon ? (
@@ -93,12 +94,13 @@ const menuData = [
         to: "/members",
         permissions: ["member.read"],
       },
-      {
-        label: "My Profile",
-        to: "/my-profile",
-        permissions: ["profile.read"],
-      },
     ],
+  },
+  {
+    label: "Employees",
+    to: "/employees",
+    icon: "solar:user-id-bold",
+    permissions: ["employee.read"],
   },
   {
     label: "Packages",

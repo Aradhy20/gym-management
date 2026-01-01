@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { useAuth } from "../../context/AuthContext";
 import apiClient from "../../api/apiClient";
+import ImageCropperModal from "../../components/ImageCropperModal";
 
 const MyProfile = () => {
-  const { user, updateUser } = useAuth();
+  const { user, login, updateUser } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -13,6 +14,11 @@ const MyProfile = () => {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [profileData, setProfileData] = useState(null);
+
+  // Cropper state
+  const [photoPreview, setPhotoPreview] = useState(null); // Helper for cleanup if needed, though we use profileData mostly
+  const [showCropper, setShowCropper] = useState(false);
+  const [originalImage, setOriginalImage] = useState(null);
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -45,7 +51,7 @@ const MyProfile = () => {
           lastName: data.lastName || "",
           phone: data.phone || "",
           email: data.email || "",
-          dob: data.dob || "",
+          dob: data.dob ? new Date(data.dob).toISOString().split("T")[0] : "",
           gender: data.gender || "",
           address: data.address || "",
           heightCm: data.heightCm || "",
@@ -53,6 +59,17 @@ const MyProfile = () => {
           bloodGroup: data.bloodGroup || "",
           emergencyContactName: data.emergencyContactName || "",
           emergencyContactPhone: data.emergencyContactPhone || "",
+        });
+
+        // Sync global user state with specific fields we care about
+        updateUser({
+          ...user,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          // Map API camelCase to Context snake_case if needed, or ensure consistency.
+          // GymLayout uses profile_photo_url. MyProfile uses profilePhotoUrl.
+          profile_photo_url: data.profilePhotoUrl || data.profile_photo_url,
+          role: data.role,
         });
       }
     } catch (err) {
@@ -86,7 +103,7 @@ const MyProfile = () => {
     }
   };
 
-  const handlePhotoUpload = async (e) => {
+  const handlePhotoUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -100,12 +117,24 @@ const MyProfile = () => {
       return;
     }
 
+    // Read file for cropper
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setOriginalImage(reader.result);
+      setShowCropper(true);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = null; // Reset input so same file can be selected again if needed
+  };
+
+  const handleCropComplete = async (croppedBlob) => {
     try {
       setUploading(true);
       setError("");
 
       const formData = new FormData();
-      formData.append("photo", file);
+      // append blob as file
+      formData.append("photo", croppedBlob, "profile.jpg");
 
       const response = await apiClient.post(
         `/members/${user.id}/upload-photo`,
@@ -119,8 +148,13 @@ const MyProfile = () => {
 
       if (response.data.success) {
         setSuccess("Profile picture uploaded successfully");
+        // Update global user context with new photo URL
+        // The backend response usually contains the path relative to uploads, verify structure
+        // Assuming response.data.data might contain the updated member or just the file path
+        // Based on logic below, it refetches profile. We can use the profileData logic but for immediate update we need the path.
+        // Let's assume fetchProfile will get the fresh data, then we can sync it.
+        // Or better, let's update context after fetchProfile completes.
         fetchProfile();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
       setError(err.response?.data?.message || "Failed to upload photo");
@@ -227,7 +261,10 @@ const MyProfile = () => {
                 <div className="d-flex align-items-center justify-content-between">
                   <span className="text-secondary-light">Branch:</span>
                   <span className="fw-medium">
-                    {profileData?.branchName || "N/A"}
+                    {profileData?.branchName ||
+                      (profileData?.role === "super_admin"
+                        ? "All Branches (Global)"
+                        : "N/A")}
                   </span>
                 </div>
               </div>
@@ -415,6 +452,14 @@ const MyProfile = () => {
           </div>
         </div>
       </div>
+
+      {/* Image Cropper Modal */}
+      <ImageCropperModal
+        show={showCropper}
+        image={originalImage}
+        onClose={() => setShowCropper(false)}
+        onCropComplete={handleCropComplete}
+      />
     </div>
   );
 };

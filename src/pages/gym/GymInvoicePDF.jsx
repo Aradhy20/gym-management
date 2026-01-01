@@ -400,12 +400,25 @@ const GymInvoicePDF = ({ invoice }) => {
                   {formatCurrency(invoice.amounts.subtotal)}
                 </Text>
               </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Tax :</Text>
-                <Text style={styles.summaryValue}>
-                  {formatCurrency(invoice.amounts.taxAmount)}
-                </Text>
-              </View>
+              {invoice.amounts.taxes && invoice.amounts.taxes.length > 0 ? (
+                invoice.amounts.taxes.map((tax, index) => (
+                  <View style={styles.summaryRow} key={index}>
+                    <Text style={styles.summaryLabel}>
+                      {tax.type || "Tax"} ({tax.percentage}%) :
+                    </Text>
+                    <Text style={styles.summaryValue}>
+                      {formatCurrency(tax.amount)}
+                    </Text>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Tax :</Text>
+                  <Text style={styles.summaryValue}>
+                    {formatCurrency(invoice.amounts.taxAmount)}
+                  </Text>
+                </View>
+              )}
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Discount :</Text>
                 <Text style={styles.summaryValue}>

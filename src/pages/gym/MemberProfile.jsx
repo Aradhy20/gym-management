@@ -1,18 +1,27 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
+import branchService from "../../api/branchService";
+import { useAuth } from "../../context/AuthContext";
 import memberService from "../../api/memberService";
 import apiClient from "../../api/apiClient";
+import ImageCropperModal from "../../components/ImageCropperModal";
 
 const MemberProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [member, setMember] = useState(null);
+  const [branches, setBranches] = useState([]); // Available branches
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Cropper state
+  const [showCropper, setShowCropper] = useState(false);
+  const [originalImage, setOriginalImage] = useState(null);
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -20,6 +29,7 @@ const MemberProfile = () => {
     phone: "",
     email: "",
     memberType: "",
+    branchIds: [],
     dob: "",
     gender: "",
     address: "",
@@ -32,7 +42,19 @@ const MemberProfile = () => {
 
   useEffect(() => {
     fetchMemberDetails();
+    fetchBranches();
   }, [id]);
+
+  const fetchBranches = async () => {
+    try {
+      const response = await branchService.getAll();
+      if (response.success) {
+        setBranches(response.data);
+      }
+    } catch (err) {
+      console.error("Failed to fetch branches");
+    }
+  };
 
   const fetchMemberDetails = async () => {
     try {
@@ -46,7 +68,10 @@ const MemberProfile = () => {
           phone: response.data.phone || "",
           email: response.data.email || "",
           memberType: response.data.memberType || "",
-          dob: response.data.dob || "",
+          branchIds: response.data.branchIds || [], // Populate initial branches
+          dob: response.data.dob
+            ? new Date(response.data.dob).toISOString().split("T")[0]
+            : "",
           gender: response.data.gender || "",
           address: response.data.address || "",
           heightCm: response.data.heightCm || "",
@@ -87,7 +112,7 @@ const MemberProfile = () => {
     }
   };
 
-  const handlePhotoUpload = async (e) => {
+  const handlePhotoUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -103,12 +128,23 @@ const MemberProfile = () => {
       return;
     }
 
+    // Read file for cropper
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setOriginalImage(reader.result);
+      setShowCropper(true);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = null; // Reset input
+  };
+
+  const handleCropComplete = async (croppedBlob) => {
     try {
       setUploading(true);
       setError("");
 
       const formData = new FormData();
-      formData.append("photo", file);
+      formData.append("photo", croppedBlob, "profile.jpg");
 
       const response = await apiClient.post(
         `/members/${id}/upload-photo`,
@@ -123,7 +159,6 @@ const MemberProfile = () => {
       if (response.data.success) {
         setSuccess("Profile picture uploaded successfully");
         fetchMemberDetails();
-        setTimeout(() => setSuccess(""), 3000);
       }
     } catch (err) {
       setError(err.response?.data?.message || "Failed to upload photo");
@@ -222,11 +257,10 @@ const MemberProfile = () => {
               <h5 className="mb-4">
                 {member.firstName} {member.lastName}
               </h5>
-              <span className="badge text-sm fw-semibold text-primary-600 bg-primary-100 px-20 py-9 radius-8 mb-16">
-                {member.memberType}
-              </span>
-
-              <div className="mt-24">
+              <div className="d-flex align-items-center justify-content-center gap-2 mb-16">
+                <span className="badge text-sm fw-semibold text-primary-600 bg-primary-100 px-20 py-9 radius-8">
+                  {member.memberType}
+                </span>
                 {member.isActive ? (
                   <span className="badge text-sm fw-semibold text-success-600 bg-success-100 px-20 py-9 radius-4">
                     Active
@@ -250,7 +284,11 @@ const MemberProfile = () => {
                 <div className="d-flex align-items-center justify-content-between mb-16">
                   <span className="text-secondary-light">Branch:</span>
                   <span className="fw-medium">
-                    {member.branchName || "N/A"}
+                    {member.branchName ||
+                      (member.memberType === "super_admin" ||
+                      member.role === "super_admin"
+                        ? "All Branches (Global)"
+                        : "N/A")}
                   </span>
                 </div>
                 <div className="d-flex align-items-center justify-content-between">
@@ -270,16 +308,60 @@ const MemberProfile = () => {
         <div className="card h-100">
           <div className="card-header border-bottom bg-base py-16 px-24 d-flex align-items-center justify-content-between">
             <h6 className="text-lg mb-0">Member Details</h6>
-            <button
-              className="btn btn-sm btn-primary-600"
-              onClick={() => setEditing(!editing)}
-            >
-              <Icon
-                icon={editing ? "mdi:close" : "mdi:pencil"}
-                className="me-2"
-              />
-              {editing ? "Cancel" : "Edit"}
-            </button>
+            <div className="d-flex gap-2">
+              <button
+                className={`btn btn-sm ${
+                  member.isActive ? "btn-outline-danger" : "btn-outline-success"
+                }`}
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      `Are you sure you want to ${
+                        member.isActive ? "deactivate" : "activate"
+                      } this member?`
+                    )
+                  )
+                    return;
+                  try {
+                    const response = await memberService.update(id, {
+                      isActive: !member.isActive,
+                    });
+                    if (response.success) {
+                      setSuccess(
+                        `Member ${
+                          member.isActive ? "deactivated" : "activated"
+                        } successfully`
+                      );
+                      fetchMemberDetails();
+                    }
+                  } catch (err) {
+                    setError(
+                      err.response?.data?.message || "Failed to update status"
+                    );
+                  }
+                }}
+              >
+                <Icon
+                  icon={
+                    member.isActive
+                      ? "solar:close-circle-bold"
+                      : "solar:check-circle-bold"
+                  }
+                  className="me-2"
+                />
+                {member.isActive ? "Deactivate" : "Activate"}
+              </button>
+              <button
+                className="btn btn-sm btn-primary-600"
+                onClick={() => setEditing(!editing)}
+              >
+                <Icon
+                  icon={editing ? "mdi:close" : "mdi:pencil"}
+                  className="me-2"
+                />
+                {editing ? "Cancel" : "Edit"}
+              </button>
+            </div>
           </div>
 
           <div className="card-body p-24">
@@ -421,6 +503,64 @@ const MemberProfile = () => {
                     disabled={!editing}
                   />
                 </div>
+                {/* Branch Selection */}
+                <div className="col-12">
+                  <label className="form-label">
+                    Assigned Branches
+                    {editing && <span className="text-danger-600">*</span>}
+                  </label>
+                  <div className="d-flex flex-wrap gap-2">
+                    {branches.length > 0 ? (
+                      branches.map((branch) => {
+                        const isSelected = formData.branchIds?.includes(
+                          branch.id
+                        );
+                        return (
+                          <button
+                            key={branch.id}
+                            type="button"
+                            disabled={!editing}
+                            onClick={() => {
+                              if (!editing) return;
+                              const currentIds = formData.branchIds || [];
+                              const newIds = isSelected
+                                ? currentIds.filter((id) => id !== branch.id)
+                                : [...currentIds, branch.id];
+                              setFormData((prev) => ({
+                                ...prev,
+                                branchIds: newIds,
+                              }));
+                            }}
+                            className={`btn btn-sm px-3 py-2 radius-8 fw-medium transition-2 border ${
+                              isSelected
+                                ? "btn-primary border-primary"
+                                : "btn-outline-light border-neutral-200 text-secondary-light"
+                            } ${!editing ? "opacity-75 cursor-default" : ""}`}
+                          >
+                            {branch.name}
+                            {isSelected && (
+                              <Icon
+                                icon="solar:check-circle-bold"
+                                className="ms-2"
+                              />
+                            )}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <span className="text-secondary-light text-sm">
+                        No branches available.
+                      </span>
+                    )}
+                  </div>
+                  {editing &&
+                    (!formData.branchIds ||
+                      formData.branchIds.length === 0) && (
+                      <p className="text-danger-600 text-xs mt-1">
+                        At least one branch must be selected.
+                      </p>
+                    )}
+                </div>
               </div>
 
               {editing && (
@@ -444,6 +584,14 @@ const MemberProfile = () => {
           </div>
         </div>
       </div>
+
+      {/* Image Cropper Modal */}
+      <ImageCropperModal
+        show={showCropper}
+        image={originalImage}
+        onClose={() => setShowCropper(false)}
+        onCropComplete={handleCropComplete}
+      />
     </div>
   );
 };
