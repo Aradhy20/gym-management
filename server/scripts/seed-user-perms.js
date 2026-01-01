@@ -62,6 +62,10 @@ const rawData = [
     { role: "member", resource: "invoice", action: "read" },
     { role: "member", resource: "diet", action: "read" },
     { role: "member", resource: "workout", action: "read" },
+    { role: "super_admin", resource: "employee", action: "create" },
+    { role: "super_admin", resource: "employee", action: "read" },
+    { role: "super_admin", resource: "employee", action: "update" },
+    { role: "super_admin", resource: "employee", action: "delete" },
     { role: "member", resource: "attendance", action: "read" }
 ];
 

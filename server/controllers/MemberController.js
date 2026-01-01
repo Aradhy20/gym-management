@@ -36,6 +36,12 @@ class MemberController {
                 throw new ValidationError('Email, password, firstName, and memberType are required');
             }
 
+            // Indian Phone Validation
+            const phoneRegex = /^[6-9]\d{9}$/;
+            if (phone && !phoneRegex.test(phone)) {
+                throw new ValidationError('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
+            }
+
             // Validate member type specific fields
             if (memberType === 'Student' && !universityCode) {
                 throw new ValidationError('University Code is required for Student members');
@@ -47,30 +53,63 @@ class MemberController {
                 }
             }
 
-            // Check if email already exists
+            // Check if email or phone already exists
             const existingUser = await pool.query(
-                'SELECT id FROM users WHERE email = $1',
-                [email]
+                'SELECT id, email, phone FROM users WHERE email = $1 OR phone = $2',
+                [email, phone]
             );
 
             if (existingUser.rows.length > 0) {
-                throw new ValidationError('Email already registered');
+                const existing = existingUser.rows[0];
+                if (existing.email === email) throw new ValidationError('Email already registered');
+                if (existing.phone === phone) throw new ValidationError('Phone number already registered');
             }
 
             // Hash password
             const passwordHash = await bcrypt.hash(password, 10);
 
-            // Get home branch from logged-in user (for multi-gym logic)
-            const homeBranchId = req.user.home_branch_id;
+            // Handle Multi-Branch Logic
+            let branchIds = req.body.branchIds || [];
+            if (!branchIds.length && req.body.homeBranchId) {
+                branchIds = [req.body.homeBranchId];
+            } else if (!branchIds.length) {
+                // Try getting from logged in user if not super admin
+                if (req.user.role !== 'super_admin') {
+                    branchIds = [req.user.home_branch_id];
+                }
+            }
+
+            if (!branchIds.length) {
+                throw new ValidationError('At least one branch must be selected');
+            }
+
+            // Permission Check: Ensure creator has access to allow assigning these branches
+            if (req.user.role !== 'super_admin') {
+                const userBranchesRes = await pool.query(
+                    'SELECT branch_id FROM user_branch_access WHERE user_id = $1',
+                    [req.user.id]
+                );
+                const allowedSet = new Set(userBranchesRes.rows.map(r => r.branch_id));
+
+                // Also always allow own home_branch_id even if not in table (legacy safety)
+                if (req.user.home_branch_id) allowedSet.add(req.user.home_branch_id);
+
+                const invalid = branchIds.some(bid => !allowedSet.has(parseInt(bid)));
+                if (invalid) {
+                    throw new ValidationError('You cannot assign members to branches you do not have access to');
+                }
+            }
+
+            // Use the first selected branch as the "Home Branch"
+            const homeBranchId = branchIds[0];
 
             // Create member
             const result = await pool.query(
                 `INSERT INTO users (
-          email, password_hash, first_name, last_name, phone, role, member_type,
+          email, password_hash, first_name, last_name, phone, role, role_id, member_type,
           university_code, sponsor_employee_code, relationship_type, home_branch_id,
           dob, gender, address, emergency_contact_name, emergency_contact_phone,
-          height_cm, weight_kg, blood_group, medical_history, is_active
-        ) VALUES ($1, $2, $3, $4, $5, 'member', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true)
+        ) VALUES ($1, $2, $3, $4, $5, 'member', 4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true)
         RETURNING id, email, first_name, last_name, phone, member_type, university_code,
                   sponsor_employee_code, relationship_type, home_branch_id, dob, gender, created_at`,
                 [
@@ -83,6 +122,16 @@ class MemberController {
             );
 
             const member = result.rows[0];
+
+            // Add to user_branch_access (multiple rows)
+            // Use UNNEST or loop. Since usually small number, loop is fine or single multi-row insert.
+            const branchValues = branchIds.map((bid, idx) => `($1, $${idx + 2})`).join(', ');
+            const branchParams = [member.id, ...branchIds];
+
+            await pool.query(
+                `INSERT INTO user_branch_access (user_id, branch_id) VALUES ${branchValues} ON CONFLICT DO NOTHING`,
+                branchParams
+            );
 
             return success(res, {
                 id: member.id,
@@ -229,15 +278,7 @@ class MemberController {
         try {
             const { id } = req.params;
 
-            // Multi-gym logic: Check permission
-            let branchFilter = '';
-            const queryParams = [id];
-
-            if (req.user.role !== 'super_admin') {
-                branchFilter = 'AND u.home_branch_id = $2';
-                queryParams.push(req.user.home_branch_id);
-            }
-
+            // First fetch the member basic info
             const result = await pool.query(
                 `SELECT 
           u.id, u.email, u.first_name, u.last_name, u.phone, u.member_type,
@@ -249,8 +290,8 @@ class MemberController {
           gb.name as branch_name
         FROM users u
         LEFT JOIN gym_branches gb ON u.home_branch_id = gb.id
-        WHERE u.id = $1 AND u.role = 'member' ${branchFilter}`,
-                queryParams
+        WHERE u.id = $1 AND u.role = 'member'`,
+                [id]
             );
 
             if (result.rows.length === 0) {
@@ -258,6 +299,31 @@ class MemberController {
             }
 
             const member = result.rows[0];
+
+            // Fetch all assigned branches for this member
+            const branchesRes = await pool.query(
+                'SELECT branch_id FROM user_branch_access WHERE user_id = $1',
+                [member.id]
+            );
+            const branchIds = branchesRes.rows.map(r => r.branch_id);
+
+            // Permission Check
+            if (req.user.role !== 'super_admin') {
+                // Requester must have access to at least one of the member's branches
+                // Get requester's allowed branches
+                const reqBranchesRes = await pool.query(
+                    'SELECT branch_id FROM user_branch_access WHERE user_id = $1',
+                    [req.user.id]
+                );
+                const reqAllowed = new Set(reqBranchesRes.rows.map(r => r.branch_id));
+                if (req.user.home_branch_id) reqAllowed.add(req.user.home_branch_id);
+
+                const hasAccess = branchIds.some(bid => reqAllowed.has(bid)) || reqAllowed.has(member.home_branch_id);
+
+                if (!hasAccess) {
+                    throw new NotFoundError('Member not found or access denied');
+                }
+            }
 
             return success(res, {
                 id: member.id,
@@ -270,6 +336,7 @@ class MemberController {
                 sponsorEmployeeCode: member.sponsor_employee_code,
                 relationshipType: member.relationship_type,
                 homeBranchId: member.home_branch_id,
+                branchIds: branchIds,
                 branchName: member.branch_name,
                 dob: member.dob,
                 gender: member.gender,
@@ -319,27 +386,128 @@ class MemberController {
                 bloodGroup,
                 medicalHistory,
                 isActive,
+                branchIds,
+                email, // Added missing email extraction
             } = req.body;
 
-            // Check if member exists and user has permission
-            let branchFilter = '';
-            const checkParams = [id];
-
-            if (req.user.role !== 'super_admin') {
-                branchFilter = 'AND home_branch_id = $2';
-                checkParams.push(req.user.home_branch_id);
-            }
-
-            const checkResult = await pool.query(
-                `SELECT id FROM users WHERE id = $1 AND role = 'member' ${branchFilter}`,
-                checkParams
-            );
+            // Check if member exists
+            const checkQuery = `SELECT id, home_branch_id FROM users WHERE id = $1 AND role = 'member'`;
+            const checkResult = await pool.query(checkQuery, [id]);
 
             if (checkResult.rows.length === 0) {
-                throw new NotFoundError('Member not found or access denied');
+                throw new NotFoundError('Member not found');
+            }
+            const currentMember = checkResult.rows[0];
+
+            // Get member's current branches
+            const currentBranchesRes = await pool.query(
+                'SELECT branch_id FROM user_branch_access WHERE user_id = $1',
+                [id]
+            );
+            const currentBranchIds = currentBranchesRes.rows.map(r => r.branch_id);
+
+            // Permission Check
+            let requesterAllowedIds = new Set();
+            if (req.user.role === 'super_admin') {
+                // Super admin allows all. Ideally fetch all branch IDs or just bypass checks.
+                // To unify logic, effectively infinite. checking logic below handles super admin bypass.
+            } else {
+                const reqBranchesRes = await pool.query(
+                    'SELECT branch_id FROM user_branch_access WHERE user_id = $1',
+                    [req.user.id]
+                );
+                reqBranchesRes.rows.forEach(r => requesterAllowedIds.add(r.branch_id));
+                if (req.user.home_branch_id) requesterAllowedIds.add(req.user.home_branch_id);
+
+                // Check access intersection
+                const hasAccess = currentBranchIds.some(bid => requesterAllowedIds.has(bid)) || requesterAllowedIds.has(currentMember.home_branch_id);
+                if (!hasAccess) {
+                    throw new NotFoundError('Member not found or access denied');
+                }
             }
 
-            // Update member
+            // Handle Branch Updates
+            // If branchIds is provided, calculate the new state
+            let newHomeBranchId = currentMember.home_branch_id;
+            let finalBranchIds = currentBranchIds; // default to no change
+
+            if (branchIds && Array.isArray(branchIds)) {
+                if (req.user.role !== 'super_admin') {
+                    // Validation: Can only add/remove branches the requester has access to.
+                    // New/Requested branchIds must only differ from Current in the set of RequesterAllowed branches.
+                    // i.e. Any branchId NOT in RequesterAllowed must be preserved exactly.
+
+                    const preservedBranches = currentBranchIds.filter(bid => !requesterAllowedIds.has(bid));
+                    const requestedAllowedBranches = branchIds.filter(bid => requesterAllowedIds.has(parseInt(bid))); // Filter input to only allowed
+
+                    // Actually, if user sends a branchId they DON'T have access to in the new list, 
+                    // should we Add it? No.
+                    // Should we Remove it if it was there? No.
+                    // So we ignore changes to restricted branches.
+
+                    // Logic: The new state for "Allowed" branches becomes exactly what is requested (filtered to allowed).
+                    // The state for "Restricted" branches remains "Preserved".
+
+                    // Wait, if user sends: [A, B] where A is allowed, B is restricted.
+                    // And current was: [A].
+                    // Then user wants to add B? They can't.
+                    // So we must validate that requested `branchIds` ONLY contains:
+                    // 1. Branches we allow.
+                    // 2. Original branches we don't allow (optional, if they pass them back).
+                    // Or simpler: We construct the new list ourselves.
+
+                    const newIds = [
+                        ...preservedBranches,
+                        ...branchIds.filter(bid => requesterAllowedIds.has(parseInt(bid))).map(b => parseInt(b))
+                    ];
+                    // Clean duplicates
+                    finalBranchIds = [...new Set(newIds)];
+                } else {
+                    finalBranchIds = branchIds.map(b => parseInt(b));
+                }
+
+                if (finalBranchIds.length === 0) {
+                    throw new ValidationError('Member must belong to at least one branch');
+                }
+
+                newHomeBranchId = finalBranchIds[0];
+
+                // Update DB: Replace all user_branch_access for this user?
+                // Or smarter diff?
+                // Simplest valid "Replace".
+                // We trust finalBranchIds is correct and safe now.
+                await pool.query('DELETE FROM user_branch_access WHERE user_id = $1', [id]);
+
+                const branchValues = finalBranchIds.map((bid, idx) => `($1, $${idx + 2})`).join(', ');
+                const branchParams = [id, ...finalBranchIds];
+                await pool.query(
+                    `INSERT INTO user_branch_access (user_id, branch_id) VALUES ${branchValues}`,
+                    branchParams
+                );
+            }
+
+            // Validate Phone Format if changing
+            if (phone) {
+                const phoneRegex = /^[6-9]\d{9}$/;
+                if (!phoneRegex.test(phone)) {
+                    throw new ValidationError('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
+                }
+            }
+
+            // Check Uniqueness (Email/Phone)
+            if (email || phone) {
+                const checkUnique = await pool.query(
+                    `SELECT id, email, phone FROM users WHERE (email = $1 OR phone = $2) AND id != $3`,
+                    [email || '', phone || '', id]
+                );
+                if (checkUnique.rows.length > 0) {
+                    const existing = checkUnique.rows[0];
+                    if (existing.email === email) throw new ValidationError('Email already registered');
+                    if (existing.phone === phone) throw new ValidationError('Phone number already registered');
+                }
+            }
+
+            // Update member details
             const result = await pool.query(
                 `UPDATE users SET
           first_name = COALESCE($1, first_name),
@@ -359,8 +527,9 @@ class MemberController {
           blood_group = $15,
           medical_history = $16,
           is_active = COALESCE($17, is_active),
+          home_branch_id = $18,
           updated_at = CURRENT_TIMESTAMP
-        WHERE id = $18
+        WHERE id = $19
         RETURNING id, email, first_name, last_name, phone, member_type, is_active, updated_at`,
                 [
                     firstName, lastName, phone, memberType,
@@ -368,7 +537,7 @@ class MemberController {
                     dob, gender, address || null,
                     emergencyContactName || null, emergencyContactPhone || null,
                     heightCm || null, weightKg || null, bloodGroup || null,
-                    medicalHistory || null, isActive, id
+                    medicalHistory || null, isActive, newHomeBranchId, id
                 ]
             );
 
@@ -390,7 +559,11 @@ class MemberController {
                 return error(res, err.message, err.statusCode);
             }
             console.error('Update member error:', err);
-            return error(res, 'Failed to update member');
+            // Return more specific error for debugging if available
+            if (err.code) {
+                return error(res, `Database Error: ${err.message || err.detail}`);
+            }
+            return error(res, `Failed to update member: ${err.message}`);
         }
     }
 

@@ -226,7 +226,8 @@ class SubscriptionController {
                 paymentMethod = 'cash',
                 discountAmount = 0,
                 transactionRef = '',
-                paymentNotes = ''
+                paymentNotes = '',
+                taxes = [] // Expecting array of { type: string, percentage: number }
             } = req.body;
 
             // Validation
@@ -287,9 +288,27 @@ class SubscriptionController {
             // Calculate amounts
             const subtotal = parseFloat(pkg.base_price);
             const discount = parseFloat(discountAmount) || 0;
-            const totalAmount = subtotal - discount;
 
-            if (discount < 0 || discount > subtotal) {
+            // Calculate total tax
+            let totalTaxAmount = 0;
+            const processedTaxes = [];
+
+            if (Array.isArray(taxes)) {
+                taxes.forEach(tax => {
+                    const pct = parseFloat(tax.percentage) || 0;
+                    const amt = (subtotal * pct) / 100;
+                    totalTaxAmount += amt;
+                    processedTaxes.push({
+                        type: tax.type,
+                        percentage: pct,
+                        amount: amt
+                    });
+                });
+            }
+
+            const totalAmount = subtotal + totalTaxAmount - discount;
+
+            if (discount < 0 || discount > (subtotal + totalTaxAmount)) {
                 throw new ValidationError('Invalid discount amount');
             }
 
@@ -333,19 +352,20 @@ class SubscriptionController {
                 `INSERT INTO invoices (
           invoice_number, user_id, subscription_id, 
           subtotal, tax_amount, discount_amount, total_amount, 
-          paid_amount, status, generated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
+          paid_amount, status, generated_at, taxes
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP, $10)
         RETURNING id, invoice_number, total_amount, paid_amount, status`,
                 [
                     invoiceNumber,
                     memberId,
                     subscription.id,
                     subtotal,
-                    0, // tax_amount (can be added later)
+                    totalTaxAmount,
                     discount,
                     totalAmount,
                     totalAmount, // paid_amount = total_amount (100% upfront)
-                    'Paid'
+                    'Paid',
+                    JSON.stringify(processedTaxes)
                 ]
             );
 

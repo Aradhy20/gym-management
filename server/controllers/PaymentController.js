@@ -435,7 +435,7 @@ class PaymentController {
             const result = await pool.query(
                 `SELECT 
                     i.id, i.invoice_number, i.subscription_id, i.user_id,
-                    i.subtotal, i.tax_amount, i.discount_amount, i.total_amount, 
+                    i.subtotal, i.tax_amount, i.discount_amount, i.total_amount, i.taxes, 
                     i.paid_amount, i.due_amount, i.status, i.generated_at,
                     u.first_name, u.last_name, u.email, u.phone, u.address,
                     u.home_branch_id,
@@ -519,6 +519,7 @@ class PaymentController {
                     totalAmount: parseFloat(inv.total_amount),
                     paidAmount: parseFloat(inv.paid_amount),
                     dueAmount: parseFloat(inv.due_amount),
+                    taxes: inv.taxes || [], // Return taxes array
                 },
                 payments: paymentsResult.rows.map(p => ({
                     id: p.id,

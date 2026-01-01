@@ -12,25 +12,28 @@ class BranchController {
             const { page = 1, limit = 10, search = '' } = req.query;
             const offset = (page - 1) * limit;
 
-            // Super Admin sees all, others see only their branch
+            // Super Admin sees all, others see only their accessible branches
             let whereClause = '';
+            let joinClause = '';
             const queryParams = [];
 
             if (req.user.role !== 'super_admin') {
-                whereClause = 'WHERE id = $1';
-                queryParams.push(req.user.home_branch_id);
+                joinClause = 'INNER JOIN user_branch_access uba ON uba.branch_id = gym_branches.id';
+                whereClause = 'WHERE uba.user_id = $1';
+                queryParams.push(req.user.id);
             }
 
             // Search filter
             let searchFilter = '';
-            if (search && req.user.role === 'super_admin') {
+            if (search) {
                 const searchParam = queryParams.length + 1;
-                searchFilter = whereClause ? `AND (name ILIKE $${searchParam} OR location ILIKE $${searchParam})` : `WHERE (name ILIKE $${searchParam} OR location ILIKE $${searchParam})`;
+                const prefix = whereClause ? 'AND' : 'WHERE';
+                searchFilter = `${prefix} (gym_branches.name ILIKE $${searchParam} OR gym_branches.location ILIKE $${searchParam})`;
                 queryParams.push(`%${search}%`);
             }
 
             // Get total count
-            const countQuery = `SELECT COUNT(*) FROM gym_branches ${whereClause} ${searchFilter}`;
+            const countQuery = `SELECT COUNT(DISTINCT gym_branches.id) FROM gym_branches ${joinClause} ${whereClause} ${searchFilter}`;
             const countResult = await pool.query(countQuery, queryParams);
             const total = parseInt(countResult.rows[0].count);
 
@@ -40,12 +43,13 @@ class BranchController {
             const paramIndexOffset = queryParams.length;
 
             const branchesQuery = `
-        SELECT 
-          id, name, code, address, phone, email, manager_name, 
-          status, priority, created_at, updated_at
+        SELECT DISTINCT
+          gym_branches.id, gym_branches.name, gym_branches.code, gym_branches.address, gym_branches.phone, gym_branches.email, gym_branches.manager_name, 
+          gym_branches.status, gym_branches.priority, gym_branches.created_at, gym_branches.updated_at
         FROM gym_branches
+        ${joinClause}
         ${whereClause} ${searchFilter}
-        ORDER BY name ASC
+        ORDER BY gym_branches.name ASC
         LIMIT $${paramIndexLimit} OFFSET $${paramIndexOffset}
       `;
 

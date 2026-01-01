@@ -188,14 +188,22 @@ class AuthController {
                 throw new ValidationError('All required fields must be provided');
             }
 
-            // Check if email already exists
+            // Indian Phone Validation
+            const phoneRegex = /^[6-9]\d{9}$/;
+            if (phone && !phoneRegex.test(phone)) {
+                throw new ValidationError('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
+            }
+
+            // Check if email or phone already exists
             const existingUser = await pool.query(
-                'SELECT id FROM users WHERE email = $1',
-                [email]
+                'SELECT id, email, phone FROM users WHERE email = $1 OR phone = $2',
+                [email, phone || '']
             );
 
             if (existingUser.rows.length > 0) {
-                throw new ValidationError('Email already registered');
+                const existing = existingUser.rows[0];
+                if (existing.email === email) throw new ValidationError('Email already registered');
+                if (existing.phone === phone) throw new ValidationError('Phone number already registered');
             }
 
             // Hash password

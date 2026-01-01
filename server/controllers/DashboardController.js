@@ -33,23 +33,24 @@ class DashboardController {
                 WHERE role = 'member' ${branchFilter}
             `, queryParams);
 
-            // 2. Subscription Statistics (simplified - will be 0 if table doesn't exist)
+            // 2. Subscription Statistics
             let subscriptionStats = { rows: [{ active: 0, expiring_soon: 0, revenue_this_month: 0 }] };
             try {
                 subscriptionStats = await pool.query(`
                     SELECT 
                         COUNT(*) as active,
-                        COUNT(CASE WHEN end_date <= CURRENT_DATE + INTERVAL '7 days' AND end_date >= CURRENT_DATE THEN 1 END) as expiring_soon,
-                        COALESCE(SUM(CASE WHEN s.created_at >= CURRENT_DATE - INTERVAL '30 days' THEN p.price ELSE 0 END), 0) as revenue_this_month
+                        COUNT(CASE WHEN s.end_date <= CURRENT_DATE + INTERVAL '7 days' AND s.end_date >= CURRENT_DATE THEN 1 END) as expiring_soon,
+                        COALESCE(SUM(CASE WHEN s.created_at >= CURRENT_DATE - INTERVAL '30 days' THEN p.base_price ELSE 0 END), 0) as revenue_this_month
                     FROM subscriptions s
                     JOIN packages p ON s.package_id = p.id
-                    WHERE s.status = 'active' ${branchFilter.replace('home_branch_id', 's.branch_id')}
+                    JOIN users u ON s.user_id = u.id
+                    WHERE s.status = 'active' ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
                 `, queryParams);
             } catch (err) {
-                console.log('Subscriptions table not yet created, using default values');
+                console.error('Subscription stats error:', err);
             }
 
-            // 3. Package Distribution (simplified)
+            // 3. Package Distribution
             let packageDistribution = { rows: [] };
             try {
                 packageDistribution = await pool.query(`
@@ -58,74 +59,83 @@ class DashboardController {
                         COUNT(s.id) as count
                     FROM packages p
                     LEFT JOIN subscriptions s ON p.id = s.package_id AND s.status = 'active'
+                    LEFT JOIN users u ON s.user_id = u.id
                     WHERE 1=1 ${branchFilter.replace('home_branch_id', 'p.branch_id')}
                     GROUP BY p.id, p.name
                     ORDER BY count DESC
                     LIMIT 5
                 `, queryParams);
             } catch (err) {
-                console.log('Packages table not yet created, using default values');
+                console.error('Package stats error:', err);
             }
 
-            // 4. Revenue Trend (simplified - last 7 days)
+            // 4. Revenue Trend (Last 7 days)
             let revenueTrend = { rows: [] };
             try {
                 revenueTrend = await pool.query(`
                     SELECT 
-                        DATE(created_at) as date,
-                        COALESCE(SUM(amount), 0) as revenue
-                    FROM payments
-                    WHERE created_at >= CURRENT_DATE - INTERVAL '7 days'
-                      AND status = 'completed'
-                      ${branchFilter.replace('home_branch_id', 'branch_id')}
-                    GROUP BY DATE(created_at)
+                        DATE(p.paid_at) as date,
+                        COALESCE(SUM(p.amount), 0) as revenue
+                    FROM payments p
+                    JOIN invoices i ON p.invoice_id = i.id
+                    JOIN users u ON i.user_id = u.id
+                    WHERE p.paid_at >= CURRENT_DATE - INTERVAL '7 days'
+                      ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
+                    GROUP BY DATE(p.paid_at)
                     ORDER BY date ASC
                 `, queryParams);
             } catch (err) {
-                console.log('Payments table not yet created, using default values');
+                console.error('Revenue trend error:', err);
             }
 
-            // 5. Recent Activities (Last 10 member registrations)
-            const recentActivities = await pool.query(`
-                SELECT 
-                    u.id,
-                    u.first_name,
-                    u.last_name,
-                    u.member_type,
-                    u.created_at,
-                    'new_member' as type
-                FROM users u
-                WHERE u.role = 'member' ${branchFilter}
-                ORDER BY u.created_at DESC
-                LIMIT 10
-            `, queryParams);
+            // 5. Recent Activities
+            let recentActivities = { rows: [] };
+            try {
+                recentActivities = await pool.query(`
+                    SELECT 
+                        u.id,
+                        u.first_name,
+                        u.last_name,
+                        u.member_type,
+                        u.created_at,
+                        'new_member' as type
+                    FROM users u
+                    WHERE u.role = 'member' ${branchFilter}
+                    ORDER BY u.created_at DESC
+                    LIMIT 10
+                `, queryParams);
+            } catch (err) {
+                console.error('Recent activities error:', err);
+            }
 
             // 6. Today's Revenue
             let todayRevenue = { rows: [{ revenue: 0 }] };
             try {
                 todayRevenue = await pool.query(`
-                    SELECT COALESCE(SUM(amount), 0) as revenue
-                    FROM payments
-                    WHERE DATE(created_at) = CURRENT_DATE
-                      AND status = 'completed'
-                      ${branchFilter.replace('home_branch_id', 'branch_id')}
+                    SELECT COALESCE(SUM(p.amount), 0) as revenue
+                    FROM payments p
+                    JOIN invoices i ON p.invoice_id = i.id
+                    JOIN users u ON i.user_id = u.id
+                    WHERE DATE(p.paid_at) = CURRENT_DATE
+                      ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
                 `, queryParams);
             } catch (err) {
-                console.log('Payments table not available for today revenue');
+                console.error('Today revenue error:', err);
             }
 
             // 7. This Week's Revenue
             let weekRevenue = { rows: [{ revenue: 0 }] };
             try {
                 weekRevenue = await pool.query(`
-                    SELECT COALESCE(SUM(amount), 0) as revenue
-                    FROM payments
-                    WHERE created_at >= CURRENT_DATE - INTERVAL '7 days'
-                      AND status = 'completed'
-                      ${branchFilter.replace('home_branch_id', 'branch_id')}
+                    SELECT COALESCE(SUM(p.amount), 0) as revenue
+                    FROM payments p
+                    JOIN invoices i ON p.invoice_id = i.id
+                    JOIN users u ON i.user_id = u.id
+                    WHERE p.paid_at >= CURRENT_DATE - INTERVAL '7 days'
+                      ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
                 `, queryParams);
             } catch (err) {
-                console.log('Payments table not available for week revenue');
+                console.error('Week revenue error:', err);
             }
 
             // Format response
