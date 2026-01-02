@@ -21,14 +21,16 @@ class AuthController {
             // Find user with permissions
             const userQuery = `
                 SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.home_branch_id, u.is_active, u.member_type, u.profile_photo_url,
-                       array_agg(p.slug) as permissions
+                gb.name as branch_name,
+                array_agg(p.slug) as permissions
                 FROM users u
                 LEFT JOIN roles r ON u.role_id = r.id
                 LEFT JOIN role_permissions rp ON r.id = rp.role_id
                 LEFT JOIN permissions p ON rp.permission_id = p.id
+                LEFT JOIN gym_branches gb ON u.home_branch_id = gb.id
                 WHERE u.email = $1
                 GROUP BY u.id, u.profile_photo_url, gb.name
-            `;
+                `;
 
             const result = await pool.query(userQuery, [email]);
 
@@ -89,7 +91,7 @@ class AuthController {
             const userId = req.user.id;
 
             const result = await pool.query(
-                `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.role, u.home_branch_id, 
+                `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.role, u.home_branch_id,
                 u.member_type, u.university_code, u.sponsor_employee_code, u.relationship_type,
                 u.dob, u.gender, u.address, u.emergency_contact_name, u.emergency_contact_phone,
                 u.height_cm, u.weight_kg, u.blood_group, u.profile_photo_url, u.created_at,
@@ -215,8 +217,8 @@ class AuthController {
 
             // Create user
             const result = await pool.query(
-                `INSERT INTO users (email, password_hash, first_name, last_name, phone, role, home_branch_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+                `INSERT INTO users(email, password_hash, first_name, last_name, phone, role, home_branch_id)
+            VALUES($1, $2, $3, $4, $5, $6, $7)
          RETURNING id, email, first_name, last_name, role, home_branch_id`,
                 [email, passwordHash, firstName, lastName, phone, role, homeBranchId]
             );
