@@ -33,7 +33,9 @@ class DashboardController {
                 WHERE role = 'member' ${branchFilter}
             `, queryParams);
 
-            // 2. Subscription Statistics
+            // 2. Subscription Statistics (Revenue logic needs to be careful here if we want to hide it completely, but the query mixes active counts with revenue. 
+            // We can keep the query but just not blindly return revenue if not admin, or split queries. 
+            // For simplicity and performance, we'll keep the query but strictly control the output JSON.)
             let subscriptionStats = { rows: [{ active: 0, expiring_soon: 0, revenue_this_month: 0 }] };
             try {
                 subscriptionStats = await pool.query(`
@@ -69,23 +71,25 @@ class DashboardController {
                 console.error('Package stats error:', err);
             }
 
-            // 4. Revenue Trend (Last 7 days)
+            // 4. Revenue Trend (Last 7 days) - ONLY FOR SUPER ADMIN
             let revenueTrend = { rows: [] };
-            try {
-                revenueTrend = await pool.query(`
-                    SELECT 
-                        DATE(p.paid_at) as date,
-                        COALESCE(SUM(p.amount), 0) as revenue
-                    FROM payments p
-                    JOIN invoices i ON p.invoice_id = i.id
-                    JOIN users u ON i.user_id = u.id
-                    WHERE p.paid_at >= CURRENT_DATE - INTERVAL '7 days'
-                      ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
-                    GROUP BY DATE(p.paid_at)
-                    ORDER BY date ASC
-                `, queryParams);
-            } catch (err) {
-                console.error('Revenue trend error:', err);
+            if (userRole === 'super_admin') {
+                try {
+                    revenueTrend = await pool.query(`
+                        SELECT 
+                            DATE(p.paid_at) as date,
+                            COALESCE(SUM(p.amount), 0) as revenue
+                        FROM payments p
+                        JOIN invoices i ON p.invoice_id = i.id
+                        JOIN users u ON i.user_id = u.id
+                        WHERE p.paid_at >= CURRENT_DATE - INTERVAL '7 days'
+                        ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
+                        GROUP BY DATE(p.paid_at)
+                        ORDER BY date ASC
+                    `, queryParams);
+                } catch (err) {
+                    console.error('Revenue trend error:', err);
+                }
             }
 
             // 5. Recent Activities
@@ -108,34 +112,38 @@ class DashboardController {
                 console.error('Recent activities error:', err);
             }
 
-            // 6. Today's Revenue
+            // 6. Today's Revenue - ONLY FOR SUPER ADMIN
             let todayRevenue = { rows: [{ revenue: 0 }] };
-            try {
-                todayRevenue = await pool.query(`
-                    SELECT COALESCE(SUM(p.amount), 0) as revenue
-                    FROM payments p
-                    JOIN invoices i ON p.invoice_id = i.id
-                    JOIN users u ON i.user_id = u.id
-                    WHERE DATE(p.paid_at) = CURRENT_DATE
-                      ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
-                `, queryParams);
-            } catch (err) {
-                console.error('Today revenue error:', err);
+            if (userRole === 'super_admin') {
+                try {
+                    todayRevenue = await pool.query(`
+                        SELECT COALESCE(SUM(p.amount), 0) as revenue
+                        FROM payments p
+                        JOIN invoices i ON p.invoice_id = i.id
+                        JOIN users u ON i.user_id = u.id
+                        WHERE DATE(p.paid_at) = CURRENT_DATE
+                        ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
+                    `, queryParams);
+                } catch (err) {
+                    console.error('Today revenue error:', err);
+                }
             }
 
-            // 7. This Week's Revenue
+            // 7. This Week's Revenue - ONLY FOR SUPER ADMIN
             let weekRevenue = { rows: [{ revenue: 0 }] };
-            try {
-                weekRevenue = await pool.query(`
-                    SELECT COALESCE(SUM(p.amount), 0) as revenue
-                    FROM payments p
-                    JOIN invoices i ON p.invoice_id = i.id
-                    JOIN users u ON i.user_id = u.id
-                    WHERE p.paid_at >= CURRENT_DATE - INTERVAL '7 days'
-                      ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
-                `, queryParams);
-            } catch (err) {
-                console.error('Week revenue error:', err);
+            if (userRole === 'super_admin') {
+                try {
+                    weekRevenue = await pool.query(`
+                        SELECT COALESCE(SUM(p.amount), 0) as revenue
+                        FROM payments p
+                        JOIN invoices i ON p.invoice_id = i.id
+                        JOIN users u ON i.user_id = u.id
+                        WHERE p.paid_at >= CURRENT_DATE - INTERVAL '7 days'
+                        ${branchFilter.replace('home_branch_id', 'u.home_branch_id')}
+                    `, queryParams);
+                } catch (err) {
+                    console.error('Week revenue error:', err);
+                }
             }
 
             // Format response
@@ -153,21 +161,13 @@ class DashboardController {
                 subscriptions: {
                     active: parseInt(subscriptionStats.rows[0].active),
                     expiringSoon: parseInt(subscriptionStats.rows[0].expiring_soon),
-                    revenueThisMonth: parseFloat(subscriptionStats.rows[0].revenue_this_month),
+                    // Only show revenue to super_admin
+                    revenueThisMonth: userRole === 'super_admin' ? parseFloat(subscriptionStats.rows[0].revenue_this_month) : 0,
                 },
                 packages: packageDistribution.rows.map(p => ({
                     name: p.name,
                     count: parseInt(p.count),
                 })),
-                revenue: {
-                    today: parseFloat(todayRevenue.rows[0].revenue),
-                    thisWeek: parseFloat(weekRevenue.rows[0].revenue),
-                    thisMonth: parseFloat(subscriptionStats.rows[0].revenue_this_month),
-                    trend: revenueTrend.rows.map(r => ({
-                        date: r.date,
-                        revenue: parseFloat(r.revenue),
-                    })),
-                },
                 recentActivities: recentActivities.rows.map(a => ({
                     id: a.id,
                     type: a.type,
@@ -176,6 +176,19 @@ class DashboardController {
                     timestamp: a.created_at,
                 })),
             };
+
+            // Only add revenue object for super_admin
+            if (userRole === 'super_admin') {
+                stats.revenue = {
+                    today: parseFloat(todayRevenue.rows[0].revenue),
+                    thisWeek: parseFloat(weekRevenue.rows[0].revenue),
+                    thisMonth: parseFloat(subscriptionStats.rows[0].revenue_this_month),
+                    trend: revenueTrend.rows.map(r => ({
+                        date: r.date,
+                        revenue: parseFloat(r.revenue),
+                    })),
+                };
+            }
 
             return success(res, stats);
 

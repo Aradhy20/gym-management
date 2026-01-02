@@ -175,13 +175,15 @@ const PackageList = () => {
       {/* Header */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
         <h6 className="fw-semibold mb-0">Packages</h6>
-        <button
-          className="btn btn-primary d-flex align-items-center gap-2"
-          onClick={() => setShowCreateModal(true)}
-        >
-          <Icon icon="solar:add-circle-bold" />
-          Create Package
-        </button>
+        {user?.permissions?.includes("package.create") && (
+          <button
+            className="btn btn-primary d-flex align-items-center gap-2"
+            onClick={() => setShowCreateModal(true)}
+          >
+            <Icon icon="solar:add-circle-bold" />
+            Create Package
+          </button>
+        )}
       </div>
 
       {/* Alerts */}

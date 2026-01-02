@@ -199,31 +199,33 @@ const GymDashboard = () => {
               </div>
             </div>
 
-            <div className="col">
-              <div className="card shadow-none border bg-gradient-start-4 h-100">
-                <div className="card-body p-20">
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                      <p className="fw-medium text-primary-light mb-1">
-                        Revenue (This Month)
-                      </p>
-                      <h6 className="mb-0">
-                        {formatCurrency(stats?.revenue?.thisMonth || 0)}
-                      </h6>
-                      <small className="text-secondary-light">
-                        Today: {formatCurrency(stats?.revenue?.today || 0)}
-                      </small>
-                    </div>
-                    <div className="w-50-px h-50-px bg-success-main rounded-circle d-flex justify-content-center align-items-center">
-                      <Icon
-                        icon="solar:wallet-bold"
-                        className="text-white text-2xl mb-0"
-                      />
+            {user?.role === "super_admin" && (
+              <div className="col">
+                <div className="card shadow-none border bg-gradient-start-4 h-100">
+                  <div className="card-body p-20">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                      <div>
+                        <p className="fw-medium text-primary-light mb-1">
+                          Revenue (This Month)
+                        </p>
+                        <h6 className="mb-0">
+                          {formatCurrency(stats?.revenue?.thisMonth || 0)}
+                        </h6>
+                        <small className="text-secondary-light">
+                          Today: {formatCurrency(stats?.revenue?.today || 0)}
+                        </small>
+                      </div>
+                      <div className="w-50-px h-50-px bg-success-main rounded-circle d-flex justify-content-center align-items-center">
+                        <Icon
+                          icon="solar:wallet-bold"
+                          className="text-white text-2xl mb-0"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="col">
               <div className="card shadow-none border bg-gradient-start-5 h-100">
