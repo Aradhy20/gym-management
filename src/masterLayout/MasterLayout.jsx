@@ -1877,7 +1877,9 @@ const MasterLayout = ({ children }) => {
                     <img
                       src={
                         user?.profilePhotoUrl
-                          ? `http://localhost:5000${user.profilePhotoUrl}`
+                          ? `${import.meta.env.VITE_BASE_URL}${
+                              user.profilePhotoUrl
+                            }`
                           : "assets/images/user.png"
                       }
                       alt="image_user"

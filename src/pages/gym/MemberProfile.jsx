@@ -207,7 +207,9 @@ const MemberProfile = () => {
                 <div className="avatar-upload-wrapper">
                   {member.profilePhotoUrl ? (
                     <img
-                      src={`http://localhost:5000${member.profilePhotoUrl}`}
+                      src={`${import.meta.env.VITE_BASE_URL}${
+                        member.profilePhotoUrl
+                      }`}
                       alt={member.firstName}
                       className="rounded-circle"
                       style={{
