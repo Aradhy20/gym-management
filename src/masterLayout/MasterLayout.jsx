@@ -1888,10 +1888,10 @@ const MasterLayout = ({ children }) => {
                     <div className="py-12 px-16 radius-8 bg-primary-50 mb-16 d-flex align-items-center justify-content-between gap-2">
                       <div>
                         <h6 className="text-lg text-primary-light fw-semibold mb-2">
-                          Shaidul Islam
+                          {user?.firstName} {user?.lastName}
                         </h6>
                         <span className="text-secondary-light fw-medium text-sm">
-                          Admin
+                          {user?.role?.replace("_", " ").toUpperCase()}
                         </span>
                       </div>
                       <button type="button" className="hover-text-danger">

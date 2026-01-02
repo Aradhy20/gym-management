@@ -27,7 +27,7 @@ class AuthController {
                 LEFT JOIN role_permissions rp ON r.id = rp.role_id
                 LEFT JOIN permissions p ON rp.permission_id = p.id
                 WHERE u.email = $1
-                GROUP BY u.id
+                GROUP BY u.id, u.profile_photo_url, gb.name
             `;
 
             const result = await pool.query(userQuery, [email]);
