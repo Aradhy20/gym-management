@@ -309,58 +309,65 @@ const MemberProfile = () => {
           <div className="card-header border-bottom bg-base py-16 px-24 d-flex align-items-center justify-content-between">
             <h6 className="text-lg mb-0">Member Details</h6>
             <div className="d-flex gap-2">
-              <button
-                className={`btn btn-sm ${
-                  member.isActive ? "btn-outline-danger" : "btn-outline-success"
-                }`}
-                onClick={async () => {
-                  if (
-                    !window.confirm(
-                      `Are you sure you want to ${
-                        member.isActive ? "deactivate" : "activate"
-                      } this member?`
-                    )
-                  )
-                    return;
-                  try {
-                    const response = await memberService.update(id, {
-                      isActive: !member.isActive,
-                    });
-                    if (response.success) {
-                      setSuccess(
-                        `Member ${
-                          member.isActive ? "deactivated" : "activated"
-                        } successfully`
-                      );
-                      fetchMemberDetails();
-                    }
-                  } catch (err) {
-                    setError(
-                      err.response?.data?.message || "Failed to update status"
-                    );
-                  }
-                }}
-              >
-                <Icon
-                  icon={
-                    member.isActive
-                      ? "solar:close-circle-bold"
-                      : "solar:check-circle-bold"
-                  }
-                  className="me-2"
-                />
-                {member.isActive ? "Deactivate" : "Activate"}
-              </button>
-              <button
-                className="btn btn-sm btn-primary-600"
-                onClick={() => setEditing(!editing)}
-              >
-                <Icon
-                  icon={editing ? "mdi:close" : "mdi:pencil"}
-                  className="me-2"
-                />
-                {editing ? "Cancel" : "Edit"}
-              </button>
+              {user?.permissions?.includes("profile.update") && (
+                <>
+                  <button
+                    className={`btn btn-sm ${
+                      member.isActive
+                        ? "btn-outline-danger"
+                        : "btn-outline-success"
+                    }`}
+                    onClick={async () => {
+                      if (
+                        !window.confirm(
+                          `Are you sure you want to ${
+                            member.isActive ? "deactivate" : "activate"
+                          } this member?`
+                        )
+                      )
+                        return;
+                      try {
+                        const response = await memberService.update(id, {
+                          isActive: !member.isActive,
+                        });
+                        if (response.success) {
+                          setSuccess(
+                            `Member ${
+                              member.isActive ? "deactivated" : "activated"
+                            } successfully`
+                          );
+                          fetchMemberDetails();
+                        }
+                      } catch (err) {
+                        setError(
+                          err.response?.data?.message ||
+                            "Failed to update status"
+                        );
+                      }
+                    }}
+                  >
+                    <Icon
+                      icon={
+                        member.isActive
+                          ? "solar:close-circle-bold"
+                          : "solar:check-circle-bold"
+                      }
+                      className="me-2"
+                    />
+                    {member.isActive ? "Deactivate" : "Activate"}
+                  </button>
+                  <button
+                    className="btn btn-sm btn-primary-600"
+                    onClick={() => setEditing(!editing)}
+                  >
+                    <Icon
+                      icon={editing ? "mdi:close" : "mdi:pencil"}
+                      className="me-2"
+                    />
+                    {editing ? "Cancel" : "Edit"}
+                  </button>
+                </>
+              )}
             </div>
           </div>
 

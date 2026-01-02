@@ -278,16 +278,18 @@ const MyProfile = () => {
         <div className="card h-100">
           <div className="card-header border-bottom bg-base py-16 px-24 d-flex align-items-center justify-content-between">
             <h6 className="text-lg mb-0">My Profile</h6>
-            <button
-              className="btn btn-sm btn-primary-600"
-              onClick={() => setEditing(!editing)}
-            >
-              <Icon
-                icon={editing ? "mdi:close" : "mdi:pencil"}
-                className="me-2"
-              />
-              {editing ? "Cancel" : "Edit"}
-            </button>
+            {user?.permissions?.includes("profile.update") && (
+              <button
+                className="btn btn-sm btn-primary-600"
+                onClick={() => setEditing(!editing)}
+              >
+                <Icon
+                  icon={editing ? "mdi:close" : "mdi:pencil"}
+                  className="me-2"
+                />
+                {editing ? "Cancel" : "Edit"}
+              </button>
+            )}
           </div>
 
           <div className="card-body p-24">

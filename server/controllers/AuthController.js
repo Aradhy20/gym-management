@@ -20,7 +20,7 @@ class AuthController {
 
             // Find user with permissions
             const userQuery = `
-                SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.home_branch_id, u.is_active, u.member_type,
+                SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.home_branch_id, u.is_active, u.member_type, u.profile_photo_url,
                        array_agg(p.slug) as permissions
                 FROM users u
                 LEFT JOIN roles r ON u.role_id = r.id
@@ -60,8 +60,10 @@ class AuthController {
                 lastName: user.last_name,
                 role: user.role,
                 homeBranchId: user.home_branch_id,
+                branchName: user.branch_name,
                 memberType: user.member_type,
                 permissions: user.permissions || [],
+                profilePhotoUrl: user.profile_photo_url,
             };
 
             return success(res, {
@@ -87,11 +89,14 @@ class AuthController {
             const userId = req.user.id;
 
             const result = await pool.query(
-                `SELECT id, email, first_name, last_name, phone, role, home_branch_id, 
-                member_type, university_code, sponsor_employee_code, relationship_type,
-                dob, gender, address, emergency_contact_name, emergency_contact_phone,
-                height_cm, weight_kg, blood_group, profile_photo_url, created_at
-         FROM users WHERE id = $1`,
+                `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.role, u.home_branch_id, 
+                u.member_type, u.university_code, u.sponsor_employee_code, u.relationship_type,
+                u.dob, u.gender, u.address, u.emergency_contact_name, u.emergency_contact_phone,
+                u.height_cm, u.weight_kg, u.blood_group, u.profile_photo_url, u.created_at,
+                gb.name as branch_name
+         FROM users u
+         LEFT JOIN gym_branches gb ON u.home_branch_id = gb.id
+         WHERE u.id = $1`,
                 [userId]
             );
 
@@ -109,6 +114,7 @@ class AuthController {
                 phone: user.phone,
                 role: user.role,
                 homeBranchId: user.home_branch_id,
+                branchName: user.branch_name,
                 memberType: user.member_type,
                 universityCode: user.university_code,
                 sponsorEmployeeCode: user.sponsor_employee_code,
@@ -120,8 +126,6 @@ class AuthController {
                 emergencyContactPhone: user.emergency_contact_phone,
                 heightCm: user.height_cm,
                 weightKg: user.weight_kg,
-                bloodGroup: user.blood_group,
-                profilePhotoUrl: user.profile_photo_url,
                 bloodGroup: user.blood_group,
                 profilePhotoUrl: user.profile_photo_url,
                 createdAt: user.created_at,

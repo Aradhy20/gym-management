@@ -109,6 +109,7 @@ class MemberController {
           email, password_hash, first_name, last_name, phone, role, role_id, member_type,
           university_code, sponsor_employee_code, relationship_type, home_branch_id,
           dob, gender, address, emergency_contact_name, emergency_contact_phone,
+          height_cm, weight_kg, blood_group, medical_history, is_active
         ) VALUES ($1, $2, $3, $4, $5, 'member', 4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true)
         RETURNING id, email, first_name, last_name, phone, member_type, university_code,
                   sponsor_employee_code, relationship_type, home_branch_id, dob, gender, created_at`,
@@ -144,6 +145,7 @@ class MemberController {
                 sponsorEmployeeCode: member.sponsor_employee_code,
                 relationshipType: member.relationship_type,
                 homeBranchId: member.home_branch_id,
+                branchName: member.branch_name,
                 dob: member.dob,
                 gender: member.gender,
                 createdAt: member.created_at,
@@ -336,7 +338,6 @@ class MemberController {
                 sponsorEmployeeCode: member.sponsor_employee_code,
                 relationshipType: member.relationship_type,
                 homeBranchId: member.home_branch_id,
-                branchIds: branchIds,
                 branchName: member.branch_name,
                 dob: member.dob,
                 gender: member.gender,

@@ -28,8 +28,12 @@ class SubscriptionController {
             const queryParams = [];
             let paramIndex = 1;
 
-            // Multi-gym filtering
-            if (req.user.role !== 'super_admin') {
+            // Multi-gym/Member filtering
+            if (req.user.role === 'member') {
+                whereClause = `WHERE s.user_id = $${paramIndex}`;
+                queryParams.push(req.user.id);
+                paramIndex++;
+            } else if (req.user.role !== 'super_admin') {
                 whereClause = `WHERE p.branch_id = $${paramIndex}`;
                 queryParams.push(req.user.home_branch_id);
                 paramIndex++;
@@ -166,7 +170,12 @@ class SubscriptionController {
             const sub = result.rows[0];
 
             // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+            // Check permission
+            // Allow super_admin, branch manager of correct branch, or the member themselves
+            const isOwner = req.user.id === sub.user_id;
+            const isBranchManager = req.user.role !== 'super_admin' && req.user.home_branch_id === sub.branch_id;
+
+            if (req.user.role !== 'super_admin' && !isBranchManager && !isOwner) {
                 throw new ForbiddenError('Access denied');
             }
 

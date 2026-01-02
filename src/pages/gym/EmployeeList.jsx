@@ -6,6 +6,7 @@ import Pagination from "../../components/Pagination";
 import { useAuth } from "../../context/AuthContext";
 import { toast } from "react-toastify";
 import branchService from "../../api/branchService";
+import apiClient from "../../api/apiClient";
 
 const EmployeeList = () => {
   const navigate = useNavigate();
@@ -73,8 +74,42 @@ const EmployeeList = () => {
     }
   };
 
+  const [emailError, setEmailError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+
+  const checkUserExistence = async (field, value) => {
+    if (!value) return;
+    try {
+      const response = await apiClient.get(
+        `/validation/check-user?${field}=${value}`
+      );
+      if (response.data.success) {
+        if (field === "email" && response.data.data.emailExists) {
+          setEmailError("Email is already registered");
+        } else if (field === "phone" && response.data.data.phoneExists) {
+          setPhoneError("Phone number is already registered");
+        } else {
+          if (field === "email") setEmailError("");
+          if (field === "phone") setPhoneError("");
+        }
+      }
+    } catch (err) {
+      console.error("Validation check failed", err);
+    }
+  };
+
+  const handleBlur = (e) => {
+    const { name, value } = e.target;
+    if (name === "email") checkUserExistence("email", value);
+    if (name === "phone") checkUserExistence("phone", value);
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (emailError || phoneError) {
+      toast.error("Please fix validation errors");
+      return;
+    }
     try {
       const response = await employeeService.create(createForm);
       if (response.success) {
@@ -89,6 +124,8 @@ const EmployeeList = () => {
           role: "staff",
           homeBranchId: "",
         });
+        setEmailError("");
+        setPhoneError("");
         fetchEmployees();
       }
     } catch (err) {
@@ -273,22 +310,34 @@ const EmployeeList = () => {
                       <label className="form-label">Email *</label>
                       <input
                         type="email"
-                        className="form-control"
+                        className={`form-control ${
+                          emailError ? "is-invalid" : ""
+                        }`}
                         name="email"
                         value={createForm.email}
                         onChange={handleInputChange}
+                        onBlur={handleBlur}
                         required
                       />
+                      {emailError && (
+                        <div className="invalid-feedback">{emailError}</div>
+                      )}
                     </div>
                     <div className="col-md-6">
                       <label className="form-label">Phone</label>
                       <input
                         type="text"
-                        className="form-control"
+                        className={`form-control ${
+                          phoneError ? "is-invalid" : ""
+                        }`}
                         name="phone"
                         value={createForm.phone}
                         onChange={handleInputChange}
+                        onBlur={handleBlur}
                       />
+                      {phoneError && (
+                        <div className="invalid-feedback">{phoneError}</div>
+                      )}
                     </div>
                     <div className="col-md-6">
                       <label className="form-label">Password *</label>

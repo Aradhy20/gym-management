@@ -142,10 +142,45 @@ const MemberRegistration = () => {
     setSuccess("");
   };
 
+  const [emailError, setEmailError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+
+  const checkUserExistence = async (field, value) => {
+    if (!value) return;
+    try {
+      const response = await apiClient.get(
+        `/validation/check-user?${field}=${value}`
+      );
+      if (response.data.success) {
+        if (field === "email" && response.data.data.emailExists) {
+          setEmailError("Email is already registered");
+        } else if (field === "phone" && response.data.data.phoneExists) {
+          setPhoneError("Phone number is already registered");
+        } else {
+          if (field === "email") setEmailError("");
+          if (field === "phone") setPhoneError("");
+        }
+      }
+    } catch (err) {
+      console.error("Validation check failed", err);
+    }
+  };
+
+  const handleBlur = (e) => {
+    const { name, value } = e.target;
+    if (name === "email") checkUserExistence("email", value);
+    if (name === "phone") checkUserExistence("phone", value);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSuccess("");
+
+    if (emailError || phoneError) {
+      setError("Please fix the validation errors before submitting.");
+      return;
+    }
 
     // Validations
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -407,13 +442,19 @@ const MemberRegistration = () => {
                 <input
                   type="email"
                   name="email"
-                  className="form-control radius-8"
+                  className={`form-control radius-8 ${
+                    emailError ? "is-invalid" : ""
+                  }`}
                   placeholder="Enter email address"
                   value={formData.email}
                   onChange={handleChange}
+                  onBlur={handleBlur}
                   required
                   disabled={loading}
                 />
+                {emailError && (
+                  <div className="invalid-feedback">{emailError}</div>
+                )}
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
@@ -437,12 +478,18 @@ const MemberRegistration = () => {
                 <input
                   type="tel"
                   name="phone"
-                  className="form-control radius-8"
+                  className={`form-control radius-8 ${
+                    phoneError ? "is-invalid" : ""
+                  }`}
                   placeholder="Enter phone number"
                   value={formData.phone}
                   onChange={handleChange}
+                  onBlur={handleBlur}
                   disabled={loading}
                 />
+                {phoneError && (
+                  <div className="invalid-feedback">{phoneError}</div>
+                )}
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">

@@ -85,13 +85,13 @@ const GymDashboard = () => {
                     </span>
                   </span>
                 </div>
-                {user?.homeBranchId && (
+                {(user?.branchName || user?.homeBranchId) && (
                   <div className="d-flex align-items-center gap-2">
                     <span className="w-8-px h-8-px bg-primary-600 rounded-circle"></span>
                     <span className="text-secondary-light fw-medium">
-                      Branch ID:{" "}
+                      Branch:{" "}
                       <span className="text-primary-light fw-semibold">
-                        {user.homeBranchId}
+                        {user.branchName || user.homeBranchId}
                       </span>
                     </span>
                   </div>
@@ -100,7 +100,7 @@ const GymDashboard = () => {
             </div>
             <div className="col-lg-6">
               <img
-                src="/assets/images/widget/widget-Illustration.png"
+                src="/assets/images/auth/auth-img.png"
                 alt="Gym Dashboard"
                 className="w-100 h-100 object-fit-cover"
               />

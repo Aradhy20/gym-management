@@ -66,6 +66,7 @@ app.use('/api/diet', dietRoutes);
 app.use('/api/workout', workoutRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/rbac', require('./routes/rbac.routes'));
+app.use('/api/validation', require('./routes/validation.routes'));
 
 
 // 404 handler
