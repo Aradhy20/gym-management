@@ -68,7 +68,7 @@ const GymDashboard = () => {
       <div className="card h-100 p-0 radius-12 overflow-hidden mb-24">
         <div className="card-body p-40">
           <div className="row gy-4">
-            <div className="col-lg-6">
+            <div className="col-12">
               <h4 className="mb-2">
                 Welcome back, {user?.firstName} {user?.lastName}! 👋
               </h4>
@@ -98,13 +98,7 @@ const GymDashboard = () => {
                 )}
               </div>
             </div>
-            <div className="col-lg-6">
-              <img
-                src="/assets/images/auth/auth-img.png"
-                alt="Gym Dashboard"
-                className="w-100 h-100 object-fit-cover"
-              />
-            </div>
+            {/* Image column removed */}\n
           </div>
         </div>
       </div>
