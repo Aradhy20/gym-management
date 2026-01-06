@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { ForbiddenError } = require('../utils/errors');
 
 /**
@@ -22,18 +22,17 @@ const can = (permission) => {
             const [resource, action] = permission.split('.');
 
             // Check permission in database (Roles -> RolePermissions -> Permissions)
-            const query = `
-                SELECT 1 
-                FROM role_permissions rp
-                JOIN permissions p ON rp.permission_id = p.id
-                WHERE rp.role_id = $1 
-                AND p.resource = $2 
-                AND p.action = $3
-            `;
+            const hasPermission = await prisma.role_permissions.findFirst({
+                where: {
+                    role_id: role_id,
+                    permissions: {
+                        resource: resource,
+                        action: action
+                    }
+                }
+            });
 
-            const result = await pool.query(query, [role_id, resource, action]);
-
-            if (result.rows.length === 0) {
+            if (!hasPermission) {
                 throw new ForbiddenError(`You don't have permission to ${action} ${resource}`);
             }
 

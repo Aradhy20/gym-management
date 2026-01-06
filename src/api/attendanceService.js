@@ -1,15 +1,12 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 import { toast } from "react-toastify";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 const attendanceService = {
     // Get logs
     getLogs: async (params) => {
         try {
-            const response = await axios.get(`${API_URL}/attendance/logs`, {
+            const response = await apiClient.get('/attendance/logs', {
                 params,
-                withCredentials: true,
             });
             return response.data;
         } catch (error) {
@@ -20,11 +17,7 @@ const attendanceService = {
     // Trigger Sync
     sync: async () => {
         try {
-            const response = await axios.post(
-                `${API_URL}/attendance/sync`,
-                {},
-                { withCredentials: true }
-            );
+            const response = await apiClient.post('/attendance/sync', {});
             return response.data;
         } catch (error) {
             throw error.response?.data?.message || "Sync failed";

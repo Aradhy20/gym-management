@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error } = require('../utils/response');
 const { ValidationError, NotFoundError, ForbiddenError } = require('../utils/errors');
 
@@ -17,24 +17,26 @@ class ShiftController {
 
             // Determine branch ID
             let targetBranchId = branchId;
-            const canAccessAll = req.user.permissions.includes('data.access_all');
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
 
             if (!canAccessAll) {
                 targetBranchId = req.user.home_branch_id;
             } else if (!branchId) {
-                // If admin doesn't specify branch, default to null? Or require it?
-                // Let's require it for clarity if multi-branch
                 throw new ValidationError('Branch ID is required');
             }
 
-            const result = await pool.query(
-                `INSERT INTO shifts (name, start_time, end_time, description, branch_id, status)
-                 VALUES ($1, $2, $3, $4, $5, true)
-                 RETURNING *`,
-                [name, startTime, endTime, description, targetBranchId]
-            );
+            const shift = await prisma.shifts.create({
+                data: {
+                    name,
+                    start_time: startTime,
+                    end_time: endTime,
+                    description,
+                    branch_id: parseInt(targetBranchId),
+                    status: true
+                }
+            });
 
-            return success(res, result.rows[0], 'Shift created successfully', 201);
+            return success(res, shift, 'Shift created successfully', 201);
 
         } catch (err) {
             if (err instanceof ValidationError) return error(res, err.message, err.statusCode);
@@ -50,26 +52,23 @@ class ShiftController {
     static async getShifts(req, res) {
         try {
             const { branchId } = req.query;
-            let whereClause = 'WHERE status = true';
-            const queryParams = [];
+            const where = { status: true };
 
             // Permission check for filtering
-            const canAccessAll = req.user.permissions.includes('data.access_all');
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
 
             if (!canAccessAll) {
-                whereClause += ' AND branch_id = $1';
-                queryParams.push(req.user.home_branch_id);
+                where.branch_id = req.user.home_branch_id;
             } else if (branchId) {
-                whereClause += ' AND branch_id = $1';
-                queryParams.push(branchId);
+                where.branch_id = parseInt(branchId);
             }
 
-            const result = await pool.query(
-                `SELECT * FROM shifts ${whereClause} ORDER BY created_at DESC`,
-                queryParams
-            );
+            const shifts = await prisma.shifts.findMany({
+                where,
+                orderBy: { created_at: 'desc' }
+            });
 
-            return success(res, result.rows);
+            return success(res, shifts);
 
         } catch (err) {
             console.error('Get shifts error:', err);
@@ -84,37 +83,33 @@ class ShiftController {
     static async updateShift(req, res) {
         try {
             const { id } = req.params;
+            const shiftId = parseInt(id);
             const { name, startTime, endTime, description, status } = req.body;
 
             // Check existence and permission
-            const check = await pool.query('SELECT * FROM shifts WHERE id = $1', [id]);
-            if (check.rows.length === 0) throw new NotFoundError('Shift not found');
+            const shiftCheck = await prisma.shifts.findUnique({
+                where: { id: shiftId }
+            });
 
-            const shift = check.rows[0];
-            const canAccessAll = req.user.permissions.includes('data.access_all');
-            if (!canAccessAll && shift.branch_id !== req.user.home_branch_id) {
+            if (!shiftCheck) throw new NotFoundError('Shift not found');
+
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            if (!canAccessAll && shiftCheck.branch_id !== req.user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
-            // Build update query dynamic
-            const updates = [];
-            const values = [id];
-            let idx = 2;
+            const shift = await prisma.shifts.update({
+                where: { id: shiftId },
+                data: {
+                    name,
+                    start_time: startTime,
+                    end_time: endTime,
+                    description,
+                    status
+                }
+            });
 
-            if (name) { updates.push(`name = $${idx++}`); values.push(name); }
-            if (startTime) { updates.push(`start_time = $${idx++}`); values.push(startTime); }
-            if (endTime) { updates.push(`end_time = $${idx++}`); values.push(endTime); }
-            if (description !== undefined) { updates.push(`description = $${idx++}`); values.push(description); }
-            if (status !== undefined) { updates.push(`status = $${idx++}`); values.push(status); }
-
-            if (updates.length === 0) return success(res, shift, 'No changes made');
-
-            const result = await pool.query(
-                `UPDATE shifts SET ${updates.join(', ')} WHERE id = $1 RETURNING *`,
-                values
-            );
-
-            return success(res, result.rows[0], 'Shift updated successfully');
+            return success(res, shift, 'Shift updated successfully');
 
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError) {
@@ -132,29 +127,34 @@ class ShiftController {
     static async deleteShift(req, res) {
         try {
             const { id } = req.params;
+            const shiftId = parseInt(id);
 
             // Check existence and permission
-            const check = await pool.query('SELECT * FROM shifts WHERE id = $1', [id]);
-            if (check.rows.length === 0) throw new NotFoundError('Shift not found');
+            const shiftCheck = await prisma.shifts.findUnique({
+                where: { id: shiftId }
+            });
 
-            const shift = check.rows[0];
-            const canAccessAll = req.user.permissions.includes('data.access_all');
-            if (!canAccessAll && shift.branch_id !== req.user.home_branch_id) {
+            if (!shiftCheck) throw new NotFoundError('Shift not found');
+
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            if (!canAccessAll && shiftCheck.branch_id !== req.user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
-            // Soft delete by setting status false, or actually delete?
-            // Usually soft delete. Let's just set status = false for safety, or actually delete if unused.
-            // Let's do actual delete but catch FK constraint if used.
-
             try {
-                await pool.query('DELETE FROM shifts WHERE id = $1', [id]);
-                return success(res, { id }, 'Shift deleted successfully');
+                // Try hard delete
+                await prisma.shifts.delete({
+                    where: { id: shiftId }
+                });
+                return success(res, { id: shiftId }, 'Shift deleted successfully');
             } catch (dbErr) {
-                if (dbErr.code === '23503') { // Foreign key violation
+                if (dbErr.code === 'P2003') { // Foreign key constraint failed
                     // Fallback to soft delete
-                    await pool.query('UPDATE shifts SET status = false WHERE id = $1', [id]);
-                    return success(res, { id }, 'Shift deactivated (in use by members)');
+                    await prisma.shifts.update({
+                        where: { id: shiftId },
+                        data: { status: false }
+                    });
+                    return success(res, { id: shiftId }, 'Shift deactivated (in use by members)');
                 }
                 throw dbErr;
             }

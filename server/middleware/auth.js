@@ -1,5 +1,6 @@
 const JwtService = require('../services/JwtService');
 const { UnauthorizedError } = require('../utils/errors');
+const prisma = require('../config/prismaClient');
 
 /**
  * Authentication middleware - verifies JWT token
@@ -18,34 +19,43 @@ const authMiddleware = async (req, res, next) => {
         // Verify token
         const decoded = JwtService.verifyAccessToken(token);
 
-        // Fetch fresh user data from DB with Role and Permissions
-        const userQuery = `
-            SELECT u.id, u.email, u.first_name, u.home_branch_id, u.role_id, r.name as role_name,
-                   array_agg(p.slug) as permissions
-            FROM users u
-            LEFT JOIN roles r ON u.role_id = r.id
-            LEFT JOIN role_permissions rp ON r.id = rp.role_id
-            LEFT JOIN permissions p ON rp.permission_id = p.id
-            WHERE u.id = $1 AND u.is_active = true
-            GROUP BY u.id, r.name
-        `;
+        // Fetch fresh user data with Role and Permissions
+        const user = await prisma.users.findFirst({
+            where: {
+                id: parseInt(decoded.id),
+                is_active: true
+            },
+            include: {
+                roles: {
+                    include: {
+                        role_permissions: {
+                            include: {
+                                permissions: true
+                            }
+                        }
+                    }
+                }
+            }
+        });
 
-        const { rows } = await require('../config/db').query(userQuery, [decoded.id]);
-
-        if (rows.length === 0) {
+        if (!user) {
             throw new UnauthorizedError('User not found or inactive');
         }
 
-        const user = rows[0];
+        // Extract permissions
+        let permissions = [];
+        if (user.roles && user.roles.role_permissions) {
+            permissions = user.roles.role_permissions.map(rp => rp.permissions.slug);
+        }
 
         // Attach user info to request
         req.user = {
             id: user.id,
             email: user.email,
-            role: user.role_name || decoded.role,
+            role: user.roles?.name || decoded.role,
             role_id: user.role_id,
             home_branch_id: user.home_branch_id,
-            permissions: user.permissions || [], // Array of permission slugs
+            permissions: permissions,
         };
 
         next();

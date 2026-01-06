@@ -3,7 +3,16 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
-require('dotenv').config();
+const fs = require('fs');
+const envFile = path.join(__dirname, '.env.development');
+
+if (fs.existsSync(envFile)) {
+    require('dotenv').config({ path: envFile });
+    console.log(`Loaded environment from ${envFile}`);
+} else {
+    require('dotenv').config();
+    console.log('Loaded environment from .env');
+}
 
 // Import routes
 const authRoutes = require('./routes/auth.routes');
@@ -17,8 +26,8 @@ const dietRoutes = require('./routes/diet.routes');
 const workoutRoutes = require('./routes/workout.routes');
 const dashboardRoutes = require('./routes/dashboard.routes');
 
-// Import database connection (this will test the connection)
-const pool = require('./config/db');
+// Import Prisma Client
+const prisma = require('./config/prismaClient');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -139,13 +148,13 @@ app.listen(PORT, () => {
 // Graceful shutdown
 process.on('SIGTERM', async () => {
     console.log('SIGTERM received, closing server gracefully...');
-    await pool.end();
+    await prisma.$disconnect();
     process.exit(0);
 });
 
 process.on('SIGINT', async () => {
     console.log('SIGINT received, closing server gracefully...');
-    await pool.end();
+    await prisma.$disconnect();
     process.exit(0);
 });
 

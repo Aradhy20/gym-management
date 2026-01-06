@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError } = require('../utils/errors');
 
@@ -10,53 +10,24 @@ class WorkoutController {
     static async getAllExercises(req, res) {
         try {
             const { page = 1, limit = 50, search = '', muscleGroup = '', equipment = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
 
-            let whereClause = '';
-            const queryParams = [];
-            let paramIndex = 1;
+            const where = {};
+            if (search) where.name = { contains: search, mode: 'insensitive' };
+            if (muscleGroup) where.muscle_group = muscleGroup;
+            if (equipment) where.equipment = equipment;
 
-            // Search filter
-            if (search) {
-                whereClause = `WHERE name ILIKE $${paramIndex}`;
-                queryParams.push(`%${search}%`);
-                paramIndex++;
-            }
+            const [exercises, total] = await Promise.all([
+                prisma.exercises.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { name: 'asc' }
+                }),
+                prisma.exercises.count({ where })
+            ]);
 
-            // Muscle group filter
-            if (muscleGroup) {
-                const filter = whereClause ? `AND muscle_group = $${paramIndex}` : `WHERE muscle_group = $${paramIndex}`;
-                whereClause += filter;
-                queryParams.push(muscleGroup);
-                paramIndex++;
-            }
-
-            // Equipment filter
-            if (equipment) {
-                const filter = whereClause ? `AND equipment = $${paramIndex}` : `WHERE equipment = $${paramIndex}`;
-                whereClause += filter;
-                queryParams.push(equipment);
-                paramIndex++;
-            }
-
-            // Get total count
-            const countQuery = `SELECT COUNT(*) FROM exercises ${whereClause}`;
-            const countResult = await pool.query(countQuery, queryParams);
-            const total = parseInt(countResult.rows[0].count);
-
-            // Get exercises
-            queryParams.push(limit, offset);
-            const exercisesQuery = `
-        SELECT id, name, description, muscle_group, equipment, difficulty_level
-        FROM exercises
-        ${whereClause}
-        ORDER BY name
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-            const exercises = await pool.query(exercisesQuery, queryParams);
-
-            return paginated(res, exercises.rows.map(ex => ({
+            return paginated(res, exercises.map(ex => ({
                 id: ex.id,
                 name: ex.name,
                 description: ex.description,
@@ -82,18 +53,15 @@ class WorkoutController {
     static async getExerciseById(req, res) {
         try {
             const { id } = req.params;
+            const exercisesId = parseInt(id);
 
-            const result = await pool.query(
-                `SELECT id, name, description, muscle_group, equipment, difficulty_level
-         FROM exercises WHERE id = $1`,
-                [id]
-            );
+            const exercise = await prisma.exercises.findUnique({
+                where: { id: exercisesId }
+            });
 
-            if (result.rows.length === 0) {
+            if (!exercise) {
                 throw new NotFoundError('Exercise not found');
             }
-
-            const exercise = result.rows[0];
 
             return success(res, {
                 id: exercise.id,
@@ -126,14 +94,15 @@ class WorkoutController {
                 throw new ValidationError('Name and muscle group are required');
             }
 
-            const result = await pool.query(
-                `INSERT INTO exercises (name, description, muscle_group, equipment, difficulty_level)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id, name, description, muscle_group, equipment, difficulty_level`,
-                [name, description || null, muscleGroup, equipment || 'bodyweight', difficultyLevel || 'intermediate']
-            );
-
-            const exercise = result.rows[0];
+            const exercise = await prisma.exercises.create({
+                data: {
+                    name,
+                    description,
+                    muscle_group: muscleGroup,
+                    equipment: equipment || 'bodyweight',
+                    difficulty_level: difficultyLevel || 'intermediate'
+                }
+            });
 
             return success(res, {
                 id: exercise.id,
@@ -160,45 +129,29 @@ class WorkoutController {
     static async getAllPlans(req, res) {
         try {
             const { page = 1, limit = 10, memberId = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
 
-            let whereClause = '';
-            const queryParams = [];
-            let paramIndex = 1;
+            const where = {};
+            if (memberId) where.member_id = parseInt(memberId);
 
-            if (memberId) {
-                whereClause = 'WHERE member_id = $1';
-                queryParams.push(memberId);
-                paramIndex++;
-            }
+            const [plans, total] = await Promise.all([
+                prisma.workout_plans.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { created_at: 'desc' },
+                    include: { users: true }
+                }),
+                prisma.workout_plans.count({ where })
+            ]);
 
-            // Get total count
-            const countQuery = `SELECT COUNT(*) FROM workout_plans ${whereClause}`;
-            const countResult = await pool.query(countQuery, queryParams);
-            const total = parseInt(countResult.rows[0].count);
-
-            // Get plans
-            queryParams.push(limit, offset);
-            const plansQuery = `
-        SELECT wp.id, wp.name, wp.description, wp.difficulty_level,
-               wp.member_id, wp.created_by, wp.is_active, wp.created_at,
-               u.first_name, u.last_name
-        FROM workout_plans wp
-        LEFT JOIN users u ON wp.member_id = u.id
-        ${whereClause}
-        ORDER BY wp.created_at DESC
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-            const plans = await pool.query(plansQuery, queryParams);
-
-            return paginated(res, plans.rows.map(plan => ({
+            return paginated(res, plans.map(plan => ({
                 id: plan.id,
                 name: plan.name,
                 description: plan.description,
                 difficultyLevel: plan.difficulty_level,
                 memberId: plan.member_id,
-                memberName: plan.first_name ? `${plan.first_name} ${plan.last_name}` : null,
+                memberName: plan.users ? `${plan.users.first_name} ${plan.users.last_name}` : null,
                 createdBy: plan.created_by,
                 isActive: plan.is_active,
                 createdAt: plan.created_at,
@@ -226,42 +179,54 @@ class WorkoutController {
                 throw new ValidationError('Plan name is required');
             }
 
-            // Create plan
-            const planResult = await pool.query(
-                `INSERT INTO workout_plans (name, description, difficulty_level, member_id, created_by, is_active)
-         VALUES ($1, $2, $3, $4, $5, true)
-         RETURNING id, name, description, difficulty_level, member_id, created_by, is_active, created_at`,
-                [name, description || null, difficultyLevel || 'intermediate', memberId || null, req.user.id]
-            );
+            // Transaction for complex creation
+            const plan = await prisma.$transaction(async (tx) => {
+                // 1. Create Plan
+                const newPlan = await tx.workout_plans.create({
+                    data: {
+                        name,
+                        description,
+                        difficulty_level: difficultyLevel || 'intermediate',
+                        member_id: memberId ? parseInt(memberId) : null,
+                        created_by: req.user.id,
+                        is_active: true
+                    }
+                });
 
-            const plan = planResult.rows[0];
+                // 2. Add Days
+                if (days && Array.isArray(days)) {
+                    for (const day of days) {
+                        const { dayName, dayNumber, exercises } = day;
+                        const newDay = await tx.workout_plan_days.create({
+                            data: {
+                                plan_id: newPlan.id,
+                                day_name: dayName,
+                                day_number: dayNumber || 1
+                            }
+                        });
 
-            // Add days if provided
-            if (days && Array.isArray(days)) {
-                for (const day of days) {
-                    const { dayName, dayNumber, exercises } = day;
+                        // 3. Add Exercises to Day
+                        if (exercises && Array.isArray(exercises)) {
+                            // Prepare data for createMany
+                            const exercisesData = exercises.map(ex => ({
+                                day_id: newDay.id,
+                                exercise_id: parseInt(ex.exerciseId),
+                                sets: ex.sets || 3,
+                                reps: ex.reps || 10,
+                                rest_seconds: ex.restSeconds || 60
+                            }));
 
-                    const dayResult = await pool.query(
-                        `INSERT INTO workout_plan_days (plan_id, day_name, day_number)
-             VALUES ($1, $2, $3)
-             RETURNING id`,
-                        [plan.id, dayName, dayNumber || 1]
-                    );
-
-                    const dayId = dayResult.rows[0].id;
-
-                    // Add exercises to day
-                    if (exercises && Array.isArray(exercises)) {
-                        for (const exercise of exercises) {
-                            await pool.query(
-                                `INSERT INTO workout_plan_exercises (day_id, exercise_id, sets, reps, rest_seconds)
-                 VALUES ($1, $2, $3, $4, $5)`,
-                                [dayId, exercise.exerciseId, exercise.sets || 3, exercise.reps || 10, exercise.restSeconds || 60]
-                            );
+                            if (exercisesData.length > 0) {
+                                await tx.workout_plan_exercises.createMany({
+                                    data: exercisesData
+                                });
+                            }
                         }
                     }
                 }
-            }
+
+                return newPlan;
+            });
 
             return success(res, {
                 id: plan.id,
@@ -290,61 +255,43 @@ class WorkoutController {
     static async getPlanById(req, res) {
         try {
             const { id } = req.params;
+            const planId = parseInt(id);
 
-            // Get plan
-            const planResult = await pool.query(
-                `SELECT wp.id, wp.name, wp.description, wp.difficulty_level,
-                wp.member_id, wp.created_by, wp.is_active, wp.created_at,
-                u.first_name, u.last_name
-         FROM workout_plans wp
-         LEFT JOIN users u ON wp.member_id = u.id
-         WHERE wp.id = $1`,
-                [id]
-            );
+            const plan = await prisma.workout_plans.findUnique({
+                where: { id: planId },
+                include: {
+                    users: true,
+                    workout_plan_days: {
+                        orderBy: { day_number: 'asc' },
+                        include: {
+                            workout_plan_exercises: {
+                                include: {
+                                    exercises: true
+                                }
+                            }
+                        }
+                    }
+                }
+            });
 
-            if (planResult.rows.length === 0) {
+            if (!plan) {
                 throw new NotFoundError('Workout plan not found');
             }
 
-            const plan = planResult.rows[0];
-
-            // Get days
-            const daysResult = await pool.query(
-                `SELECT id, day_name, day_number
-         FROM workout_plan_days
-         WHERE plan_id = $1
-         ORDER BY day_number`,
-                [id]
-            );
-
-            const days = [];
-
-            for (const day of daysResult.rows) {
-                // Get exercises for this day
-                const exercisesResult = await pool.query(
-                    `SELECT wpe.exercise_id, wpe.sets, wpe.reps, wpe.rest_seconds,
-                  e.name, e.muscle_group, e.equipment
-           FROM workout_plan_exercises wpe
-           JOIN exercises e ON wpe.exercise_id = e.id
-           WHERE wpe.day_id = $1`,
-                    [day.id]
-                );
-
-                days.push({
-                    id: day.id,
-                    dayName: day.day_name,
-                    dayNumber: day.day_number,
-                    exercises: exercisesResult.rows.map(ex => ({
-                        exerciseId: ex.exercise_id,
-                        name: ex.name,
-                        muscleGroup: ex.muscle_group,
-                        equipment: ex.equipment,
-                        sets: ex.sets,
-                        reps: ex.reps,
-                        restSeconds: ex.rest_seconds,
-                    })),
-                });
-            }
+            const days = plan.workout_plan_days.map(day => ({
+                id: day.id,
+                dayName: day.day_name,
+                dayNumber: day.day_number,
+                exercises: day.workout_plan_exercises.map(wpe => ({
+                    exerciseId: wpe.exercise_id,
+                    name: wpe.exercises.name,
+                    muscleGroup: wpe.exercises.muscle_group,
+                    equipment: wpe.exercises.equipment,
+                    sets: wpe.sets,
+                    reps: wpe.reps,
+                    restSeconds: wpe.rest_seconds,
+                }))
+            }));
 
             return success(res, {
                 id: plan.id,
@@ -352,7 +299,7 @@ class WorkoutController {
                 description: plan.description,
                 difficultyLevel: plan.difficulty_level,
                 memberId: plan.member_id,
-                memberName: plan.first_name ? `${plan.first_name} ${plan.last_name}` : null,
+                memberName: plan.users ? `${plan.users.first_name} ${plan.users.last_name}` : null,
                 createdBy: plan.created_by,
                 isActive: plan.is_active,
                 createdAt: plan.created_at,
@@ -375,25 +322,26 @@ class WorkoutController {
     static async assignPlan(req, res) {
         try {
             const { planId, memberId } = req.params;
+            const pId = parseInt(planId);
+            const mId = parseInt(memberId);
 
             // Check if plan exists
-            const planCheck = await pool.query('SELECT id FROM workout_plans WHERE id = $1', [planId]);
-            if (planCheck.rows.length === 0) {
-                throw new NotFoundError('Workout plan not found');
-            }
+            const plan = await prisma.workout_plans.findUnique({ where: { id: pId } });
+            if (!plan) throw new NotFoundError('Workout plan not found');
 
             // Update plan with member
-            await pool.query(
-                'UPDATE workout_plans SET member_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
-                [memberId, planId]
-            );
+            await prisma.workout_plans.update({
+                where: { id: pId },
+                data: { member_id: mId }
+            });
 
-            return success(res, { planId, memberId }, 'Workout plan assigned successfully');
+            return success(res, { planId: pId, memberId: mId }, 'Workout plan assigned successfully');
 
         } catch (err) {
             if (err instanceof NotFoundError) {
                 return error(res, err.message, err.statusCode);
             }
+            if (err.code === 'P2003') return error(res, 'Member not found', 404); // Foreign key fails
             console.error('Assign workout plan error:', err);
             return error(res, 'Failed to assign workout plan');
         }

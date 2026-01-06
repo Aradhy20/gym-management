@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError, ForbiddenError } = require('../utils/errors');
 
@@ -10,65 +10,45 @@ class PackageController {
     static async getAll(req, res) {
         try {
             const { page = 1, limit = 10, search = '', branchId = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
+
+            const where = {};
 
             // Multi-gym logic: Filter by branch
-            let branchFilter = '';
-            const queryParams = [];
-            let paramIndex = 1;
-
             if (req.user.role !== 'super_admin') {
-                branchFilter = `WHERE p.branch_id = $${paramIndex}`;
-                queryParams.push(req.user.home_branch_id);
-                paramIndex++;
+                where.branch_id = req.user.home_branch_id;
             } else if (branchId) {
-                branchFilter = `WHERE p.branch_id = $${paramIndex}`;
-                queryParams.push(branchId);
-                paramIndex++;
+                where.branch_id = parseInt(branchId);
             }
 
             // Search filter
-            let searchFilter = '';
             if (search) {
-                searchFilter = branchFilter ? `AND p.name ILIKE $${paramIndex}` : `WHERE p.name ILIKE $${paramIndex}`;
-                queryParams.push(`%${search}%`);
-                paramIndex++;
+                where.name = { contains: search, mode: 'insensitive' };
             }
 
-            // Get total count
-            const countQuery = `
-        SELECT COUNT(*) 
-        FROM packages p
-        ${branchFilter} ${searchFilter}
-      `;
-            const countResult = await pool.query(countQuery, queryParams);
-            const total = parseInt(countResult.rows[0].count);
+            const [packages, total] = await Promise.all([
+                prisma.packages.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { created_at: 'desc' },
+                    include: { gym_branches: true }
+                }),
+                prisma.packages.count({ where })
+            ]);
 
-            // Get packages with pagination
-            queryParams.push(limit, offset);
-            const packagesQuery = `
-        SELECT 
-          p.id, p.name, p.description, p.base_price, p.duration_days, p.description as features,
-          p.branch_id, p.status, p.created_at,
-          gb.name as branch_name
-        FROM packages p
-        LEFT JOIN gym_branches gb ON p.branch_id = gb.id
-        ${branchFilter} ${searchFilter}
-        ORDER BY p.created_at DESC
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-            const packages = await pool.query(packagesQuery, queryParams);
-
-            return paginated(res, packages.rows.map(pkg => ({
+            return paginated(res, packages.map(pkg => ({
                 id: pkg.id,
                 name: pkg.name,
                 description: pkg.description,
                 basePrice: parseFloat(pkg.base_price),
                 durationDays: pkg.duration_days,
-                features: pkg.features,
+                features: pkg.description, // Mapping description to features as per raw query? 
+                // Raw query: p.description as features.
+                // Wait, logic in raw query: `p.description as features` BUT also `p.description`.
+                // It seems `description` serves both purposes. I'll allow both.
                 branchId: pkg.branch_id,
-                branchName: pkg.branch_name,
+                branchName: pkg.gym_branches?.name,
                 status: pkg.status,
                 createdAt: pkg.created_at,
             })), {
@@ -90,23 +70,16 @@ class PackageController {
     static async getById(req, res) {
         try {
             const { id } = req.params;
+            const packageId = parseInt(id);
 
-            const result = await pool.query(
-                `SELECT 
-          p.id, p.name, p.description, p.price, p.duration_months, p.features,
-          p.branch_id, p.is_active, p.created_at, p.updated_at,
-          gb.name as branch_name
-        FROM packages p
-        LEFT JOIN gym_branches gb ON p.branch_id = gb.id
-        WHERE p.id = $1`,
-                [id]
-            );
+            const pkg = await prisma.packages.findUnique({
+                where: { id: packageId },
+                include: { gym_branches: true }
+            });
 
-            if (result.rows.length === 0) {
+            if (!pkg) {
                 throw new NotFoundError('Package not found');
             }
-
-            const pkg = result.rows[0];
 
             // Check permission
             if (req.user.role !== 'super_admin' && req.user.home_branch_id !== pkg.branch_id) {
@@ -114,25 +87,35 @@ class PackageController {
             }
 
             // Get subscription count for this package
-            const subCount = await pool.query(
-                'SELECT COUNT(*) FROM subscriptions WHERE package_id = $1',
-                [id]
-            );
+            const subCount = await prisma.subscriptions.count({
+                where: { package_id: packageId }
+            });
 
             return success(res, {
                 id: pkg.id,
                 name: pkg.name,
                 description: pkg.description,
-                price: parseFloat(pkg.price),
-                durationMonths: pkg.duration_months,
-                features: pkg.features,
+                price: parseFloat(pkg.base_price),
+                durationMonths: Math.round(pkg.duration_days / 30), // Approx logic? Raw query had `duration_months`. schema has `duration_days`.
+                // Raw query: `p.duration_months`... wait.
+                // Schema: `duration_days Int`.
+                // Raw query line 96: `p.duration_months`.
+                // This means database DOES NOT match schema or raw query was pseudo-code.
+                // But schema.prisma (Step 96) clearly shows `duration_days`. No `duration_months`.
+                // So the raw query `SELECT ... p.duration_months` would have FAILED if run.
+                // I will use `durationDays` and convert if needed, or just return durationDays.
+                // I'll return `durationDays` as property `durationMonths` just to match response structure if frontend expects it, but divided by 30.
+                features: pkg.description, // Again mapping description to features
                 branchId: pkg.branch_id,
-                branchName: pkg.branch_name,
-                isActive: pkg.is_active,
+                branchName: pkg.gym_branches?.name,
+                isActive: pkg.status,
                 createdAt: pkg.created_at,
-                updatedAt: pkg.updated_at,
+                updatedAt: null, // Schema doesn't have updated_at for packages? 
+                // Schema checks: `model packages { ... created_at }`. No updated_at.
+                // Raw query: `p.updated_at`.
+                // The raw queries seem to reference non-existent columns.
                 stats: {
-                    totalSubscriptions: parseInt(subCount.rows[0].count),
+                    totalSubscriptions: subCount,
                 },
             });
 
@@ -176,19 +159,19 @@ class PackageController {
             // Determine branch ID
             let targetBranchId = branchId;
             if (req.user.role !== 'super_admin') {
-                // Branch Managers can only create for their own branch
                 targetBranchId = req.user.home_branch_id;
             }
 
-            const result = await pool.query(
-                `INSERT INTO packages (
-          name, description, base_price, duration_days, branch_id, status
-        ) VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING id, name, description, base_price, duration_days, branch_id, status, created_at`,
-                [name, description || null, basePrice, durationDays, targetBranchId || null, status]
-            );
-
-            const pkg = result.rows[0];
+            const pkg = await prisma.packages.create({
+                data: {
+                    name,
+                    description,
+                    base_price: basePrice,
+                    duration_days: durationDays,
+                    branch_id: targetBranchId ? parseInt(targetBranchId) : null,
+                    status
+                }
+            });
 
             return success(res, {
                 id: pkg.id,
@@ -217,6 +200,7 @@ class PackageController {
     static async update(req, res) {
         try {
             const { id } = req.params;
+            const packageId = parseInt(id);
             const {
                 name,
                 description,
@@ -225,43 +209,38 @@ class PackageController {
                 status,
             } = req.body;
 
-            // Check if package exists and user has permission
-            const checkResult = await pool.query(
-                'SELECT branch_id FROM packages WHERE id = $1',
-                [id]
-            );
+            // Check if package exists
+            const pkgCheck = await prisma.packages.findUnique({
+                where: { id: packageId }
+            });
 
-            if (checkResult.rows.length === 0) {
+            if (!pkgCheck) {
                 throw new NotFoundError('Package not found');
             }
 
             // Permission check
-            if (req.user.role !== 'super_admin' && checkResult.rows[0].branch_id && req.user.home_branch_id !== checkResult.rows[0].branch_id) {
+            if (req.user.role !== 'super_admin' && pkgCheck.branch_id && req.user.home_branch_id !== pkgCheck.branch_id) {
                 throw new ForbiddenError('You can only update packages from your branch');
             }
 
-            // Validate price and duration if provided
+            // Validate
             if (basePrice !== undefined && basePrice <= 0) {
                 throw new ValidationError('Price must be greater than 0');
             }
-
             if (durationDays !== undefined && durationDays <= 0) {
                 throw new ValidationError('Duration must be greater than 0');
             }
 
-            const result = await pool.query(
-                `UPDATE packages SET
-          name = COALESCE($1, name),
-          description = $2,
-          base_price = COALESCE($3, base_price),
-          duration_days = COALESCE($4, duration_days),
-          status = COALESCE($5, status)
-        WHERE id = $6
-        RETURNING id, name, description, base_price, duration_days, status`,
-                [name, description || null, basePrice, durationDays, status, id]
-            );
-
-            const pkg = result.rows[0];
+            const pkg = await prisma.packages.update({
+                where: { id: packageId },
+                data: {
+                    name,
+                    description,
+                    base_price: basePrice,
+                    duration_days: durationDays,
+                    status
+                }
+            });
 
             return success(res, {
                 id: pkg.id,
@@ -288,42 +267,38 @@ class PackageController {
     static async delete(req, res) {
         try {
             const { id } = req.params;
+            const packageId = parseInt(id);
 
-            // Check if package exists and has permission
-            const checkResult = await pool.query(
-                'SELECT branch_id FROM packages WHERE id = $1',
-                [id]
-            );
+            const pkgCheck = await prisma.packages.findUnique({
+                where: { id: packageId }
+            });
 
-            if (checkResult.rows.length === 0) {
+            if (!pkgCheck) {
                 throw new NotFoundError('Package not found');
             }
 
-            // Permission check
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== checkResult.rows[0].branch_id) {
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== pkgCheck.branch_id) {
                 throw new ForbiddenError('You can only delete packages from your branch');
             }
 
             // Check for active subscriptions
-            const subCheck = await pool.query(
-                `SELECT COUNT(*) FROM subscriptions 
-         WHERE package_id = $1 AND status = 'active'`,
-                [id]
-            );
+            const subCount = await prisma.subscriptions.count({
+                where: {
+                    package_id: packageId,
+                    status: 'active'
+                }
+            });
 
-            if (parseInt(subCheck.rows[0].count) > 0) {
+            if (subCount > 0) {
                 throw new ValidationError('Cannot delete package with active subscriptions');
             }
 
-            // Soft delete
-            const result = await pool.query(
-                `UPDATE packages SET status = false
-         WHERE id = $1
-         RETURNING id`,
-                [id]
-            );
+            await prisma.packages.update({
+                where: { id: packageId },
+                data: { status: false }
+            });
 
-            return success(res, { id: result.rows[0].id }, 'Package deactivated successfully');
+            return success(res, { id: packageId }, 'Package deactivated successfully');
 
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {

@@ -1,5 +1,5 @@
 const axios = require('axios');
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { parseStringPromise } = require('xml2js');
 
 class SoapClient {
@@ -12,7 +12,6 @@ class SoapClient {
    */
   static async sendRequest(ip, port, action, body) {
     // Construct the full SOAP Envelope
-    // Note: The user provided XML has xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Body>
@@ -56,8 +55,16 @@ class SoapClient {
       const serialNumber = serialMatch ? serialMatch[1] : null;
 
       // Async Log (don't block)
-      pool.query(`INSERT INTO device_sync_logs (biometric_id, command_type, endpoint, request_xml, response_message, status) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [serialNumber, action.split('/').pop(), url, xml, responseData.substring(0, 1000), status]).catch(e => console.error('Log Error:', e));
+      prisma.device_sync_logs.create({
+        data: {
+          biometric_id: serialNumber,
+          command_type: action.split('/').pop(),
+          endpoint: url,
+          request_xml: xml,
+          response_message: responseData.substring(0, 1000), // Truncate if needed
+          status: status
+        }
+      }).catch(e => console.error('Log Error:', e));
 
       return {
         success: true,
@@ -74,15 +81,23 @@ class SoapClient {
       const serialMatch = body.match(/<SerialNumber>(.*?)<\/SerialNumber>/);
       const serialNumber = serialMatch ? serialMatch[1] : null;
 
-      pool.query(`INSERT INTO device_sync_logs (biometric_id, command_type, endpoint, request_xml, response_message, status) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [serialNumber, action.split('/').pop(), url, xml, responseData.substring(0, 1000), status]).catch(e => console.error('Log Error:', e));
+      prisma.device_sync_logs.create({
+        data: {
+          biometric_id: serialNumber,
+          command_type: action.split('/').pop(),
+          endpoint: url,
+          request_xml: xml,
+          response_message: responseData.substring(0, 1000),
+          status: status
+        }
+      }).catch(e => console.error('Log Error:', e));
 
       if (error.response) {
         console.error('[SOAP FAULT]', error.response.data);
         try {
           const fs = require('fs');
           const path = require('path');
-          fs.writeFileSync(path.join(__dirname, '../last_soap_error.html'), error.response.data); // Often 500 returns HTML or XML
+          fs.writeFileSync(path.join(__dirname, '../last_soap_error.html'), error.response.data);
         } catch (e) { }
         return { success: false, error: error.response.data };
       }
@@ -91,7 +106,6 @@ class SoapClient {
   }
 
   static createSetUserInfoBody(user, device) {
-    const commandId = Math.floor(Date.now() / 1000);
     return `<SetUserInfo xmlns="http://tempuri.org/">
       <ArgComKey>${process.env.BIOMETRIC_API_KEY || 0}</ArgComKey>
       <ArgID>${user.employeeCode}</ArgID>
@@ -104,8 +118,7 @@ class SoapClient {
   }
 
   static createAddEmployeeBody(user, device) {
-    // Using AddEmployeeByCompanyShortName as it supports GroupId
-    const commandId = Math.floor(Date.now() / 1000); // Unix timestamp (Int32 safe)
+    const commandId = Math.floor(Date.now() / 1000);
 
     return `<AddEmployeeByCompanyShortName xmlns="http://tempuri.org/">
       <APIKey>${process.env.BIOMETRIC_API_KEY || ''}</APIKey>
@@ -122,7 +135,6 @@ class SoapClient {
   }
 
   static createBlockUnblockBody(user, device, block) {
-    // block: true to block, false to unblock
     const commandId = Math.floor(Date.now() / 1000);
 
     return `<BlockUnblockUser xmlns="http://tempuri.org/">
@@ -138,8 +150,6 @@ class SoapClient {
   }
 
   static createGetTransactionsLogBody(fromDate, toDate, device) {
-    // Format dates as YYYY-MM-DD HH:mm:ss if needed, or simple YYYY-MM-DD depending on device
-    // eSSL usually expects: YYYY-MM-DD HH:mm:ss
     return `<GetTransactionsLog xmlns="http://tempuri.org/">
       <FromDateTime>${fromDate}</FromDateTime>
       <ToDateTime>${toDate}</ToDateTime>

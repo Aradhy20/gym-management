@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const bcrypt = require('bcryptjs');
 const JwtService = require('../services/JwtService');
 const { success, error } = require('../utils/response');
@@ -19,26 +19,25 @@ class AuthController {
             }
 
             // Find user with permissions
-            const userQuery = `
-                SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.home_branch_id, u.is_active, u.member_type, u.profile_photo_url,
-                gb.name as branch_name,
-                array_agg(p.slug) as permissions
-                FROM users u
-                LEFT JOIN roles r ON u.role_id = r.id
-                LEFT JOIN role_permissions rp ON r.id = rp.role_id
-                LEFT JOIN permissions p ON rp.permission_id = p.id
-                LEFT JOIN gym_branches gb ON u.home_branch_id = gb.id
-                WHERE u.email = $1
-                GROUP BY u.id, u.profile_photo_url, gb.name
-                `;
+            const user = await prisma.users.findUnique({
+                where: { email },
+                include: {
+                    roles: {
+                        include: {
+                            role_permissions: {
+                                include: {
+                                    permissions: true
+                                }
+                            }
+                        }
+                    },
+                    gym_branches: true
+                }
+            });
 
-            const result = await pool.query(userQuery, [email]);
-
-            if (result.rows.length === 0) {
+            if (!user) {
                 throw new UnauthorizedError('Invalid email or password');
             }
-
-            const user = result.rows[0];
 
             // Check if user is active
             if (!user.is_active) {
@@ -54,6 +53,9 @@ class AuthController {
             // Generate tokens
             const tokens = JwtService.generateTokens(user);
 
+            // Extract permissions slug array
+            const permissions = user.roles?.role_permissions?.map(rp => rp.permissions?.slug).filter(Boolean) || [];
+
             // Return user data (without password)
             const userData = {
                 id: user.id,
@@ -62,9 +64,9 @@ class AuthController {
                 lastName: user.last_name,
                 role: user.role,
                 homeBranchId: user.home_branch_id,
-                branchName: user.branch_name,
+                branchName: user.gym_branches?.name || null,
                 memberType: user.member_type,
-                permissions: user.permissions || [],
+                permissions: permissions,
                 profilePhotoUrl: user.profile_photo_url,
             };
 
@@ -90,23 +92,16 @@ class AuthController {
         try {
             const userId = req.user.id;
 
-            const result = await pool.query(
-                `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.role, u.home_branch_id,
-                u.member_type, u.university_code, u.sponsor_employee_code, u.relationship_type,
-                u.dob, u.gender, u.address, u.emergency_contact_name, u.emergency_contact_phone,
-                u.height_cm, u.weight_kg, u.blood_group, u.profile_photo_url, u.created_at,
-                gb.name as branch_name
-         FROM users u
-         LEFT JOIN gym_branches gb ON u.home_branch_id = gb.id
-         WHERE u.id = $1`,
-                [userId]
-            );
+            const user = await prisma.users.findUnique({
+                where: { id: userId },
+                include: {
+                    gym_branches: true
+                }
+            });
 
-            if (result.rows.length === 0) {
+            if (!user) {
                 throw new UnauthorizedError('User not found');
             }
-
-            const user = result.rows[0];
 
             return success(res, {
                 id: user.id,
@@ -116,7 +111,7 @@ class AuthController {
                 phone: user.phone,
                 role: user.role,
                 homeBranchId: user.home_branch_id,
-                branchName: user.branch_name,
+                branchName: user.gym_branches?.name || null,
                 memberType: user.member_type,
                 universityCode: user.university_code,
                 sponsorEmployeeCode: user.sponsor_employee_code,
@@ -126,8 +121,8 @@ class AuthController {
                 address: user.address,
                 emergencyContactName: user.emergency_contact_name,
                 emergencyContactPhone: user.emergency_contact_phone,
-                heightCm: user.height_cm,
-                weightKg: user.weight_kg,
+                heightCm: user.height_cm ? parseFloat(user.height_cm) : null,
+                weightKg: user.weight_kg ? parseFloat(user.weight_kg) : null,
                 bloodGroup: user.blood_group,
                 profilePhotoUrl: user.profile_photo_url,
                 createdAt: user.created_at,
@@ -201,29 +196,35 @@ class AuthController {
             }
 
             // Check if email or phone already exists
-            const existingUser = await pool.query(
-                'SELECT id, email, phone FROM users WHERE email = $1 OR phone = $2',
-                [email, phone || '']
-            );
+            const existingUser = await prisma.users.findFirst({
+                where: {
+                    OR: [
+                        { email: email },
+                        { phone: phone }
+                    ]
+                }
+            });
 
-            if (existingUser.rows.length > 0) {
-                const existing = existingUser.rows[0];
-                if (existing.email === email) throw new ValidationError('Email already registered');
-                if (existing.phone === phone) throw new ValidationError('Phone number already registered');
+            if (existingUser) {
+                if (existingUser.email === email) throw new ValidationError('Email already registered');
+                if (existingUser.phone === phone) throw new ValidationError('Phone number already registered');
             }
 
             // Hash password
             const passwordHash = await bcrypt.hash(password, 10);
 
             // Create user
-            const result = await pool.query(
-                `INSERT INTO users(email, password_hash, first_name, last_name, phone, role, home_branch_id)
-            VALUES($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, email, first_name, last_name, role, home_branch_id`,
-                [email, passwordHash, firstName, lastName, phone, role, homeBranchId]
-            );
-
-            const newUser = result.rows[0];
+            const newUser = await prisma.users.create({
+                data: {
+                    email,
+                    password_hash: passwordHash,
+                    first_name: firstName,
+                    last_name: lastName,
+                    phone,
+                    role,
+                    home_branch_id: homeBranchId
+                }
+            });
 
             return success(res, {
                 id: newUser.id,

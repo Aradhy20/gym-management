@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError } = require('../utils/errors');
 
@@ -10,46 +10,23 @@ class DietController {
     static async getAllFoods(req, res) {
         try {
             const { page = 1, limit = 50, search = '', category = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
 
-            let whereClause = '';
-            const queryParams = [];
-            let paramIndex = 1;
+            const where = {};
+            if (search) where.name = { contains: search, mode: 'insensitive' };
+            if (category) where.category = category;
 
-            // Search filter
-            if (search) {
-                whereClause = `WHERE name ILIKE $${paramIndex}`;
-                queryParams.push(`%${search}%`);
-                paramIndex++;
-            }
+            const [foods, total] = await Promise.all([
+                prisma.food_library.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { name: 'asc' }
+                }),
+                prisma.food_library.count({ where })
+            ]);
 
-            // Category filter
-            if (category) {
-                const filter = whereClause ? `AND category = $${paramIndex}` : `WHERE category = $${paramIndex}`;
-                whereClause += filter;
-                queryParams.push(category);
-                paramIndex++;
-            }
-
-            // Get total count
-            const countQuery = `SELECT COUNT(*) FROM food_library ${whereClause}`;
-            const countResult = await pool.query(countQuery, queryParams);
-            const total = parseInt(countResult.rows[0].count);
-
-            // Get foods
-            queryParams.push(limit, offset);
-            const foodsQuery = `
-        SELECT id, name, category, serving_size, calories_per_serving,
-               protein_per_serving, carbs_per_serving, fats_per_serving, fiber_per_serving
-        FROM food_library
-        ${whereClause}
-        ORDER BY name
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-            const foods = await pool.query(foodsQuery, queryParams);
-
-            return paginated(res, foods.rows.map(food => ({
+            return paginated(res, foods.map(food => ({
                 id: food.id,
                 name: food.name,
                 category: food.category,
@@ -78,19 +55,15 @@ class DietController {
     static async getFoodById(req, res) {
         try {
             const { id } = req.params;
+            const foodId = parseInt(id);
 
-            const result = await pool.query(
-                `SELECT id, name, category, serving_size, calories_per_serving,
-                protein_per_serving, carbs_per_serving, fats_per_serving, fiber_per_serving
-         FROM food_library WHERE id = $1`,
-                [id]
-            );
+            const food = await prisma.food_library.findUnique({
+                where: { id: foodId }
+            });
 
-            if (result.rows.length === 0) {
+            if (!food) {
                 throw new NotFoundError('Food not found');
             }
-
-            const food = result.rows[0];
 
             return success(res, {
                 id: food.id,
@@ -135,18 +108,18 @@ class DietController {
                 throw new ValidationError('Name, category, and serving size are required');
             }
 
-            const result = await pool.query(
-                `INSERT INTO food_library (
-          name, category, serving_size, calories_per_serving,
-          protein_per_serving, carbs_per_serving, fats_per_serving, fiber_per_serving
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id, name, category, serving_size, calories_per_serving,
-                  protein_per_serving, carbs_per_serving, fats_per_serving, fiber_per_serving`,
-                [name, category, servingSize, caloriesPerServing || 0,
-                    proteinPerServing || 0, carbsPerServing || 0, fatsPerServing || 0, fiberPerServing || 0]
-            );
-
-            const food = result.rows[0];
+            const food = await prisma.food_library.create({
+                data: {
+                    name,
+                    category,
+                    serving_size: servingSize,
+                    calories_per_serving: caloriesPerServing || 0,
+                    protein_per_serving: proteinPerServing || 0,
+                    carbs_per_serving: carbsPerServing || 0,
+                    fats_per_serving: fatsPerServing || 0,
+                    fiber_per_serving: fiberPerServing || 0
+                }
+            });
 
             return success(res, {
                 id: food.id,
@@ -189,20 +162,23 @@ class DietController {
 
             const itemDetails = [];
 
+            // Fetch all foods at once for efficiency? Or keep loop if list is small.
+            // Loop is simpler for logic matching. Let's optimize slightly by fetching needed IDs.
+            const foodIds = items.filter(i => i.foodId).map(i => parseInt(i.foodId));
+            const foods = await prisma.food_library.findMany({
+                where: { id: { in: foodIds } }
+            });
+
+            const foodMap = new Map();
+            foods.forEach(f => foodMap.set(f.id, f));
+
             for (const item of items) {
                 const { foodId, servings = 1 } = item;
-
                 if (!foodId) continue;
 
-                const foodResult = await pool.query(
-                    `SELECT name, calories_per_serving, protein_per_serving,
-                  carbs_per_serving, fats_per_serving, fiber_per_serving
-           FROM food_library WHERE id = $1`,
-                    [foodId]
-                );
+                const food = foodMap.get(parseInt(foodId));
 
-                if (foodResult.rows.length > 0) {
-                    const food = foodResult.rows[0];
+                if (food) {
                     const multiplier = parseFloat(servings);
 
                     totalCalories += parseFloat(food.calories_per_serving) * multiplier;
@@ -249,44 +225,28 @@ class DietController {
     static async getAllPlans(req, res) {
         try {
             const { page = 1, limit = 10, memberId = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
 
-            let whereClause = '';
-            const queryParams = [];
-            let paramIndex = 1;
+            const where = {};
+            if (memberId) where.member_id = parseInt(memberId);
 
-            if (memberId) {
-                whereClause = 'WHERE member_id = $1';
-                queryParams.push(memberId);
-                paramIndex++;
-            }
+            const [plans, total] = await Promise.all([
+                prisma.diet_plans.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { created_at: 'desc' },
+                    include: { users: true }
+                }),
+                prisma.diet_plans.count({ where })
+            ]);
 
-            // Get total count
-            const countQuery = `SELECT COUNT(*) FROM diet_plans ${whereClause}`;
-            const countResult = await pool.query(countQuery, queryParams);
-            const total = parseInt(countResult.rows[0].count);
-
-            // Get plans
-            queryParams.push(limit, offset);
-            const plansQuery = `
-        SELECT dp.id, dp.name, dp.description, dp.member_id, dp.created_by,
-               dp.is_active, dp.created_at,
-               u.first_name, u.last_name
-        FROM diet_plans dp
-        LEFT JOIN users u ON dp.member_id = u.id
-        ${whereClause}
-        ORDER BY dp.created_at DESC
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-            const plans = await pool.query(plansQuery, queryParams);
-
-            return paginated(res, plans.rows.map(plan => ({
+            return paginated(res, plans.map(plan => ({
                 id: plan.id,
                 name: plan.name,
                 description: plan.description,
                 memberId: plan.member_id,
-                memberName: plan.first_name ? `${plan.first_name} ${plan.last_name}` : null,
+                memberName: plan.users ? `${plan.users.first_name} ${plan.users.last_name}` : null,
                 createdBy: plan.created_by,
                 isActive: plan.is_active,
                 createdAt: plan.created_at,
@@ -314,42 +274,51 @@ class DietController {
                 throw new ValidationError('Plan name is required');
             }
 
-            // Create plan
-            const planResult = await pool.query(
-                `INSERT INTO diet_plans (name, description, member_id, created_by, is_active)
-         VALUES ($1, $2, $3, $4, true)
-         RETURNING id, name, description, member_id, created_by, is_active, created_at`,
-                [name, description || null, memberId || null, req.user.id]
-            );
+            // Transaction for complex creation
+            const plan = await prisma.$transaction(async (tx) => {
+                // 1. Create Plan
+                const newPlan = await tx.diet_plans.create({
+                    data: {
+                        name,
+                        description: description || null,
+                        member_id: memberId ? parseInt(memberId) : null,
+                        created_by: req.user.id,
+                        is_active: true
+                    }
+                });
 
-            const plan = planResult.rows[0];
+                // 2. Add Meals
+                if (meals && Array.isArray(meals)) {
+                    for (const meal of meals) {
+                        const { mealName, mealType, foods } = meal;
+                        const newMeal = await tx.diet_plan_meals.create({
+                            data: {
+                                plan_id: newPlan.id,
+                                meal_name: mealName,
+                                meal_type: mealType || 'snack'
+                            }
+                        });
 
-            // Add meals if provided
-            if (meals && Array.isArray(meals)) {
-                for (const meal of meals) {
-                    const { mealName, mealType, foods } = meal;
 
-                    const mealResult = await pool.query(
-                        `INSERT INTO diet_plan_meals (plan_id, meal_name, meal_type)
-             VALUES ($1, $2, $3)
-             RETURNING id`,
-                        [plan.id, mealName, mealType || 'snack']
-                    );
+                        // 3. Add Foods to Meal
+                        if (foods && Array.isArray(foods)) {
+                            const foodsData = foods.map(f => ({
+                                meal_id: newMeal.id,
+                                food_id: parseInt(f.foodId),
+                                servings: f.servings || 1
+                            }));
 
-                    const mealId = mealResult.rows[0].id;
-
-                    // Add foods to meal
-                    if (foods && Array.isArray(foods)) {
-                        for (const food of foods) {
-                            await pool.query(
-                                `INSERT INTO diet_plan_foods (meal_id, food_id, servings)
-                 VALUES ($1, $2, $3)`,
-                                [mealId, food.foodId, food.servings || 1]
-                            );
+                            if (foodsData.length > 0) {
+                                await tx.diet_plan_foods.createMany({
+                                    data: foodsData
+                                });
+                            }
                         }
                     }
                 }
-            }
+
+                return newPlan;
+            });
 
             return success(res, {
                 id: plan.id,
@@ -377,67 +346,50 @@ class DietController {
     static async getPlanById(req, res) {
         try {
             const { id } = req.params;
+            const planId = parseInt(id);
 
-            // Get plan
-            const planResult = await pool.query(
-                `SELECT dp.id, dp.name, dp.description, dp.member_id, dp.created_by,
-                dp.is_active, dp.created_at,
-                u.first_name, u.last_name
-         FROM diet_plans dp
-         LEFT JOIN users u ON dp.member_id = u.id
-         WHERE dp.id = $1`,
-                [id]
-            );
+            const plan = await prisma.diet_plans.findUnique({
+                where: { id: planId },
+                include: {
+                    users: true,
+                    diet_plan_meals: {
+                        orderBy: { id: 'asc' },
+                        include: {
+                            diet_plan_foods: {
+                                include: {
+                                    food_library: true
+                                }
+                            }
+                        }
+                    }
+                }
+            });
 
-            if (planResult.rows.length === 0) {
+            if (!plan) {
                 throw new NotFoundError('Diet plan not found');
             }
 
-            const plan = planResult.rows[0];
+            const meals = plan.diet_plan_meals.map(meal => ({
+                id: meal.id,
+                mealName: meal.meal_name,
+                mealType: meal.meal_type,
+                foods: meal.diet_plan_foods.map(f => ({
+                    foodId: f.food_id,
+                    name: f.food_library.name,
+                    category: f.food_library.category,
+                    servings: parseFloat(f.servings),
+                    calories: parseFloat(f.food_library.calories_per_serving) * parseFloat(f.servings),
+                    protein: parseFloat(f.food_library.protein_per_serving) * parseFloat(f.servings),
+                }))
+            }));
 
-            // Get meals
-            const mealsResult = await pool.query(
-                `SELECT id, meal_name, meal_type
-         FROM diet_plan_meals
-         WHERE plan_id = $1
-         ORDER BY id`,
-                [id]
-            );
-
-            const meals = [];
-
-            for (const meal of mealsResult.rows) {
-                // Get foods for this meal
-                const foodsResult = await pool.query(
-                    `SELECT dpf.food_id, dpf.servings, fl.name, fl.category,
-                  fl.calories_per_serving, fl.protein_per_serving
-           FROM diet_plan_foods dpf
-           JOIN food_library fl ON dpf.food_id = fl.id
-           WHERE dpf.meal_id = $1`,
-                    [meal.id]
-                );
-
-                meals.push({
-                    id: meal.id,
-                    mealName: meal.meal_name,
-                    mealType: meal.meal_type,
-                    foods: foodsResult.rows.map(f => ({
-                        foodId: f.food_id,
-                        name: f.name,
-                        category: f.category,
-                        servings: parseFloat(f.servings),
-                        calories: parseFloat(f.calories_per_serving) * parseFloat(f.servings),
-                        protein: parseFloat(f.protein_per_serving) * parseFloat(f.servings),
-                    })),
-                });
-            }
 
             return success(res, {
                 id: plan.id,
                 name: plan.name,
                 description: plan.description,
                 memberId: plan.member_id,
-                memberName: plan.first_name ? `${plan.first_name} ${plan.last_name}` : null,
+                memberName: plan.users ? `${plan.users.first_name} ${plan.users.last_name}` : null,
                 createdBy: plan.created_by,
                 isActive: plan.is_active,
                 createdAt: plan.created_at,

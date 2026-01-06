@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error } = require('../utils/response');
 const { ValidationError, NotFoundError } = require('../utils/errors');
 
@@ -7,42 +7,32 @@ class RbacController {
      * Get all roles
      * GET /api/rbac/roles
      */
-    /**
-     * Get all roles
-     * GET /api/rbac/roles
-     */
-    /**
-     * Get all roles
-     * GET /api/rbac/roles
-     */
     static async getRoles(req, res) {
         try {
             const { page = 1, limit = 10, search = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
 
-            let query = `SELECT id, name, display_name, description, status, created_at, updated_at FROM roles`;
-            let countQuery = `SELECT COUNT(*) FROM roles`;
-            let params = [];
-            let countParams = [];
-
+            const where = {};
             if (search) {
-                const searchPattern = `%${search}%`;
-                query += ` WHERE name ILIKE $1 OR display_name ILIKE $1 OR description ILIKE $1`;
-                countQuery += ` WHERE name ILIKE $1 OR display_name ILIKE $1 OR description ILIKE $1`;
-                params.push(searchPattern);
-                countParams.push(searchPattern);
+                where.OR = [
+                    { name: { contains: search, mode: 'insensitive' } },
+                    { display_name: { contains: search, mode: 'insensitive' } },
+                    { description: { contains: search, mode: 'insensitive' } }
+                ];
             }
 
-            query += ` ORDER BY id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
-            params.push(limit, offset);
-
-            const countResult = await pool.query(countQuery, countParams);
-            const total = parseInt(countResult.rows[0].count);
-
-            const result = await pool.query(query, params);
+            const [roles, total] = await Promise.all([
+                prisma.roles.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { id: 'asc' }
+                }),
+                prisma.roles.count({ where })
+            ]);
 
             return success(res, {
-                data: result.rows,
+                data: roles,
                 pagination: {
                     page: parseInt(page),
                     limit: parseInt(limit),
@@ -65,15 +55,17 @@ class RbacController {
             const { name, displayName, description } = req.body;
             if (!name) throw new ValidationError('Role name is required');
 
-            const result = await pool.query(`
-                INSERT INTO roles (name, display_name, description)
-                VALUES ($1, $2, $3)
-                RETURNING *
-            `, [name, displayName, description]);
+            const role = await prisma.roles.create({
+                data: {
+                    name,
+                    display_name: displayName,
+                    description
+                }
+            });
 
-            return success(res, result.rows[0], 'Role created successfully', 201);
+            return success(res, role, 'Role created successfully', 201);
         } catch (err) {
-            if (err.code === '23505') return error(res, 'Role name already exists', 409);
+            if (err.code === 'P2002') return error(res, 'Role name already exists', 409);
             console.error('Create role error:', err);
             return error(res, 'Failed to create role');
         }
@@ -88,21 +80,18 @@ class RbacController {
             const { id } = req.params;
             const { displayName, description, status } = req.body;
 
-            const result = await pool.query(`
-                UPDATE roles 
-                SET display_name = COALESCE($1, display_name),
-                    description = COALESCE($2, description),
-                    status = COALESCE($3, status),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = $4
-                RETURNING *
-            `, [displayName, description, status, id]);
+            const role = await prisma.roles.update({
+                where: { id: parseInt(id) },
+                data: {
+                    display_name: displayName,
+                    description,
+                    status
+                }
+            });
 
-            if (result.rows.length === 0) throw new NotFoundError('Role not found');
-
-            return success(res, result.rows[0], 'Role updated successfully');
+            return success(res, role, 'Role updated successfully');
         } catch (err) {
-            if (err instanceof NotFoundError) return error(res, err.message, err.statusCode);
+            if (err.code === 'P2025') return error(res, 'Role not found', 404);
             console.error('Update role error:', err);
             return error(res, 'Failed to update role');
         }
@@ -115,15 +104,14 @@ class RbacController {
     static async deleteRole(req, res) {
         try {
             const { id } = req.params;
-            // Prevent deleting core roles like super_admin might be wise, but keeping it simple for now
 
-            const result = await pool.query('DELETE FROM roles WHERE id = $1 RETURNING id', [id]);
-
-            if (result.rows.length === 0) throw new NotFoundError('Role not found');
+            await prisma.roles.delete({
+                where: { id: parseInt(id) }
+            });
 
             return success(res, { id }, 'Role deleted successfully');
         } catch (err) {
-            if (err instanceof NotFoundError) return error(res, err.message, err.statusCode);
+            if (err.code === 'P2025') return error(res, 'Role not found', 404);
             console.error('Delete role error:', err);
             return error(res, 'Failed to delete role');
         }
@@ -138,23 +126,20 @@ class RbacController {
             const { id } = req.params;
             const { slug, resource, action, description, status } = req.body;
 
-            const result = await pool.query(`
-                UPDATE permissions
-                SET slug = COALESCE($1, slug),
-                    resource = COALESCE($2, resource),
-                    action = COALESCE($3, action),
-                    description = COALESCE($4, description),
-                    status = COALESCE($5, status),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = $6
-                RETURNING *
-            `, [slug, resource, action, description, status, id]);
+            const permission = await prisma.permissions.update({
+                where: { id: parseInt(id) },
+                data: {
+                    slug,
+                    resource,
+                    action,
+                    description,
+                    status
+                }
+            });
 
-            if (result.rows.length === 0) throw new NotFoundError('Permission not found');
-
-            return success(res, result.rows[0], 'Permission updated successfully');
+            return success(res, permission, 'Permission updated successfully');
         } catch (err) {
-            if (err instanceof NotFoundError) return error(res, err.message, err.statusCode);
+            if (err.code === 'P2025') return error(res, 'Permission not found', 404);
             console.error('Update permission error:', err);
             return error(res, 'Failed to update permission');
         }
@@ -167,31 +152,30 @@ class RbacController {
     static async getPermissions(req, res) {
         try {
             const { page = 1, limit = 10, search = '' } = req.query;
-            const offset = (page - 1) * limit;
+            const skip = (page - 1) * limit;
 
-            let query = `SELECT id, slug, resource, action, description, status FROM permissions`;
-            let countQuery = `SELECT COUNT(*) FROM permissions`;
-            let params = [];
-            let countParams = [];
-
+            const where = {};
             if (search) {
-                const searchPattern = `%${search}%`;
-                query += ` WHERE slug ILIKE $1 OR resource ILIKE $1 OR action ILIKE $1 OR description ILIKE $1`;
-                countQuery += ` WHERE slug ILIKE $1 OR resource ILIKE $1 OR action ILIKE $1 OR description ILIKE $1`;
-                params.push(searchPattern);
-                countParams.push(searchPattern);
+                where.OR = [
+                    { slug: { contains: search, mode: 'insensitive' } },
+                    { resource: { contains: search, mode: 'insensitive' } },
+                    { action: { contains: search, mode: 'insensitive' } },
+                    { description: { contains: search, mode: 'insensitive' } }
+                ];
             }
 
-            query += ` ORDER BY id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
-            params.push(limit, offset);
-
-            const countResult = await pool.query(countQuery, countParams);
-            const total = parseInt(countResult.rows[0].count);
-
-            const result = await pool.query(query, params);
+            const [permissions, total] = await Promise.all([
+                prisma.permissions.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy: { id: 'asc' }
+                }),
+                prisma.permissions.count({ where })
+            ]);
 
             return success(res, {
-                data: result.rows,
+                data: permissions,
                 pagination: {
                     page: parseInt(page),
                     limit: parseInt(limit),
@@ -210,44 +194,45 @@ class RbacController {
      * POST /api/rbac/roles/:id/permissions
      */
     static async assignPermissions(req, res) {
-        const client = await pool.connect();
         try {
             const { id } = req.params; // role_id
             const { permissionIds } = req.body; // array of IDs
 
             if (!Array.isArray(permissionIds)) throw new ValidationError('permissionIds must be an array');
 
-            await client.query('BEGIN');
+            const roleId = parseInt(id);
 
-            // 1. Check role exists
-            const roleCheck = await client.query('SELECT id FROM roles WHERE id = $1', [id]);
-            if (roleCheck.rows.length === 0) throw new NotFoundError('Role not found');
+            // Use transaction
+            await prisma.$transaction(async (tx) => {
+                // 1. Check role exists
+                const role = await tx.roles.findUnique({ where: { id: roleId } });
+                if (!role) throw new NotFoundError('Role not found');
 
-            // 2. Clear existing permissions for this role
-            await client.query('DELETE FROM role_permissions WHERE role_id = $1', [id]);
+                // 2. Clear existing permissions
+                await tx.role_permissions.deleteMany({
+                    where: { role_id: roleId }
+                });
 
-            // 3. Insert new permissions
-            if (permissionIds.length > 0) {
-                const values = permissionIds.map((pId) => `(${id}, ${parseInt(pId)})`).join(',');
-                await client.query(`
-                    INSERT INTO role_permissions (role_id, permission_id)
-                    VALUES ${values}
-                    ON CONFLICT DO NOTHING
-                `);
-            }
-
-            await client.query('COMMIT');
+                // 3. Insert new permissions
+                if (permissionIds.length > 0) {
+                    const data = permissionIds.map(pId => ({
+                        role_id: roleId,
+                        permission_id: parseInt(pId)
+                    }));
+                    await tx.role_permissions.createMany({
+                        data,
+                        skipDuplicates: true
+                    });
+                }
+            });
 
             return success(res, { roleId: id, permissionIds }, 'Permissions assigned successfully');
         } catch (err) {
-            await client.query('ROLLBACK');
             if (err instanceof ValidationError || err instanceof NotFoundError) {
                 return error(res, err.message, err.statusCode);
             }
             console.error('Assign permissions error:', err);
             return error(res, 'Failed to assign permissions');
-        } finally {
-            client.release();
         }
     }
 
@@ -258,15 +243,26 @@ class RbacController {
     static async getRolePermissions(req, res) {
         try {
             const { id } = req.params;
+            const roleId = parseInt(id);
 
-            const result = await pool.query(`
-                SELECT p.id, p.slug, p.resource, p.action
-                FROM permissions p
-                JOIN role_permissions rp ON p.id = rp.permission_id
-                WHERE rp.role_id = $1
-            `, [id]);
+            // Find permissions linked to this role
+            const rolePermissions = await prisma.permissions.findMany({
+                where: {
+                    role_permissions: {
+                        some: {
+                            role_id: roleId
+                        }
+                    }
+                },
+                select: {
+                    id: true,
+                    slug: true,
+                    resource: true,
+                    action: true
+                }
+            });
 
-            return success(res, result.rows);
+            return success(res, rolePermissions);
         } catch (err) {
             console.error('Get role permissions error:', err);
             return error(res, 'Failed to fetch role permissions');

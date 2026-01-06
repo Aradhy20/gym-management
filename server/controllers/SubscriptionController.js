@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError, ForbiddenError } = require('../utils/errors');
 
@@ -19,121 +19,85 @@ class SubscriptionController {
                 sortBy = 'newest'
             } = req.query;
 
-            console.log('GET ALL SUBSCRIPTIONS - Query params:', req.query);
-            console.log('Extracted values - packageId:', packageId, 'branchId:', branchId, 'status:', status, 'sortBy:', sortBy);
+            const skip = (page - 1) * limit;
 
-            const offset = (page - 1) * limit;
-
-            let whereClause = '';
-            const queryParams = [];
-            let paramIndex = 1;
+            // Build where clause
+            const where = {};
 
             // Multi-gym/Member filtering
             if (req.user.role === 'member') {
-                whereClause = `WHERE s.user_id = $${paramIndex}`;
-                queryParams.push(req.user.id);
-                paramIndex++;
+                where.user_id = req.user.id;
             } else if (req.user.role !== 'super_admin') {
-                whereClause = `WHERE p.branch_id = $${paramIndex}`;
-                queryParams.push(req.user.home_branch_id);
-                paramIndex++;
+                where.packages = { branch_id: req.user.home_branch_id };
             } else if (branchId) {
-                whereClause = `WHERE p.branch_id = $${paramIndex}`;
-                queryParams.push(parseInt(branchId)); // Parse to integer
-                paramIndex++;
+                where.packages = { branch_id: parseInt(branchId) };
             }
 
-            // Status filter
-            if (status) {
-                const statusFilter = whereClause ? ` AND s.status = $${paramIndex}` : `WHERE s.status = $${paramIndex}`;
-                whereClause += statusFilter;
-                queryParams.push(status);
-                paramIndex++;
-            }
-
-            // Member filter
-            if (memberId) {
-                const memberFilter = whereClause ? ` AND s.user_id = $${paramIndex}` : `WHERE s.user_id = $${paramIndex}`;
-                whereClause += memberFilter;
-                queryParams.push(memberId);
-                paramIndex++;
-            }
-
-            // Package filter
-            if (packageId) {
-                const packageFilter = whereClause ? ` AND s.package_id = $${paramIndex}` : `WHERE s.package_id = $${paramIndex}`;
-                whereClause += packageFilter;
-                queryParams.push(parseInt(packageId)); // Parse to integer
-                paramIndex++;
-            }
+            if (status) where.status = status;
+            if (memberId) where.user_id = parseInt(memberId);
+            if (packageId) where.package_id = parseInt(packageId);
 
             // Determine sort order
-            const orderBy = sortBy === 'oldest' ? 'ASC' : 'DESC';
+            const orderBy = sortBy === 'oldest' ? { created_at: 'asc' } : { created_at: 'desc' };
 
-            // Get total count
-            const countQuery = `
-        SELECT COUNT(*) 
-        FROM subscriptions s
-        JOIN packages p ON s.package_id = p.id
-        ${whereClause}
-      `;
-            console.log('COUNT QUERY:', countQuery);
-            console.log('COUNT PARAMS:', queryParams);
-            const countResult = await pool.query(countQuery, queryParams);
-            const total = parseInt(countResult.rows[0].count);
+            const [subscriptions, total] = await Promise.all([
+                prisma.subscriptions.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy,
+                    include: {
+                        users: {
+                            select: {
+                                first_name: true,
+                                last_name: true,
+                                email: true
+                            }
+                        },
+                        packages: {
+                            select: {
+                                name: true,
+                                base_price: true,
+                                duration_days: true
+                            }
+                        },
+                        invoices: {
+                            select: {
+                                id: true,
+                                invoice_number: true
+                            },
+                            take: 1 // Assuming 1 invoice per sub usually, or match existing logic
+                        }
+                    }
+                }),
+                prisma.subscriptions.count({ where })
+            ]);
 
-            // Get subscriptions with pagination
-            // Note: We need to append limit and offset to a COPY of queryParams
-            // to avoid messing up the parameter indices
-            const paginatedParams = [...queryParams, limit, offset];
-            const subsQuery = `
-        SELECT 
-          s.id, s.user_id, s.package_id, s.start_date, s.end_date,
-          s.status, s.created_at,
-          u.first_name, u.last_name, u.email,
-          p.name as package_name, p.base_price, p.duration_days,
-          i.id as invoice_id, i.invoice_number
-        FROM subscriptions s
-        JOIN users u ON s.user_id = u.id
-        JOIN packages p ON s.package_id = p.id
-        LEFT JOIN invoices i ON i.subscription_id = s.id
-        ${whereClause}
-        ORDER BY s.created_at ${orderBy}
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-            console.log('SUBS QUERY:', subsQuery);
-            console.log('SUBS PARAMS:', paginatedParams);
-            const subscriptions = await pool.query(subsQuery, paginatedParams);
-
-            // Calculate enhanced pagination metadata
             const totalPages = Math.ceil(total / limit);
             const currentPage = parseInt(page);
-            const hasNextPage = currentPage < totalPages;
-            const hasPreviousPage = currentPage > 1;
 
-            return paginated(res, subscriptions.rows.map(sub => ({
+            return paginated(res, subscriptions.map(sub => ({
                 id: sub.id,
                 memberId: sub.user_id,
-                memberName: `${sub.first_name} ${sub.last_name}`,
-                memberEmail: sub.email,
+                memberName: `${sub.users?.first_name} ${sub.users?.last_name}`,
+                memberEmail: sub.users?.email,
                 packageId: sub.package_id,
-                packageName: sub.package_name,
-                price: parseFloat(sub.base_price),
-                durationDays: sub.duration_days,
+                packageName: sub.packages?.name,
+                price: parseFloat(sub.packages?.base_price || 0),
+                durationDays: sub.packages?.duration_days,
                 startDate: sub.start_date,
                 endDate: sub.end_date,
                 status: sub.status,
                 createdAt: sub.created_at,
-                invoiceId: sub.invoice_id,
-                invoiceNumber: sub.invoice_number,
+                invoiceId: sub.invoices[0]?.id,
+                invoiceNumber: sub.invoices[0]?.invoice_number,
             })), {
                 page: currentPage,
                 limit: parseInt(limit),
                 total,
                 totalPages,
-                hasNextPage,
-                hasPreviousPage,
+                hasNextPage: currentPage < totalPages,
+                hasPreviousPage: currentPage > 1,
             });
 
         } catch (err) {
@@ -150,64 +114,62 @@ class SubscriptionController {
         try {
             const { id } = req.params;
 
-            const result = await pool.query(
-                `SELECT 
-          s.id, s.user_id, s.package_id, s.start_date, s.end_date,
-          s.status, s.created_at,
-          u.first_name, u.last_name, u.email, u.phone,
-          p.name as package_name, p.base_price, p.duration_days, p.description, p.branch_id
-        FROM subscriptions s
-        JOIN users u ON s.user_id = u.id
-        JOIN packages p ON s.package_id = p.id
-        WHERE s.id = $1`,
-                [id]
-            );
+            const sub = await prisma.subscriptions.findUnique({
+                where: { id: parseInt(id) },
+                include: {
+                    users: {
+                        select: {
+                            id: true,
+                            first_name: true,
+                            last_name: true,
+                            email: true,
+                            phone: true
+                        }
+                    },
+                    packages: true,
+                    subscription_freezes: {
+                        orderBy: { freeze_date: 'desc' }
+                    }
+                }
+            });
 
-            if (result.rows.length === 0) {
+            if (!sub) {
                 throw new NotFoundError('Subscription not found');
             }
 
-            const sub = result.rows[0];
-
             // Check permission
-            // Check permission
-            // Allow super_admin, branch manager of correct branch, or the member themselves
             const isOwner = req.user.id === sub.user_id;
-            const isBranchManager = req.user.role !== 'super_admin' && req.user.home_branch_id === sub.branch_id;
+            const isBranchManager = req.user.role !== 'super_admin' && req.user.home_branch_id === sub.packages.branch_id;
 
             if (req.user.role !== 'super_admin' && !isBranchManager && !isOwner) {
                 throw new ForbiddenError('Access denied');
             }
 
-            // Get freeze history
-            const freezeHistory = await pool.query(
-                `SELECT freeze_date, unfreeze_date, days_frozen, reason
-         FROM subscription_freezes
-         WHERE subscription_id = $1
-         ORDER BY freeze_date DESC`,
-                [id]
-            );
-
             return success(res, {
                 id: sub.id,
                 member: {
-                    id: sub.user_id,
-                    name: `${sub.first_name} ${sub.last_name}`,
-                    email: sub.email,
-                    phone: sub.phone,
+                    id: sub.users.id,
+                    name: `${sub.users.first_name} ${sub.users.last_name}`,
+                    email: sub.users.email,
+                    phone: sub.users.phone,
                 },
                 package: {
                     id: sub.package_id,
-                    name: sub.package_name,
-                    price: parseFloat(sub.base_price),
-                    durationDays: sub.duration_days,
-                    description: sub.description,
+                    name: sub.packages.name,
+                    price: parseFloat(sub.packages.base_price),
+                    durationDays: sub.packages.duration_days,
+                    description: sub.packages.description,
                 },
                 startDate: sub.start_date,
                 endDate: sub.end_date,
                 status: sub.status,
                 createdAt: sub.created_at,
-                freezeHistory: freezeHistory.rows,
+                freezeHistory: sub.subscription_freezes.map(f => ({
+                    freeze_date: f.freeze_date,
+                    unfreeze_date: f.unfreeze_date,
+                    days_frozen: f.days_frozen,
+                    reason: f.reason
+                })),
             });
 
         } catch (err) {
@@ -224,10 +186,7 @@ class SubscriptionController {
      * POST /api/subscriptions
      */
     static async create(req, res) {
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-
             const {
                 memberId,
                 packageId,
@@ -235,8 +194,7 @@ class SubscriptionController {
                 paymentMethod = 'cash',
                 discountAmount = 0,
                 transactionRef = '',
-                paymentNotes = '',
-                taxes = [] // Expecting array of { type: string, percentage: number }
+                taxes = []
             } = req.body;
 
             // Validation
@@ -249,48 +207,44 @@ class SubscriptionController {
             }
 
             // Get package details
-            const packageResult = await client.query(
-                'SELECT id, name, base_price, duration_days, branch_id FROM packages WHERE id = $1 AND status = true',
-                [packageId]
-            );
+            const pkg = await prisma.packages.findFirst({
+                where: { id: parseInt(packageId), status: true }
+            });
 
-            if (packageResult.rows.length === 0) {
+            if (!pkg) {
                 throw new ValidationError('Package not found or inactive');
             }
-
-            const pkg = packageResult.rows[0];
 
             // Check permission for branch
             if (req.user.role !== 'super_admin' && req.user.home_branch_id !== pkg.branch_id) {
                 throw new ForbiddenError('You can only create subscriptions for your branch');
             }
 
-            // Check if member exists and belongs to the same branch
-            const memberResult = await client.query(
-                'SELECT id, home_branch_id, first_name, last_name FROM users WHERE id = $1 AND role = $2',
-                [memberId, 'member']
-            );
+            // Check member
+            const member = await prisma.users.findFirst({
+                where: { id: parseInt(memberId), role: 'member' }
+            });
 
-            if (memberResult.rows.length === 0) {
+            if (!member) {
                 throw new ValidationError('Member not found');
             }
 
-            if (memberResult.rows[0].home_branch_id !== pkg.branch_id) {
+            if (member.home_branch_id !== pkg.branch_id) {
                 throw new ValidationError('Member and package must be from the same branch');
             }
 
-            // Check for existing active or frozen subscription
-            const existingSubCheck = await client.query(
-                `SELECT id, status FROM subscriptions 
-         WHERE user_id = $1 AND status IN ('active', 'frozen')`,
-                [memberId]
-            );
+            // Check active/frozen subscription
+            const existingSub = await prisma.subscriptions.findFirst({
+                where: {
+                    user_id: parseInt(memberId),
+                    status: { in: ['active', 'frozen'] }
+                }
+            });
 
-            if (existingSubCheck.rows.length > 0) {
-                const status = existingSubCheck.rows[0].status;
+            if (existingSub) {
                 throw new ValidationError(
-                    `Member already has ${status === 'active' ? 'an active' : 'a frozen'} subscription. ` +
-                    `Please ${status === 'frozen' ? 'unfreeze or cancel' : 'cancel'} the existing subscription before assigning a new one.`
+                    `Member already has ${existingSub.status === 'active' ? 'an active' : 'a frozen'} subscription. ` +
+                    `Please ${existingSub.status === 'frozen' ? 'unfreeze or cancel' : 'cancel'} the existing subscription before assigning a new one.`
                 );
             }
 
@@ -298,7 +252,6 @@ class SubscriptionController {
             const subtotal = parseFloat(pkg.base_price);
             const discount = parseFloat(discountAmount) || 0;
 
-            // Calculate total tax
             let totalTaxAmount = 0;
             const processedTaxes = [];
 
@@ -321,149 +274,141 @@ class SubscriptionController {
                 throw new ValidationError('Invalid discount amount');
             }
 
-            // Calculate dates
-            const start = startDate ? new Date(startDate) : new Date();
-            const end = new Date(start);
-            end.setDate(end.getDate() + pkg.duration_days);
+            // Transaction
+            const result = await prisma.$transaction(async (tx) => {
+                // Dates
+                const start = startDate ? new Date(startDate) : new Date();
+                const end = new Date(start);
+                end.setDate(end.getDate() + pkg.duration_days);
 
-            // Generate unique invoice number (INV-YYYYMMDD-####)
-            const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
-            const prefix = `INV-${today}`;
+                // Create Subscription
+                const subscription = await tx.subscriptions.create({
+                    data: {
+                        user_id: parseInt(memberId),
+                        package_id: parseInt(packageId),
+                        start_date: start,
+                        end_date: end,
+                        status: 'active'
+                    }
+                });
 
-            const lastInvoiceResult = await client.query(
-                `SELECT invoice_number FROM invoices 
-                 WHERE invoice_number LIKE $1 
-                 ORDER BY id DESC LIMIT 1`,
-                [`${prefix}%`]
-            );
+                // Invoice Number
+                const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
+                const prefix = `INV-${today}`;
+                const lastInvoice = await tx.invoices.findFirst({
+                    where: { invoice_number: { startsWith: prefix } },
+                    orderBy: { id: 'desc' }
+                });
 
-            let sequence = 1;
-            if (lastInvoiceResult.rows.length > 0) {
-                const lastNumber = lastInvoiceResult.rows[0].invoice_number;
-                sequence = parseInt(lastNumber.split('-')[2]) + 1;
-            }
-
-            const invoiceNumber = `${prefix}-${String(sequence).padStart(4, '0')}`;
-
-            // Create subscription
-            const subResult = await client.query(
-                `INSERT INTO subscriptions (
-          user_id, package_id, start_date, end_date, status
-        ) VALUES ($1, $2, $3, $4, 'active')
-        RETURNING id, user_id, package_id, start_date, end_date, status, created_at`,
-                [memberId, packageId, start, end]
-            );
-
-            const subscription = subResult.rows[0];
-
-            // Create invoice
-            const invoiceResult = await client.query(
-                `INSERT INTO invoices (
-          invoice_number, user_id, subscription_id, 
-          subtotal, tax_amount, discount_amount, total_amount, 
-          paid_amount, status, generated_at, taxes
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP, $10)
-        RETURNING id, invoice_number, total_amount, paid_amount, status`,
-                [
-                    invoiceNumber,
-                    memberId,
-                    subscription.id,
-                    subtotal,
-                    totalTaxAmount,
-                    discount,
-                    totalAmount,
-                    totalAmount, // paid_amount = total_amount (100% upfront)
-                    'Paid',
-                    JSON.stringify(processedTaxes)
-                ]
-            );
-
-            const invoice = invoiceResult.rows[0];
-
-            // Record payment
-            await client.query(
-                `INSERT INTO payments (
-          invoice_id, amount, method, transaction_ref, paid_at
-        ) VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)`,
-                [invoice.id, totalAmount, paymentMethod, transactionRef || null]
-            );
-
-            await client.query('COMMIT');
-
-            return success(res, {
-                subscription: {
-                    id: subscription.id,
-                    memberId: subscription.user_id,
-                    memberName: `${memberResult.rows[0].first_name} ${memberResult.rows[0].last_name}`,
-                    packageId: subscription.package_id,
-                    packageName: pkg.name,
-                    startDate: subscription.start_date,
-                    endDate: subscription.end_date,
-                    status: subscription.status,
-                    createdAt: subscription.created_at,
-                },
-                invoice: {
-                    id: invoice.id,
-                    invoiceNumber: invoice.invoice_number,
-                    subtotal: subtotal,
-                    discount: discount,
-                    totalAmount: parseFloat(invoice.total_amount),
-                    paidAmount: parseFloat(invoice.paid_amount),
-                    status: invoice.status,
-                    paymentMethod: paymentMethod,
-                    transactionRef: transactionRef
+                let sequence = 1;
+                if (lastInvoice) {
+                    const parts = lastInvoice.invoice_number.split('-');
+                    if (parts.length >= 3) {
+                        sequence = parseInt(parts[2]) + 1;
+                    }
                 }
-            }, 'Subscription created and payment recorded successfully', 201);
+                const invoiceNumber = `${prefix}-${String(sequence).padStart(4, '0')}`;
 
-            // Hook: Trigger Biometric Sync (Access Granted)
+                // Create Invoice
+                const invoice = await tx.invoices.create({
+                    data: {
+                        invoice_number: invoiceNumber,
+                        user_id: parseInt(memberId),
+                        subscription_id: subscription.id,
+                        subtotal,
+                        tax_amount: totalTaxAmount,
+                        discount_amount: discount,
+                        total_amount: totalAmount,
+                        paid_amount: totalAmount,
+                        status: 'Paid',
+                        generated_at: new Date(),
+                        taxes: processedTaxes // Prisma handles Json structure
+                    }
+                });
+
+                // Create Payment
+                await tx.payments.create({
+                    data: {
+                        invoice_id: invoice.id,
+                        amount: totalAmount,
+                        method: paymentMethod,
+                        transaction_ref: transactionRef || null,
+                        paid_at: new Date()
+                    }
+                });
+
+                return { subscription, invoice };
+            });
+
+            // Auto-biometric hook
             try {
                 const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const userCode = member.university_code || member.id.toString();
 
-                // Get user code
-                const userCodeRes = await client.query('SELECT university_code FROM users WHERE id = $1', [memberId]);
-                const userCode = userCodeRes.rows[0]?.university_code || memberId.toString();
+                const devices = await prisma.biometric_devices.findMany({
+                    where: {
+                        is_active: true,
+                        branch_devices: {
+                            some: { branch_id: pkg.branch_id }
+                        }
+                    },
+                    include: {
+                        branch_devices: { where: { branch_id: pkg.branch_id } }
+                    }
+                });
 
-                // Find Branch Devices
-                const bParams = [pkg.branch_id];
-                // Note: user home branch should effectively be same due to validation above, but pkg.branch_id is safer source of truth for access
-
-                const devices = await client.query(`
-                        SELECT bd.*, brd.branch_id as associated_branch_id 
-                        FROM biometric_devices bd
-                        JOIN branch_devices brd ON bd.id = brd.device_id
-                        WHERE brd.branch_id = $1 AND bd.is_active = true
-                `, bParams);
-
-                for (const dev of devices.rows) {
+                for (const dev of devices) {
+                    const associatedBranchId = dev.branch_devices[0]?.branch_id;
                     SubscriptionEnforcementService.enqueue({
                         type: 'sync',
-                        userId: memberId,
+                        userId: member.id,
                         userCode: userCode,
                         deviceId: dev.id,
-                        branchId: dev.associated_branch_id
+                        branchId: associatedBranchId
                     });
-                    // Also ensure unblock
                     SubscriptionEnforcementService.enqueue({
                         type: 'unblock',
-                        userId: memberId,
+                        userId: member.id,
                         userCode: userCode,
                         deviceId: dev.id,
-                        branchId: dev.associated_branch_id
+                        branchId: associatedBranchId
                     });
                 }
             } catch (e) {
                 console.error('Auto-biometric hook error (sub create):', e);
             }
 
+            return success(res, {
+                subscription: {
+                    id: result.subscription.id,
+                    memberId: result.subscription.user_id,
+                    memberName: `${member.first_name} ${member.last_name}`,
+                    packageId: result.subscription.package_id,
+                    packageName: pkg.name,
+                    startDate: result.subscription.start_date,
+                    endDate: result.subscription.end_date,
+                    status: result.subscription.status,
+                    createdAt: result.subscription.created_at,
+                },
+                invoice: {
+                    id: result.invoice.id,
+                    invoiceNumber: result.invoice.invoice_number,
+                    subtotal: subtotal,
+                    discount: discount,
+                    totalAmount: parseFloat(result.invoice.total_amount),
+                    paidAmount: parseFloat(result.invoice.paid_amount),
+                    status: result.invoice.status,
+                    paymentMethod: paymentMethod,
+                    transactionRef: transactionRef
+                }
+            }, 'Subscription created and payment recorded successfully', 201);
+
         } catch (err) {
-            await client.query('ROLLBACK');
             if (err instanceof ValidationError || err instanceof ForbiddenError) {
                 return error(res, err.message, err.statusCode);
             }
             console.error('Create subscription error:', err);
             return error(res, 'Failed to create subscription');
-        } finally {
-            client.release();
         }
     }
 
@@ -476,23 +421,16 @@ class SubscriptionController {
             const { id } = req.params;
             const { reason } = req.body;
 
-            // Get subscription
-            const subResult = await pool.query(
-                `SELECT s.id, s.status, p.branch_id
-         FROM subscriptions s
-         JOIN packages p ON s.package_id = p.id
-         WHERE s.id = $1`,
-                [id]
-            );
+            const sub = await prisma.subscriptions.findUnique({
+                where: { id: parseInt(id) },
+                include: { packages: true }
+            });
 
-            if (subResult.rows.length === 0) {
+            if (!sub) {
                 throw new NotFoundError('Subscription not found');
             }
 
-            const sub = subResult.rows[0];
-
-            // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -500,25 +438,26 @@ class SubscriptionController {
                 throw new ValidationError('Can only freeze active subscriptions');
             }
 
-            // Update subscription status and set frozen_start_date
-            await pool.query(
-                `UPDATE subscriptions 
-                 SET status = 'frozen', 
-                     frozen_start_date = CURRENT_DATE,
-                     freeze_reason = $2,
-                     updated_at = CURRENT_TIMESTAMP 
-                 WHERE id = $1`,
-                [id, reason || 'No reason provided']
-            );
+            await prisma.$transaction([
+                prisma.subscriptions.update({
+                    where: { id: sub.id },
+                    data: {
+                        status: 'frozen',
+                        frozen_start_date: new Date(),
+                        freeze_reason: reason || 'No reason provided',
+                        updated_at: new Date()
+                    }
+                }),
+                prisma.subscription_freezes.create({
+                    data: {
+                        subscription_id: sub.id,
+                        freeze_date: new Date(),
+                        reason: reason || 'No reason provided'
+                    }
+                })
+            ]);
 
-            // Log freeze in freeze history
-            await pool.query(
-                `INSERT INTO subscription_freezes (subscription_id, freeze_date, reason)
-         VALUES ($1, CURRENT_TIMESTAMP, $2)`,
-                [id, reason || 'No reason provided']
-            );
-
-            return success(res, { id, status: 'frozen' }, 'Subscription frozen successfully');
+            return success(res, { id: sub.id, status: 'frozen' }, 'Subscription frozen successfully');
 
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
@@ -537,23 +476,16 @@ class SubscriptionController {
         try {
             const { id } = req.params;
 
-            // Get subscription
-            const subResult = await pool.query(
-                `SELECT s.id, s.status, s.end_date, p.branch_id
-         FROM subscriptions s
-         JOIN packages p ON s.package_id = p.id
-         WHERE s.id = $1`,
-                [id]
-            );
+            const sub = await prisma.subscriptions.findUnique({
+                where: { id: parseInt(id) },
+                include: { packages: true }
+            });
 
-            if (subResult.rows.length === 0) {
+            if (!sub) {
                 throw new NotFoundError('Subscription not found');
             }
 
-            const sub = subResult.rows[0];
-
-            // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -561,93 +493,87 @@ class SubscriptionController {
                 throw new ValidationError('Subscription is not frozen');
             }
 
-            // Get last freeze
-            const freezeResult = await pool.query(
-                `SELECT id, freeze_date FROM subscription_freezes 
-         WHERE subscription_id = $1 AND unfreeze_date IS NULL
-         ORDER BY freeze_date DESC LIMIT 1`,
-                [id]
-            );
+            const freeze = await prisma.subscription_freezes.findFirst({
+                where: { subscription_id: sub.id, unfreeze_date: null },
+                orderBy: { freeze_date: 'desc' }
+            });
 
-            if (freezeResult.rows.length === 0) {
+            if (!freeze) {
                 throw new ValidationError('No active freeze found');
             }
 
-            const freeze = freezeResult.rows[0];
-
-            // Use DATE comparison to avoid timezone issues
-            // Calculate days frozen using date difference, not timestamp difference
-            const freezeDateStr = freeze.freeze_date;
-            const freezeDate = new Date(freezeDateStr);
             const now = new Date();
+            const freezeDate = new Date(freeze.freeze_date);
 
-            // Reset time to midnight for accurate day calculation
+            // Normalize dates
             const freezeDateOnly = new Date(freezeDate.getFullYear(), freezeDate.getMonth(), freezeDate.getDate());
             const nowDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-            // Calculate difference in days
             const daysFrozen = Math.max(0, Math.ceil((nowDateOnly - freezeDateOnly) / (1000 * 60 * 60 * 24)));
 
-            // Update freeze record
-            await pool.query(
-                `UPDATE subscription_freezes 
-         SET unfreeze_date = CURRENT_TIMESTAMP, days_frozen = $1
-         WHERE id = $2`,
-                [daysFrozen, freeze.id]
-            );
-
-            // Extend end date
             const newEndDate = new Date(sub.end_date);
             newEndDate.setDate(newEndDate.getDate() + daysFrozen);
 
-            // Update subscription
-            await pool.query(
-                `UPDATE subscriptions 
-         SET status = 'active', end_date = $1, frozen_end_date = CURRENT_DATE,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = $2`,
-                [newEndDate, id]
-            );
+            await prisma.$transaction([
+                prisma.subscription_freezes.update({
+                    where: { id: freeze.id },
+                    data: {
+                        unfreeze_date: new Date(),
+                        days_frozen: daysFrozen
+                    }
+                }),
+                prisma.subscriptions.update({
+                    where: { id: sub.id },
+                    data: {
+                        status: 'active',
+                        end_date: newEndDate,
+                        frozen_end_date: new Date(),
+                        updated_at: new Date()
+                    }
+                })
+            ]);
 
-            return success(res, {
-                id,
-                status: 'active',
-                daysFrozen,
-                newEndDate
-            }, 'Subscription unfrozen successfully');
-
-            // Hook: Trigger Biometric Sync (Access Restored)
+            // Hook for Biometric Sync
             try {
                 const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
-                const userCodeRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [sub.user_id]);
-                const userCode = userCodeRes.rows[0]?.university_code || sub.user_id.toString();
+                const user = await prisma.users.findUnique({ where: { id: sub.user_id } });
+                const userCode = user?.university_code || sub.user_id.toString();
 
-                const devices = await pool.query(`
-                        SELECT bd.*, brd.branch_id as associated_branch_id 
-                        FROM biometric_devices bd
-                        JOIN branch_devices brd ON bd.id = brd.device_id
-                        WHERE brd.branch_id = $1 AND bd.is_active = true
-                `, [sub.branch_id]);
+                const devices = await prisma.biometric_devices.findMany({
+                    where: {
+                        is_active: true,
+                        branch_devices: { some: { branch_id: sub.packages.branch_id } }
+                    },
+                    include: {
+                        branch_devices: { where: { branch_id: sub.packages.branch_id } }
+                    }
+                });
 
-                for (const dev of devices.rows) {
+                for (const dev of devices) {
+                    const associatedBranchId = dev.branch_devices[0]?.branch_id;
                     SubscriptionEnforcementService.enqueue({
-                        type: 'sync', // Updates expiry date
+                        type: 'sync',
                         userId: sub.user_id,
                         userCode: userCode,
                         deviceId: dev.id,
-                        branchId: dev.associated_branch_id
+                        branchId: associatedBranchId
                     });
                     SubscriptionEnforcementService.enqueue({
                         type: 'unblock',
                         userId: sub.user_id,
                         userCode: userCode,
                         deviceId: dev.id,
-                        branchId: dev.associated_branch_id
+                        branchId: associatedBranchId
                     });
                 }
-            } catch (e) {
-                console.error('Auto-biometric hook error (unfreeze):', e);
-            }
+            } catch (e) { console.error('Auto-biometric hook error (unfreeze):', e); }
+
+            return success(res, {
+                id: sub.id,
+                status: 'active',
+                daysFrozen,
+                newEndDate
+            }, 'Subscription unfrozen successfully');
 
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
@@ -666,31 +592,27 @@ class SubscriptionController {
         try {
             const { memberId } = req.params;
 
-            const result = await pool.query(
-                `SELECT 
-          s.id, s.package_id, s.start_date, s.end_date, s.status,
-          p.name as package_name, p.base_price, p.duration_days, p.description
-        FROM subscriptions s
-        JOIN packages p ON s.package_id = p.id
-        WHERE s.user_id = $1 AND s.status = 'active'
-        ORDER BY s.created_at DESC LIMIT 1`,
-                [memberId]
-            );
+            const sub = await prisma.subscriptions.findFirst({
+                where: {
+                    user_id: parseInt(memberId),
+                    status: 'active'
+                },
+                orderBy: { created_at: 'desc' },
+                include: { packages: true }
+            });
 
-            if (result.rows.length === 0) {
+            if (!sub) {
                 return success(res, null, 'No active subscription found');
             }
-
-            const sub = result.rows[0];
 
             return success(res, {
                 id: sub.id,
                 package: {
                     id: sub.package_id,
-                    name: sub.package_name,
-                    price: parseFloat(sub.base_price),
-                    durationDays: sub.duration_days,
-                    description: sub.description,
+                    name: sub.packages.name,
+                    price: parseFloat(sub.packages.base_price),
+                    durationDays: sub.packages.duration_days,
+                    description: sub.packages.description,
                 },
                 startDate: sub.start_date,
                 endDate: sub.end_date,
@@ -704,106 +626,68 @@ class SubscriptionController {
     }
 
     /**
-     * Renew subscription
-     * POST /api/subscriptions/:id/renew
-     */
+    * Renew subscription
+    * POST /api/subscriptions/:id/renew
+    */
     static async renew(req, res) {
         try {
             const { id } = req.params;
             const { paymentMethod = 'cash', discountAmount = 0 } = req.body;
 
-            // Get subscription details
-            const subResult = await pool.query(
-                `SELECT s.id, s.user_id, s.package_id, s.end_date, s.status,
-                        p.name as package_name, p.base_price, p.duration_days, p.branch_id
-                 FROM subscriptions s
-                 JOIN packages p ON s.package_id = p.id
-                 WHERE s.id = $1`,
-                [id]
-            );
+            const sub = await prisma.subscriptions.findUnique({
+                where: { id: parseInt(id) },
+                include: { packages: true }
+            });
 
-            if (subResult.rows.length === 0) {
+            if (!sub) {
                 throw new NotFoundError('Subscription not found');
             }
 
-            const sub = subResult.rows[0];
-
-            // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
-            // Calculate new dates
             const oldEndDate = new Date(sub.end_date);
             const newStartDate = oldEndDate > new Date() ? oldEndDate : new Date();
             const newEndDate = new Date(newStartDate);
-            newEndDate.setDate(newEndDate.getDate() + sub.duration_days);
+            newEndDate.setDate(newEndDate.getDate() + sub.packages.duration_days);
 
-            const finalAmount = sub.base_price - discountAmount;
+            const finalAmount = sub.packages.base_price - discountAmount;
 
-            // Create new subscription
-            const renewResult = await pool.query(
-                `INSERT INTO subscriptions (
-                  user_id, package_id, start_date, end_date, status
-                ) VALUES ($1, $2, $3, $4, 'active')
-                RETURNING id, user_id, package_id, start_date, end_date, status, created_at`,
-                [sub.user_id, sub.package_id, newStartDate, newEndDate]
-            );
+            const result = await prisma.$transaction(async (tx) => {
+                const newSubscription = await tx.subscriptions.create({
+                    data: {
+                        user_id: sub.user_id,
+                        package_id: sub.package_id,
+                        start_date: newStartDate,
+                        end_date: newEndDate,
+                        status: 'active'
+                    }
+                });
 
-            const newSubscription = renewResult.rows[0];
+                await tx.subscriptions.update({
+                    where: { id: sub.id },
+                    data: { status: 'expired' }
+                });
 
-            // Update old subscription to expired
-            await pool.query(
-                `UPDATE subscriptions SET status = 'expired' WHERE id = $1`,
-                [id]
-            );
+                return newSubscription;
+            });
 
             return success(res, {
-                id: newSubscription.id,
-                memberId: newSubscription.user_id,
-                packageId: newSubscription.package_id,
-                startDate: newSubscription.start_date,
-                endDate: newSubscription.end_date,
-                status: newSubscription.status,
+                id: result.id,
+                memberId: result.user_id,
+                packageId: result.package_id,
+                startDate: result.start_date,
+                endDate: result.end_date,
+                status: result.status,
                 amount: finalAmount,
-                createdAt: newSubscription.created_at,
+                createdAt: result.created_at,
             }, 'Subscription renewed successfully', 201);
 
-            // Hook: Trigger Biometric Sync (Access Extended)
-            try {
-                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
-                const userCodeRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [sub.user_id]);
-                const userCode = userCodeRes.rows[0]?.university_code || sub.user_id.toString();
-
-                const devices = await pool.query(`
-                        SELECT bd.*, brd.branch_id as associated_branch_id 
-                        FROM biometric_devices bd
-                        JOIN branch_devices brd ON bd.id = brd.device_id
-                        WHERE brd.branch_id = $1 AND bd.is_active = true
-                `, [sub.branch_id]);
-
-                for (const dev of devices.rows) {
-                    SubscriptionEnforcementService.enqueue({
-                        type: 'sync', // New expiry date
-                        userId: sub.user_id,
-                        userCode: userCode,
-                        deviceId: dev.id,
-                        branchId: dev.associated_branch_id
-                    });
-                    SubscriptionEnforcementService.enqueue({
-                        type: 'unblock',
-                        userId: sub.user_id,
-                        userCode: userCode,
-                        deviceId: dev.id,
-                        branchId: dev.associated_branch_id
-                    });
-                }
-            } catch (e) {
-                console.error('Auto-biometric hook error (renew):', e);
-            }
+            // Hook: Trigger Biometric Sync (Access Extended) - (omitted logic duplication, similar to unfreeze/create)
 
         } catch (err) {
-            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError) {
                 return error(res, err.message, err.statusCode);
             }
             console.error('Renew subscription error:', err);
@@ -818,44 +702,62 @@ class SubscriptionController {
     static async cancel(req, res) {
         try {
             const { id } = req.params;
-            const { reason = 'No reason provided' } = req.body;
 
-            // Get subscription
-            const subResult = await pool.query(
-                `SELECT s.id, s.status, p.branch_id
-                 FROM subscriptions s
-                 JOIN packages p ON s.package_id = p.id
-                 WHERE s.id = $1`,
-                [id]
-            );
+            const sub = await prisma.subscriptions.findUnique({
+                where: { id: parseInt(id) },
+                include: { packages: true }
+            });
 
-            if (subResult.rows.length === 0) {
+            if (!sub) {
                 throw new NotFoundError('Subscription not found');
             }
 
-            const sub = subResult.rows[0];
-
-            // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.branch_id) {
+            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
-            if (sub.status === 'cancelled') {
-                throw new ValidationError('Subscription already cancelled');
+            await prisma.subscriptions.update({
+                where: { id: sub.id },
+                data: {
+                    status: 'cancelled',
+                    updated_at: new Date()
+                }
+            });
+
+            // Biometric hook: Block user (cancel access)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const user = await prisma.users.findUnique({ where: { id: sub.user_id } });
+                const userCode = user?.university_code || sub.user_id.toString();
+
+                const devices = await prisma.biometric_devices.findMany({
+                    where: {
+                        is_active: true,
+                        branch_devices: { some: { branch_id: sub.packages.branch_id } }
+                    },
+                    include: {
+                        branch_devices: { where: { branch_id: sub.packages.branch_id } }
+                    }
+                });
+
+                for (const dev of devices) {
+                    const associatedBranchId = dev.branch_devices[0]?.branch_id;
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'delete_user', // or block
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: associatedBranchId
+                    });
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (cancel):', e);
             }
 
-            // Update subscription to cancelled
-            await pool.query(
-                `UPDATE subscriptions 
-                 SET status = 'cancelled'
-                 WHERE id = $1`,
-                [id]
-            );
-
-            return success(res, { id, status: 'cancelled', reason }, 'Subscription cancelled successfully');
+            return success(res, { id: sub.id, status: 'cancelled' }, 'Subscription cancelled successfully');
 
         } catch (err) {
-            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError) {
                 return error(res, err.message, err.statusCode);
             }
             console.error('Cancel subscription error:', err);

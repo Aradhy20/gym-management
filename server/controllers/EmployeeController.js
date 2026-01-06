@@ -1,7 +1,8 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError } = require('../utils/errors');
 const bcrypt = require('bcryptjs');
+const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
 
 class EmployeeController {
     /**
@@ -14,67 +15,74 @@ class EmployeeController {
                 page = 1,
                 limit = 10,
                 search = '',
-                sortBy = 'u.created_at',
+                sortBy = 'created_at',
                 sortOrder = 'desc',
                 isActive
             } = req.query;
 
-            // Handle ambiguous columns in sort
-            let effectiveSortBy = sortBy;
-            if (effectiveSortBy === 'created_at') effectiveSortBy = 'u.created_at';
-            if (effectiveSortBy === 'email') effectiveSortBy = 'u.email';
-            if (effectiveSortBy === 'first_name') effectiveSortBy = 'u.first_name';
-            if (effectiveSortBy === 'last_name') effectiveSortBy = 'u.last_name';
+            const skip = (page - 1) * limit;
 
-            const offset = (page - 1) * limit;
-            const queryParams = [];
-
-            // Filter ONLY for Branch Managers and Trainers as requested
-            let whereClause = "WHERE r.name IN ('branch_manager', 'trainer')";
+            // Build Where Clause
+            const where = {
+                roles: {
+                    name: { in: ['branch_manager', 'trainer'] }
+                }
+            };
 
             if (search) {
-                queryParams.push(`%${search}%`);
-                whereClause += ` AND (u.first_name ILIKE $${queryParams.length} OR u.last_name ILIKE $${queryParams.length} OR u.email ILIKE $${queryParams.length})`;
+                where.OR = [
+                    { first_name: { contains: search, mode: 'insensitive' } },
+                    { last_name: { contains: search, mode: 'insensitive' } },
+                    { email: { contains: search, mode: 'insensitive' } }
+                ];
             }
 
-            // isActive Filter
             if (isActive !== undefined && isActive !== '') {
-                queryParams.push(isActive === 'true');
-                whereClause += ` AND u.is_active = $${queryParams.length}`;
+                where.is_active = (isActive === 'true');
             }
 
-            // Count Query with Join
-            const countQuery = `
-                SELECT COUNT(*) 
-                FROM users u 
-                LEFT JOIN roles r ON u.role_id = r.id
-                ${whereClause}
-            `;
+            // Mapped Sort
+            const orderBy = {};
+            if (sortBy === 'role') {
+                orderBy.roles = { name: sortOrder };
+            } else {
+                orderBy[sortBy] = sortOrder;
+            }
 
-            const listQuery = `
-                SELECT u.id, u.first_name, u.last_name, u.email, u.phone, r.name as role, u.home_branch_id, u.is_active, u.created_at
-                FROM users u
-                LEFT JOIN roles r ON u.role_id = r.id
-                ${whereClause}
-                ORDER BY ${effectiveSortBy} ${sortOrder}
-                LIMIT $${queryParams.length + 1} OFFSET $${queryParams.length + 2}
-            `;
-
-            const listParams = [...queryParams, limit, offset];
-
-            const [totalRes, listRes] = await Promise.all([
-                pool.query(countQuery, queryParams),
-                pool.query(listQuery, listParams)
+            const [employees, total] = await Promise.all([
+                prisma.users.findMany({
+                    where,
+                    skip: parseInt(skip),
+                    take: parseInt(limit),
+                    orderBy,
+                    include: {
+                        roles: true,
+                        gym_branches: true
+                    }
+                }),
+                prisma.users.count({ where })
             ]);
 
-            const total = parseInt(totalRes.rows[0].count);
-            const totalPages = Math.ceil(total / limit);
+            const mappedEmployees = employees.map(u => ({
+                id: u.id,
+                first_name: u.first_name,
+                last_name: u.last_name,
+                email: u.email,
+                phone: u.phone,
+                role: u.roles?.name,
+                home_branch_id: u.home_branch_id,
+                branch_name: u.gym_branches?.name,
+                is_active: u.is_active,
+                created_at: u.created_at
+            }));
 
-            return paginated(res, listRes.rows, {
+            return paginated(res, mappedEmployees, {
                 page: parseInt(page),
                 limit: parseInt(limit),
-                total
+                total,
+                totalPages: Math.ceil(total / limit)
             }, 'Employees retrieved successfully');
+
         } catch (err) {
             console.error('Get employees error:', err);
             return error(res, 'Failed to fetch employees: ' + err.message);
@@ -93,7 +101,7 @@ class EmployeeController {
                 email,
                 phone,
                 password,
-                role, // 'branch_manager', 'trainer', 'super_admin'
+                role,
                 homeBranchId,
                 isActive = true
             } = req.body;
@@ -107,102 +115,78 @@ class EmployeeController {
                 throw new ValidationError('Cannot create a regular member here. Use Members module.');
             }
 
-            // Indian Phone Validation
             const phoneRegex = /^[6-9]\d{9}$/;
             if (phone && !phoneRegex.test(phone)) {
                 throw new ValidationError('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
             }
 
             // Uniqueness Check
-            const existingUser = await pool.query(
-                'SELECT id, email, phone FROM users WHERE email = $1 OR phone = $2',
-                [email, phone || '']
-            );
+            const existing = await prisma.users.findFirst({
+                where: {
+                    OR: [
+                        { email: email },
+                        // Phone is optional but if provided must be unique
+                        ...(phone ? [{ phone: phone }] : [])
+                    ]
+                }
+            });
 
-            if (existingUser.rows.length > 0) {
-                const existing = existingUser.rows[0];
+            if (existing) {
                 if (existing.email === email) throw new ValidationError('Email already registered');
                 if (existing.phone === phone) throw new ValidationError('Phone number already registered');
             }
 
-            // Resolve Role ID
-            const roleRes = await pool.query('SELECT id FROM roles WHERE name = $1', [role]);
-            if (roleRes.rows.length === 0) {
-                throw new ValidationError(`Invalid role: ${role}`);
-            }
-            const roleId = roleRes.rows[0].id;
+            // Resolve Role
+            const roleRec = await prisma.roles.findUnique({ where: { name: role } });
+            if (!roleRec) throw new ValidationError(`Invalid role: ${role}`);
 
             const passwordHash = await bcrypt.hash(password, 10);
 
             // 2. Create User
-            // Note: We insert both role (string) and role_id to maintain compatibility
-            const newUser = await pool.query(`
-                INSERT INTO users (
-                    first_name, last_name, email, phone, password_hash, 
-                    role, role_id, home_branch_id, is_active, member_type
-                )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Employee')
-                RETURNING id, first_name, last_name, email, role
-            `, [firstName, lastName, email, phone, passwordHash, role, roleId, homeBranchId, isActive]);
-
-            const user = newUser.rows[0];
-
-            // 3. Assign Branch Access (Default to Home Branch if provided)
-            if (homeBranchId) {
-                await pool.query(
-                    `INSERT INTO user_branch_access (user_id, branch_id) VALUES ($1, $2)`,
-                    [user.id, homeBranchId]
-                );
-            }
-
-            // Hook: Trigger Biometric Sync (Add)
-            try {
-                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
-                const branchRes = await pool.query(`
-                    SELECT branch_id FROM user_branches WHERE user_id = $1
-                    UNION
-                    SELECT home_branch_id FROM users WHERE id = $1
-                `, [user.id]);
-                const bIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
-
-                if (bIds.length > 0) {
-                    const devices = await pool.query(`
-                        SELECT bd.*, brd.branch_id as associated_branch_id 
-                        FROM biometric_devices bd
-                        JOIN branch_devices brd ON bd.id = brd.device_id
-                        WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
-                    `, [bIds]);
-
-                    for (const dev of devices.rows) {
-                        SubscriptionEnforcementService.enqueue({
-                            type: isActive ? 'sync' : 'block',
-                            userId: user.id,
-                            userCode: user.university_code || user.id.toString(),
-                            deviceId: dev.id,
-                            branchId: dev.associated_branch_id
-                        });
-
-                        if (!isActive) {
-                            SubscriptionEnforcementService.enqueue({
-                                type: 'block',
-                                userId: user.id,
-                                userCode: user.university_code || user.id.toString(),
-                                deviceId: dev.id,
-                                branchId: dev.associated_branch_id
-                            });
-                        }
+            // Transaction to create user + branch access
+            const newUser = await prisma.$transaction(async (tx) => {
+                const user = await tx.users.create({
+                    data: {
+                        first_name: firstName,
+                        last_name: lastName,
+                        email,
+                        phone,
+                        password_hash: passwordHash,
+                        role: role, // Enum or string? Model has `role user_role`. Input `role`.
+                        role_id: roleRec.id,
+                        home_branch_id: parseInt(homeBranchId) || null,
+                        is_active: isActive,
+                        member_type: 'Employee'
                     }
-                }
-            } catch (e) {
-                console.error('Auto-biometric hook error (create):', e);
-            }
+                });
 
-            return success(res, user, 'Employee created successfully', 201);
+                if (homeBranchId) {
+                    await tx.user_branch_access.create({
+                        data: {
+                            user_id: user.id,
+                            branch_id: parseInt(homeBranchId)
+                        }
+                    });
+                }
+
+                return user;
+            });
+
+            // Hook: Trigger Biometric Sync
+            await EmployeeController.#triggerBiometricSync(newUser.id, isActive);
+
+            return success(res, {
+                id: newUser.id,
+                first_name: newUser.first_name,
+                last_name: newUser.last_name,
+                email: newUser.email,
+                role: newUser.role
+            }, 'Employee created successfully', 201);
 
         } catch (err) {
             console.error('Create employee error:', err);
             if (err instanceof ValidationError) return error(res, err.message, err.statusCode);
-            if (err.code === '23505') return error(res, 'Email or Phone already exists');
+            if (err.code === 'P2002') return error(res, 'Email or Phone already exists');
             return error(res, 'Failed to create employee: ' + err.message);
         }
     }
@@ -215,28 +199,38 @@ class EmployeeController {
         try {
             const { id } = req.params;
 
-            const query = `
-                SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.role, u.role_id, u.home_branch_id, u.is_active, u.created_at,
-                       r.name as role_name, b.name as branch_name,
-                       (SELECT COALESCE(json_agg(branch_id), '[]') FROM user_branch_access WHERE user_id = u.id) as branch_ids
-                FROM users u
-                LEFT JOIN roles r ON u.role_id = r.id
-                LEFT JOIN gym_branches b ON u.home_branch_id = b.id
-                WHERE u.id = $1 AND r.name IN ('branch_manager', 'trainer', 'super_admin')
-            `;
+            const user = await prisma.users.findUnique({
+                where: { id: parseInt(id) },
+                include: {
+                    roles: true,
+                    gym_branches: true,
+                    user_branch_access: true
+                }
+            });
 
-            const { rows } = await pool.query(query, [id]);
-
-            if (rows.length === 0) {
-                throw new NotFoundError('Employee not found');
+            if (!user || user.roles.name === 'member' || user.roles.name === 'super_admin' && req.user.role !== 'super_admin') {
+                // Should restrict seeing super admin? Or maybe just ensure found and valid role
+                if (!user) throw new NotFoundError('Employee not found');
+            }
+            if (['member'].includes(user.roles.name)) {
+                throw new NotFoundError('Employee not found'); // Hide members
             }
 
-            // Ensure branch_ids is an array (pg sometimes returns JSON as string if not using json_agg, but json_agg returns array/object directly with pg usually)
-            // If home_branch_id is not in branch_ids (legacy), maybe add it?
-            // But let's rely on what's in DB.
-            const employee = rows[0];
+            return success(res, {
+                id: user.id,
+                first_name: user.first_name,
+                last_name: user.last_name,
+                email: user.email,
+                phone: user.phone,
+                role: user.roles.name,
+                role_id: user.role_id,
+                home_branch_id: user.home_branch_id,
+                branch_name: user.gym_branches?.name,
+                is_active: user.is_active,
+                created_at: user.created_at,
+                branch_ids: user.user_branch_access.map(a => a.branch_id)
+            }, 'Employee details retrieved successfully');
 
-            return success(res, employee, 'Employee details retrieved successfully');
         } catch (err) {
             console.error('Get employee error:', err);
             if (err instanceof NotFoundError) return error(res, err.message, err.statusCode);
@@ -260,159 +254,143 @@ class EmployeeController {
                 homeBranchId,
                 isActive,
                 branchIds, // Array of branch IDs
-                password // Optional
+                password
             } = req.body;
 
-            // 1. Validation
-            const phoneRegex = /^[6-9]\d{9}$/;
-            if (phone && !phoneRegex.test(phone)) {
-                throw new ValidationError('Invalid Indian phone number');
-            }
+            const userCheck = await prisma.users.findUnique({ where: { id: parseInt(id) } });
+            if (!userCheck) throw new NotFoundError('Employee not found');
 
-            // 2. Check existence
-            const checkUser = await pool.query('SELECT id FROM users WHERE id = $1', [id]);
-            if (checkUser.rows.length === 0) {
-                throw new NotFoundError('Employee not found');
-            }
+            const data = {};
+            if (firstName) data.first_name = firstName;
+            if (lastName) data.last_name = lastName;
+            if (email) data.email = email;
+            if (phone) data.phone = phone;
+            if (homeBranchId) data.home_branch_id = parseInt(homeBranchId);
+            if (isActive !== undefined) data.is_active = isActive;
 
-            // 3. Resolve Role ID if role is changing
-            let roleId = null;
             if (role) {
                 if (role === 'member') throw new ValidationError('Cannot degrade employee to member via this API');
-                const roleRes = await pool.query('SELECT id FROM roles WHERE name = $1', [role]);
-                if (roleRes.rows.length === 0) throw new ValidationError(`Invalid role: ${role}`);
-                roleId = roleRes.rows[0].id;
+                const roleRec = await prisma.roles.findUnique({ where: { name: role } });
+                if (!roleRec) throw new ValidationError(`Invalid role: ${role}`);
+                data.role = role;
+                data.role_id = roleRec.id;
             }
-
-            // 4. Update Query Construction
-            const updates = [];
-            const values = [];
-            let paramIndex = 1;
-
-            if (firstName) { updates.push(`first_name = $${paramIndex++}`); values.push(firstName); }
-            if (lastName) { updates.push(`last_name = $${paramIndex++}`); values.push(lastName); }
-            if (email) { updates.push(`email = $${paramIndex++}`); values.push(email); }
-            if (phone) { updates.push(`phone = $${paramIndex++}`); values.push(phone); }
-            if (role) {
-                updates.push(`role = $${paramIndex++}`); values.push(role);
-                updates.push(`role_id = $${paramIndex++}`); values.push(roleId);
-            }
-            if (homeBranchId) { updates.push(`home_branch_id = $${paramIndex++}`); values.push(homeBranchId); }
-            if (isActive !== undefined) { updates.push(`is_active = $${paramIndex++}`); values.push(isActive); }
 
             if (password) {
-                const passwordHash = await bcrypt.hash(password, 10);
-                updates.push(`password_hash = $${paramIndex++}`);
-                values.push(passwordHash);
+                data.password_hash = await bcrypt.hash(password, 10);
             }
 
-            let updatedUser = null;
+            // Update with transaction to handle branch access
+            const updatedUser = await prisma.$transaction(async (tx) => {
+                const u = await tx.users.update({
+                    where: { id: parseInt(id) },
+                    data
+                });
 
-            if (updates.length > 0) {
-                values.push(id);
-                const query = `
-                    UPDATE users 
-                    SET ${updates.join(', ')}, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = $${paramIndex}
-                    RETURNING id, first_name, last_name, email, role, is_active
-                `;
-                const { rows } = await pool.query(query, values);
-                updatedUser = rows[0];
-            }
-
-            // 5. Update Branch Access
-            // If branchIds provided, replace all access
-            if (Array.isArray(branchIds)) {
-                const client = await pool.connect();
-                try {
-                    await client.query('BEGIN');
-                    // Delete existing
-                    await client.query('DELETE FROM user_branch_access WHERE user_id = $1', [id]);
-
-                    // Insert new
+                if (Array.isArray(branchIds)) {
+                    await tx.user_branch_access.deleteMany({ where: { user_id: u.id } });
                     if (branchIds.length > 0) {
-                        const values = branchIds.map((bid, idx) => `($1, $${idx + 2})`).join(', ');
-                        const params = [id, ...branchIds];
-                        await client.query(`INSERT INTO user_branch_access (user_id, branch_id) VALUES ${values}`, params);
+                        await tx.user_branch_access.createMany({
+                            data: branchIds.map(bid => ({ user_id: u.id, branch_id: parseInt(bid) }))
+                        });
                     }
-                    await client.query('COMMIT');
-                } catch (e) {
-                    await client.query('ROLLBACK');
-                    throw e;
-                } finally {
-                    client.release();
+                } else if (homeBranchId) {
+                    // Ensure home branch exists in access
+                    // Upsert? createMany skipDuplicates?
+                    // Prisma createMany skipDuplicates works.
+                    await tx.user_branch_access.upsert({
+                        where: {
+                            user_id_branch_id: {
+                                user_id: u.id,
+                                branch_id: parseInt(homeBranchId)
+                            }
+                        },
+                        create: { user_id: u.id, branch_id: parseInt(homeBranchId) },
+                        update: {}
+                    });
                 }
-            } else if (homeBranchId) {
-                // Fallback: If only homeBranchId provided and NOT branchIds array, ensure home branch access exists
-                await pool.query(
-                    `INSERT INTO user_branch_access (user_id, branch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-                    [id, homeBranchId]
-                );
+                return u;
+            });
+
+            // Biometric Sync Hook
+            const shouldSync = (firstName || lastName || homeBranchId || role || (Array.isArray(branchIds) && branchIds.length > 0));
+            if (shouldSync || isActive !== undefined) {
+                await EmployeeController.#triggerBiometricSync(updatedUser.id, isActive !== undefined ? isActive : updatedUser.is_active, shouldSync);
             }
 
-            // Hook: Biometric Sync on Update
-            try {
-                const shouldSync = (firstName || lastName || homeBranchId || roleId || (Array.isArray(branchIds) && branchIds.length > 0));
-                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
-
-                const branchRes = await pool.query(`
-                    SELECT branch_id FROM user_branches WHERE user_id = $1
-                    UNION
-                    SELECT home_branch_id FROM users WHERE id = $1
-                `, [id]);
-                const bIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
-
-                const userCodeRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [id]);
-                const userCode = userCodeRes.rows[0]?.university_code || id.toString();
-
-                if (bIds.length > 0) {
-                    const devices = await pool.query(`
-                        SELECT bd.*, brd.branch_id as associated_branch_id 
-                        FROM biometric_devices bd
-                        JOIN branch_devices brd ON bd.id = brd.device_id
-                        WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
-                    `, [bIds]);
-
-                    for (const dev of devices.rows) {
-                        if (shouldSync && isActive !== false) {
-                            SubscriptionEnforcementService.enqueue({
-                                type: 'sync',
-                                userId: id,
-                                userCode: userCode,
-                                deviceId: dev.id,
-                                branchId: dev.associated_branch_id
-                            });
-                        }
-
-                        if (isActive !== undefined) {
-                            const action = (isActive === 'true' || isActive === true) ? 'unblock' : 'block';
-                            SubscriptionEnforcementService.enqueue({
-                                type: action,
-                                userId: id,
-                                userCode: userCode,
-                                deviceId: dev.id,
-                                branchId: dev.associated_branch_id
-                            });
-                        }
-                    }
-                }
-            } catch (e) {
-                console.error('Auto-biometric hook error (update):', e);
-            }
-
-            if (updates.length === 0 && (!Array.isArray(branchIds) || branchIds.length === 0)) {
-                return success(res, null, 'No changes provided');
-            }
-
-            return success(res, updatedUser || { id }, 'Employee updated successfully');
+            return success(res, updatedUser, 'Employee updated successfully');
 
         } catch (err) {
             console.error('Update employee error:', err);
             if (err instanceof ValidationError || err instanceof NotFoundError) {
                 return error(res, err.message, err.statusCode);
             }
-            if (err.code === '23505') return error(res, 'Email or Phone already exists');
+            if (err.code === 'P2002') return error(res, 'Email or Phone already exists');
             return error(res, 'Failed to update employee');
+        }
+    }
+
+    /**
+     * Private helper for biometric sync
+     */
+    static async #triggerBiometricSync(userId, isActive, isUpdateForSync = true) {
+        try {
+            // Get all associated branches
+            const access = await prisma.user_branch_access.findMany({
+                where: { user_id: userId },
+                select: { branch_id: true }
+            });
+            const user = await prisma.users.findUnique({
+                where: { id: userId },
+                select: { home_branch_id: true, university_code: true }
+            });
+
+            const bIds = [...access.map(a => a.branch_id), user.home_branch_id].filter(Boolean);
+            const distinctBIds = [...new Set(bIds)];
+
+            if (distinctBIds.length === 0) return;
+
+            const devices = await prisma.biometric_devices.findMany({
+                where: {
+                    is_active: true,
+                    branch_devices: {
+                        some: { branch_id: { in: distinctBIds } }
+                    }
+                },
+                include: {
+                    branch_devices: { where: { branch_id: { in: distinctBIds } } }
+                }
+            });
+
+            const userCode = user.university_code || userId.toString();
+
+            for (const dev of devices) {
+                const associatedBranchId = dev.branch_devices[0]?.branch_id;
+
+                if (isUpdateForSync && isActive) {
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'sync',
+                        userId,
+                        userCode,
+                        deviceId: dev.id,
+                        branchId: associatedBranchId
+                    });
+                }
+
+                // If explicitly setting active status
+                if (isActive !== undefined) {
+                    const action = isActive ? 'unblock' : 'block';
+                    SubscriptionEnforcementService.enqueue({
+                        type: action,
+                        userId,
+                        userCode,
+                        deviceId: dev.id,
+                        branchId: associatedBranchId
+                    });
+                }
+            }
+        } catch (e) {
+            console.error('Auto-biometric hook error:', e);
         }
     }
 }

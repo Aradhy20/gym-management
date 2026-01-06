@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const SoapClient = require('../utils/soapClient');
 
 class AttendanceService {
@@ -19,18 +19,31 @@ class AttendanceService {
 
             // Simple parser for key=value format
             const entry = {};
-            const parts = trimmed.split('\t'); // Tab separated
-            parts.forEach(p => {
-                const [key, val] = p.split('=');
-                if (key && val) entry[key] = val;
-            });
+            // Check if line contains Key=Value pairs
+            if (trimmed.includes('=')) {
+                const parts = trimmed.split('\t'); // Tab separated
+                parts.forEach(p => {
+                    const [key, val] = p.split('=');
+                    if (key && val) entry[key] = val;
+                });
+            } else {
+                // Fallback: Assume positional TSV: PIN [TAB] Time [TAB] Status(opt)
+                const parts = trimmed.split('\t');
+                if (parts.length >= 2) {
+                    entry.PIN = parts[0];
+                    entry.Time = parts[1];
+                    entry.Status = parts[2] || '0';
+                    entry.Verify = parts[3] || '1';
+                }
+            }
 
             if (entry.PIN && entry.Time) {
                 logs.push({
                     pin: entry.PIN,
                     time: entry.Time,
                     status: entry.Status || '0', // 0=CheckIn/Gen, 1=CheckOut often
-                    verify: entry.Verify || '1'
+                    verify: entry.Verify || '1',
+                    raw: entry // Keep raw parts or reconstructed object
                 });
             }
         }
@@ -42,13 +55,13 @@ class AttendanceService {
      * @param {number} deviceId 
      */
     static async syncDeviceLogs(deviceId) {
-        const client = await pool.connect();
         try {
             // Get device details
-            const devRes = await client.query('SELECT * FROM biometric_devices WHERE id = $1', [deviceId]);
-            if (devRes.rows.length === 0) throw new Error('Device not found');
-            const device = devRes.rows[0];
+            const device = await prisma.biometric_devices.findUnique({
+                where: { id: parseInt(deviceId) }
+            });
 
+            if (!device) throw new Error('Device not found');
             if (!device.is_active) return { success: false, message: 'Device inactive' };
 
             // Determine Time Range
@@ -76,51 +89,75 @@ class AttendanceService {
             }
 
             // Parse Response
-            // Response path: soap:Envelope > soap:Body > GetTransactionsLogResponse > strDataList
-            // Note: xml2js handling requires careful path navigation
             const responseBody = soapRes.data['soap:Envelope']['soap:Body'][0]['GetTransactionsLogResponse'][0];
             const strDataList = responseBody['strDataList'] ? responseBody['strDataList'][0] : '';
+            console.log('--- [DEBUG] Raw Device Data Start ---');
+            console.log(strDataList);
+            console.log('--- [DEBUG] Raw Device Data End ---');
 
             const logs = this.parseLogs(strDataList);
             console.log(`[Attendance] Fetched ${logs.length} logs from ${device.device_name}`);
 
+            let insertedCount = 0;
             if (logs.length > 0) {
-                // Insert logs
-                let insertedCount = 0;
+                // Bulk prepare data
+                // We need to map PIN to User ID one by one or bulk fetch map
+                // To be safe and handling text vs int pins, we iterate or optimize.
+
+                // Optimization: Collect all unique PINs
+                const uniquePins = [...new Set(logs.map(l => l.pin))];
+
+                // Fetch users for these PINs
+                const users = await prisma.users.findMany({
+                    where: {
+                        university_code: { in: uniquePins }
+                    },
+                    select: { id: true, university_code: true }
+                });
+
+                // Map PIN -> UserID
+                const pinToUserId = {};
+                users.forEach(u => {
+                    if (u.university_code) pinToUserId[u.university_code] = u.id;
+                });
+
+                // Prepare records
+                const recordsToInsert = [];
                 for (const log of logs) {
-                    // Match PIN to User ID (PIN is university_code OR id if fallback)
-                    // We try matching university_code first
-                    const userRes = await client.query(
-                        'SELECT id FROM users WHERE university_code = $1 OR id::text = $1 LIMIT 1',
-                        [log.pin]
-                    );
-
-                    if (userRes.rows.length > 0) {
-                        const userId = userRes.rows[0].id;
-
-                        // Insert
-                        await client.query(
-                            `INSERT INTO attendance_logs (user_id, device_id, punch_time, punch_type, raw_data)
-                             VALUES ($1, $2, $3, $4, $5)
-                             ON CONFLICT (user_id, punch_time) DO NOTHING`,
-                            [userId, device.id, log.time, log.status, JSON.stringify(log)]
-                        );
-                        insertedCount++;
+                    const userId = pinToUserId[log.pin];
+                    if (userId) {
+                        recordsToInsert.push({
+                            user_id: userId,
+                            device_id: device.id,
+                            punch_time: new Date(log.time), // Log time is usually local string
+                            punch_type: log.status,
+                            raw_data: JSON.stringify(log.raw || log)
+                        });
                     }
                 }
+
+                if (recordsToInsert.length > 0) {
+                    const result = await prisma.attendance_logs.createMany({
+                        data: recordsToInsert,
+                        skipDuplicates: true
+                    });
+                    insertedCount = result.count;
+                }
+
                 console.log(`[Attendance] Inserted ${insertedCount} new logs.`);
             }
 
             // Update Last Sync Time
-            await client.query('UPDATE biometric_devices SET last_sync_time = NOW() WHERE id = $1', [device.id]);
+            await prisma.biometric_devices.update({
+                where: { id: device.id },
+                data: { last_sync_time: new Date() }
+            });
 
-            return { success: true, count: logs.length };
+            return { success: true, count: logs.length, inserted: insertedCount };
 
         } catch (e) {
             console.error('[AttendanceService] Error:', e);
-            throw e;
-        } finally {
-            client.release();
+            throw e; // Or return error object
         }
     }
 
@@ -129,18 +166,26 @@ class AttendanceService {
      */
     static async syncAllDevices() {
         console.log('[Attendance] Starting full sync cycle...');
-        const devRes = await pool.query('SELECT id FROM biometric_devices WHERE is_active = true');
-        const results = [];
+        try {
+            const devices = await prisma.biometric_devices.findMany({
+                where: { is_active: true },
+                select: { id: true }
+            });
 
-        for (const row of devRes.rows) {
-            try {
-                const res = await this.syncDeviceLogs(row.id);
-                results.push({ id: row.id, ...res });
-            } catch (e) {
-                results.push({ id: row.id, success: false, error: e.message });
+            const results = [];
+            for (const dev of devices) {
+                try {
+                    const res = await this.syncDeviceLogs(dev.id);
+                    results.push({ id: dev.id, ...res });
+                } catch (e) {
+                    results.push({ id: dev.id, success: false, error: e.message });
+                }
             }
+            return results;
+        } catch (err) {
+            console.error('[AttendanceService] Global Sync Error:', err);
+            return [];
         }
-        return results;
     }
 }
 

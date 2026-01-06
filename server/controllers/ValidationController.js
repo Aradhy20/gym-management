@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const { success, error } = require('../utils/response');
 
 class ValidationController {
@@ -18,15 +18,13 @@ class ValidationController {
             const results = {};
 
             if (email) {
-                const emailQuery = 'SELECT id FROM users WHERE email = $1';
-                const emailRes = await pool.query(emailQuery, [email]);
-                results.emailExists = emailRes.rows.length > 0;
+                const user = await prisma.users.findUnique({ where: { email } });
+                results.emailExists = !!user;
             }
 
             if (phone) {
-                const phoneQuery = 'SELECT id FROM users WHERE phone = $1';
-                const phoneRes = await pool.query(phoneQuery, [phone]);
-                results.phoneExists = phoneRes.rows.length > 0;
+                const user = await prisma.users.findFirst({ where: { phone } });
+                results.phoneExists = !!user;
             }
 
             return success(res, results, 'Validation check complete');

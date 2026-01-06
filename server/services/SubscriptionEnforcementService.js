@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const prisma = require('../config/prismaClient');
 const SoapClient = require('../utils/soapClient');
 const cron = require('node-cron');
 
@@ -57,12 +57,14 @@ class SubscriptionEnforcementService {
      * Execute a single command
      */
     async executeCommand(cmd) {
-        const { type, userId, userCode, deviceId, branchId } = cmd;
+        const { type, userId, userCode, deviceId } = cmd;
 
         // Fetch device details including auth
-        const devRes = await pool.query('SELECT * FROM biometric_devices WHERE id = $1', [deviceId]);
-        if (devRes.rows.length === 0) throw new Error(`Device ${deviceId} not found`);
-        const device = devRes.rows[0];
+        const device = await prisma.biometric_devices.findUnique({
+            where: { id: parseInt(deviceId) }
+        });
+
+        if (!device) throw new Error(`Device ${deviceId} not found`);
         console.log('[DEBUG] Device Details in Service:', JSON.stringify(device));
 
         let soapBody;
@@ -70,27 +72,37 @@ class SubscriptionEnforcementService {
 
         if (type === 'sync') {
             // Need full user details for Sync
-            // We fetch fresh from DB to be sure
-            const userRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
-            if (userRes.rows.length === 0) return; // User gone?
-            const user = userRes.rows[0];
+            const user = await prisma.users.findUnique({
+                where: { id: parseInt(userId) }
+            });
+            if (!user) return; // User gone?
 
             // Resolve Group ID for this device
-            const groupRes = await pool.query(
-                'SELECT group_id FROM device_shift_groups WHERE device_id = $1 AND shift_id = $2',
-                [device.id, user.shift_id]
-            );
-            const resolvedGroupId = groupRes.rows.length > 0 ? groupRes.rows[0].group_id : 1;
+            // Using findFirst as device_shift_groups might not have unique constraint on (device_id, shift_id) in schema, 
+            // but logic implies unique combination.
+            const group = await prisma.device_shift_groups.findFirst({
+                where: {
+                    device_id: device.id,
+                    shift_id: user.shift_id
+                }
+            });
+            const resolvedGroupId = group ? group.group_id : 1;
 
             // Dynamic Expiry Logic
             let expiryTo = '2099-12-31';
+            // Note: user.id (Int) vs user.role (String)
+            // Original code: if (user.role === 'member')
             if (user.role === 'member') {
-                const subRes = await pool.query(
-                    `SELECT end_date FROM subscriptions WHERE user_id = $1 AND status = 'active' ORDER BY end_date DESC LIMIT 1`,
-                    [userId]
-                );
-                if (subRes.rows.length > 0) {
-                    expiryTo = subRes.rows[0].end_date.toISOString().split('T')[0];
+                const sub = await prisma.subscriptions.findFirst({
+                    where: {
+                        user_id: user.id,
+                        status: 'active'
+                    },
+                    orderBy: { end_date: 'desc' }
+                });
+
+                if (sub) {
+                    expiryTo = sub.end_date.toISOString().split('T')[0];
                 } else {
                     const yesterday = new Date();
                     yesterday.setDate(yesterday.getDate() - 1);
@@ -108,13 +120,26 @@ class SubscriptionEnforcementService {
             };
 
             // Update local membership
-            await pool.query(
-                `INSERT INTO device_membership (user_id, device_id, group_id, shift_id, last_synced_at)
-                  VALUES ($1, $2, $3, $4, NOW())
-                  ON CONFLICT (user_id, device_id) 
-                  DO UPDATE SET group_id = $3, shift_id = $4, last_synced_at = NOW()`,
-                [userId, device.id, resolvedGroupId, user.shift_id]
-            );
+            await prisma.device_membership.upsert({
+                where: {
+                    user_id_device_id: {
+                        user_id: user.id,
+                        device_id: device.id
+                    }
+                },
+                create: {
+                    user_id: user.id,
+                    device_id: device.id,
+                    group_id: resolvedGroupId,
+                    shift_id: user.shift_id,
+                    last_synced_at: new Date()
+                },
+                update: {
+                    group_id: resolvedGroupId,
+                    shift_id: user.shift_id,
+                    last_synced_at: new Date()
+                }
+            });
 
             // Use SetUserInfo for Sync (Ensures visibility)
             actionUrl = 'http://tempuri.org/SetUserInfo';
@@ -145,13 +170,26 @@ class SubscriptionEnforcementService {
         // Update DB state
         if (result.success) {
             const isBlocked = (type === 'block');
-            await pool.query(
-                `INSERT INTO device_membership (user_id, device_id, is_blocked, last_push_result, updated_at)
-                  VALUES ($1, $2, $3, 'Success', NOW())
-                  ON CONFLICT (user_id, device_id) 
-                  DO UPDATE SET is_blocked = $3, last_push_result = 'Success', updated_at = NOW()`,
-                [userId, deviceId, isBlocked]
-            );
+            await prisma.device_membership.upsert({
+                where: {
+                    user_id_device_id: {
+                        user_id: parseInt(userId),
+                        device_id: parseInt(deviceId)
+                    }
+                },
+                create: {
+                    user_id: parseInt(userId),
+                    device_id: parseInt(deviceId),
+                    is_blocked: isBlocked,
+                    last_push_result: 'Success',
+                    updated_at: new Date()
+                },
+                update: {
+                    is_blocked: isBlocked,
+                    last_push_result: 'Success',
+                    updated_at: new Date()
+                }
+            });
             console.log(`[Device] ${type.toUpperCase()} User ${userCode} on Device ${device.device_name} DONE`);
         }
     }
@@ -161,77 +199,86 @@ class SubscriptionEnforcementService {
      */
     async checkSubscriptions() {
         try {
-            // 1. Find users whose subscription expired YESTERDAY (or are expired and not yet blocked)
-            // We'll look for active subscriptions that just ended.
-            // Actually, simplified logic: Find all users with NO active subscription
-            // AND who are NOT marked as blocked in device_membership.
+            // 1. Update expired subscriptions
+            await prisma.subscriptions.updateMany({
+                where: {
+                    end_date: { lt: new Date() },
+                    status: 'active'
+                },
+                data: {
+                    status: 'expired'
+                }
+            });
 
-            /*
-              Logic:
-              Get all users.
-              Check their subscription status.
-              If expired -> Ensure blocked on all their branch devices.
-              If active -> Ensure unblocked on all their branch devices.
-            */
+            // 2. Find expired users
+            // Users who are members, active, and DO NOT have any active subscription
+            const expiredUsers = await prisma.users.findMany({
+                where: {
+                    role: 'member',
+                    is_active: true,
+                    subscriptions: {
+                        none: {
+                            status: 'active'
+                        }
+                    }
+                },
+                select: {
+                    id: true,
+                    university_code: true,
+                    home_branch_id: true
+                }
+            });
 
-            // This can be heavy, so let's optimize.
-            // Find users who EXPIRED yesterday:
-            // ending_date < NOW() AND status = 'active'
+            console.log(`[Nightly] Found ${expiredUsers.length} users with no active subscription`);
 
-            // First, update subscription status in DB
-            await pool.query(`
-                UPDATE subscriptions 
-                SET status = 'expired' 
-                WHERE end_date < CURRENT_DATE AND status = 'active'
-            `);
-
-            // Find all users who are 'expired' or 'cancelled'
-            // and act on them.
-
-            const expiredUsers = await pool.query(`
-                SELECT u.id, u.university_code as user_code, u.home_branch_id 
-                FROM users u
-                LEFT JOIN subscriptions s ON u.id = s.user_id AND s.status = 'active'
-                WHERE s.id IS NULL AND u.role = 'member' AND u.is_active = true
-            `);
-
-            console.log(`[Nightly] Found ${expiredUsers.rows.length} users with no active subscription`);
-
-            for (const user of expiredUsers.rows) {
-                // M:N Device Logic
+            for (const user of expiredUsers) {
                 // 1. Get all branches
-                const branchRes = await pool.query(`
-                    SELECT branch_id FROM user_branches WHERE user_id = $1
-                    UNION
-                    SELECT home_branch_id FROM users WHERE id = $1
-                `, [user.id]);
+                // Using user_branch_access to match MemberController logic
+                const accessBranches = await prisma.user_branch_access.findMany({
+                    where: { user_id: user.id },
+                    select: { branch_id: true }
+                });
+                const branchIds = accessBranches.map(a => a.branch_id);
+                if (user.home_branch_id) branchIds.push(user.home_branch_id);
+                const distinctBranchIds = [...new Set(branchIds)];
 
-                const branchIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
-
-                if (branchIds.length === 0) continue;
+                if (distinctBranchIds.length === 0) continue;
 
                 // 2. Get all devices
-                const devices = await pool.query(`
-                    SELECT bd.*, brd.branch_id as associated_branch_id 
-                    FROM biometric_devices bd
-                    JOIN branch_devices brd ON bd.id = brd.device_id
-                    WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
-                `, [branchIds]);
+                const devices = await prisma.biometric_devices.findMany({
+                    where: {
+                        is_active: true,
+                        branch_devices: {
+                            some: { branch_id: { in: distinctBranchIds } }
+                        }
+                    },
+                    include: {
+                        branch_devices: {
+                            where: { branch_id: { in: distinctBranchIds } }
+                        }
+                    }
+                });
 
-                for (const dev of devices.rows) {
+                for (const dev of devices) {
                     // Check if already blocked
-                    const memCheck = await pool.query(
-                        'SELECT is_blocked FROM device_membership WHERE user_id = $1 AND device_id = $2',
-                        [user.id, dev.id]
-                    );
+                    const membership = await prisma.device_membership.findUnique({
+                        where: {
+                            user_id_device_id: {
+                                user_id: user.id,
+                                device_id: dev.id
+                            }
+                        },
+                        select: { is_blocked: true }
+                    });
 
-                    if (memCheck.rows.length === 0 || !memCheck.rows[0].is_blocked) {
+                    if (!membership || !membership.is_blocked) {
+                        const associatedBranchId = dev.branch_devices[0]?.branch_id;
                         this.enqueue({
                             type: 'block',
                             userId: user.id,
-                            userCode: user.user_code || `MEM${user.id}`,
+                            userCode: user.university_code || `MEM${user.id}`, // Fallback if no code
                             deviceId: dev.id,
-                            branchId: dev.associated_branch_id
+                            branchId: associatedBranchId
                         });
                     }
                 }

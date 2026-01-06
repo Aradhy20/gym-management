@@ -1,0 +1,489 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model attendance_logs {
+  id                Int                @id @default(autoincrement())
+  user_id           Int?
+  device_id         Int?
+  punch_time        DateTime           @db.Timestamptz(6)
+  punch_type        String?            @default("General") @db.VarChar(50)
+  raw_data          String?
+  created_at        DateTime?          @default(now()) @db.Timestamptz(6)
+  biometric_devices biometric_devices? @relation(fields: [device_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users             users?             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([user_id, punch_time])
+}
+
+model biometric_devices {
+  id                  Int                   @id @default(autoincrement())
+  branch_id           Int?
+  device_name         String                @db.VarChar(100)
+  device_type         String?               @db.VarChar(50)
+  location            String?               @db.VarChar(100)
+  ip_address          String?               @db.VarChar(50)
+  port                Int?                  @default(4370)
+  username            String?               @db.VarChar(100)
+  password            String?               @db.VarChar(100)
+  is_active           Boolean?              @default(true)
+  created_at          DateTime?             @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?             @default(now()) @db.Timestamptz(6)
+  serial_number       String?               @db.VarChar(100)
+  last_sync_time      DateTime?             @db.Timestamptz(6)
+  attendance_logs     attendance_logs[]
+  gym_branches        gym_branches?         @relation(fields: [branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  branch_devices      branch_devices[]
+  device_membership   device_membership[]
+  device_shift_groups device_shift_groups[]
+}
+
+model branch_devices {
+  branch_id         Int
+  device_id         Int
+  is_primary        Boolean?          @default(false)
+  created_at        DateTime?         @default(now()) @db.Timestamptz(6)
+  gym_branches      gym_branches      @relation(fields: [branch_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  biometric_devices biometric_devices @relation(fields: [device_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([branch_id, device_id])
+}
+
+model device_membership {
+  id                Int               @id @default(autoincrement())
+  user_id           Int
+  device_id         Int
+  group_id          Int?              @default(1)
+  is_blocked        Boolean?          @default(false)
+  last_synced_at    DateTime?         @db.Timestamptz(6)
+  last_push_result  String?
+  created_at        DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime?         @default(now()) @db.Timestamptz(6)
+  shift_id          Int?
+  biometric_devices biometric_devices @relation(fields: [device_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shifts            shifts?           @relation(fields: [shift_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users             users             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([user_id, device_id])
+}
+
+model device_shift_groups {
+  id                Int               @id @default(autoincrement())
+  device_id         Int
+  shift_id          Int
+  group_id          Int
+  is_active         Boolean?          @default(true)
+  created_at        DateTime?         @default(now()) @db.Timestamptz(6)
+  biometric_devices biometric_devices @relation(fields: [device_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  shifts            shifts            @relation(fields: [shift_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([device_id, group_id])
+  @@unique([device_id, shift_id])
+}
+
+model device_sync_logs {
+  id               Int       @id @default(autoincrement())
+  biometric_id     String?   @db.VarChar(50)
+  command_type     String?   @db.VarChar(50)
+  status           String?   @db.VarChar(20)
+  response_message String?
+  synced_at        DateTime? @default(now()) @db.Timestamptz(6)
+  request_xml      String?
+  endpoint         String?   @db.VarChar(200)
+}
+
+model diet_plan_details {
+  id               Int           @id @default(autoincrement())
+  diet_plan_id     Int
+  food_id          Int?
+  custom_food_name String?       @db.VarChar(150)
+  day_name         day_of_week
+  meal_time        String        @db.VarChar(50)
+  quantity_amount  Decimal?      @db.Decimal(5, 2)
+  quantity_unit    unit_type?
+  instructions     String?
+  sort_order       Int?
+  diet_plans       diet_plans    @relation(fields: [diet_plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  food_library     food_library? @relation(fields: [food_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model diet_plans {
+  id                      Int                       @id @default(autoincrement())
+  name                    String                    @db.VarChar(100)
+  creator_id              Int?
+  target_calories         Int?
+  description             String?
+  status                  Boolean?                  @default(true)
+  priority                Int?                      @default(0)
+  created_at              DateTime?                 @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime?                 @default(now()) @db.Timestamptz(6)
+  diet_plan_details       diet_plan_details[]
+  users                   users?                    @relation(fields: [creator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  member_diet_assignments member_diet_assignments[]
+}
+
+model exercise_library {
+  id                   Int                    @id @default(autoincrement())
+  name                 String                 @db.VarChar(100)
+  muscle_group         String?                @db.VarChar(50)
+  video_url            String?
+  instructions         String?
+  status               Boolean?               @default(true)
+  priority             Int?                   @default(0)
+  created_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  workout_plan_details workout_plan_details[]
+}
+
+model food_library {
+  id                Int                 @id @default(autoincrement())
+  name              String              @db.VarChar(100)
+  base_quantity     Decimal?            @default(100.00) @db.Decimal(5, 2)
+  base_unit         unit_type?          @default(g)
+  calories          Decimal?            @db.Decimal(6, 2)
+  protein_g         Decimal?            @db.Decimal(5, 2)
+  carbs_g           Decimal?            @db.Decimal(5, 2)
+  fats_g            Decimal?            @db.Decimal(5, 2)
+  is_vegetarian     Boolean?            @default(true)
+  status            Boolean?            @default(true)
+  priority          Int?                @default(0)
+  created_at        DateTime?           @default(now()) @db.Timestamptz(6)
+  diet_plan_details diet_plan_details[]
+}
+
+model gym_branches {
+  id                 Int                  @id @default(autoincrement())
+  name               String               @db.VarChar(100)
+  code               String               @unique @db.VarChar(20)
+  address            String?
+  phone              String?              @db.VarChar(20)
+  email              String?              @db.VarChar(100)
+  manager_name       String?              @db.VarChar(100)
+  status             Boolean?             @default(true)
+  priority           Int?                 @default(0)
+  created_at         DateTime?            @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime?            @default(now()) @db.Timestamptz(6)
+  biometric_devices  biometric_devices[]
+  branch_devices     branch_devices[]
+  packages           packages[]
+  shifts             shifts[]
+  user_branch_access user_branch_access[]
+  user_branches      user_branches[]
+  users              users[]
+}
+
+model invoices {
+  id              Int            @id @default(autoincrement())
+  invoice_number  String         @unique @db.VarChar(50)
+  user_id         Int
+  subscription_id Int?
+  subtotal        Decimal        @db.Decimal(10, 2)
+  tax_amount      Decimal?       @default(0.00) @db.Decimal(10, 2)
+  discount_amount Decimal?       @default(0.00) @db.Decimal(10, 2)
+  total_amount    Decimal        @db.Decimal(10, 2)
+  paid_amount     Decimal?       @default(0.00) @db.Decimal(10, 2)
+  due_amount      Decimal?       @default(dbgenerated("(total_amount - paid_amount)")) @db.Decimal(10, 2)
+  status          String?        @default("Unpaid") @db.VarChar(20)
+  generated_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  taxes           Json?          @default("[]")
+  subscriptions   subscriptions? @relation(fields: [subscription_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users           users          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments        payments[]
+
+  @@index([invoice_number], map: "idx_invoices_invoice_number")
+  @@index([subscription_id], map: "idx_invoices_subscription_id")
+  @@index([user_id], map: "idx_invoices_user_id")
+}
+
+model member_diet_assignments {
+  id                                               Int        @id @default(autoincrement())
+  user_id                                          Int
+  diet_plan_id                                     Int
+  assigned_by                                      Int?
+  start_date                                       DateTime   @db.Date
+  end_date                                         DateTime?  @db.Date
+  is_active                                        Boolean?   @default(true)
+  created_at                                       DateTime?  @default(now()) @db.Timestamptz(6)
+  users_member_diet_assignments_assigned_byTousers users?     @relation("member_diet_assignments_assigned_byTousers", fields: [assigned_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  diet_plans                                       diet_plans @relation(fields: [diet_plan_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_member_diet_assignments_user_idTousers     users      @relation("member_diet_assignments_user_idTousers", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model member_workout_assignments {
+  id                                                  Int           @id @default(autoincrement())
+  user_id                                             Int
+  workout_plan_id                                     Int
+  assigned_by                                         Int?
+  start_date                                          DateTime      @db.Date
+  end_date                                            DateTime?     @db.Date
+  is_active                                           Boolean?      @default(true)
+  created_at                                          DateTime?     @default(now()) @db.Timestamptz(6)
+  users_member_workout_assignments_assigned_byTousers users?        @relation("member_workout_assignments_assigned_byTousers", fields: [assigned_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_member_workout_assignments_user_idTousers     users         @relation("member_workout_assignments_user_idTousers", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_plans                                       workout_plans @relation(fields: [workout_plan_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model packages {
+  id            Int             @id @default(autoincrement())
+  branch_id     Int?
+  name          String          @db.VarChar(100)
+  duration_days Int
+  base_price    Decimal         @db.Decimal(10, 2)
+  description   String?
+  status        Boolean?        @default(true)
+  priority      Int?            @default(0)
+  created_at    DateTime?       @default(now()) @db.Timestamptz(6)
+  gym_branches  gym_branches?   @relation(fields: [branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subscriptions subscriptions[]
+}
+
+model payments {
+  id              Int            @id @default(autoincrement())
+  invoice_id      Int
+  amount          Decimal        @db.Decimal(10, 2)
+  method          payment_method
+  transaction_ref String?        @db.VarChar(100)
+  paid_at         DateTime?      @default(now()) @db.Timestamptz(6)
+  invoices        invoices       @relation(fields: [invoice_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([invoice_id], map: "idx_payments_invoice_id")
+}
+
+model permissions {
+  id               Int                @id @default(autoincrement())
+  slug             String             @unique @db.VarChar(100)
+  resource         String             @db.VarChar(50)
+  action           String             @db.VarChar(50)
+  description      String?
+  status           Boolean?           @default(true)
+  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  role_permissions role_permissions[]
+}
+
+model role_permissions {
+  role_id       Int
+  permission_id Int
+  created_at    DateTime?   @default(now()) @db.Timestamptz(6)
+  permissions   permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roles         roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([role_id, permission_id])
+}
+
+model roles {
+  id               Int                @id @default(autoincrement())
+  name             String             @unique @db.VarChar(50)
+  display_name     String?            @db.VarChar(100)
+  description      String?
+  status           Boolean?           @default(true)
+  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  role_permissions role_permissions[]
+  users            users[]
+}
+
+model shifts {
+  id                  Int                   @id @default(autoincrement())
+  branch_id           Int?
+  name                String                @db.VarChar(100)
+  start_time          DateTime              @db.Time(6)
+  end_time            DateTime              @db.Time(6)
+  description         String?
+  status              Boolean?              @default(true)
+  created_at          DateTime?             @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?             @default(now()) @db.Timestamptz(6)
+  device_membership   device_membership[]
+  device_shift_groups device_shift_groups[]
+  gym_branches        gym_branches?         @relation(fields: [branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users               users[]
+}
+
+model subscription_freezes {
+  id              Int           @id @default(autoincrement())
+  subscription_id Int
+  freeze_date     DateTime      @db.Timestamptz(6)
+  unfreeze_date   DateTime?     @db.Timestamptz(6)
+  days_frozen     Int?
+  reason          String?
+  created_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  subscriptions   subscriptions @relation(fields: [subscription_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([subscription_id], map: "idx_subscription_freezes_subscription_id")
+}
+
+model subscriptions {
+  id                   Int                    @id @default(autoincrement())
+  user_id              Int
+  package_id           Int
+  start_date           DateTime               @db.Date
+  end_date             DateTime               @db.Date
+  status               sub_status?            @default(active)
+  frozen_start_date    DateTime?              @db.Date
+  frozen_end_date      DateTime?              @db.Date
+  freeze_reason        String?
+  created_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  invoices             invoices[]
+  subscription_freezes subscription_freezes[]
+  packages             packages               @relation(fields: [package_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                users                  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status], map: "idx_subscriptions_status")
+  @@index([user_id], map: "idx_subscriptions_user")
+}
+
+model user_branch_access {
+  user_id      Int
+  branch_id    Int
+  created_at   DateTime?    @default(now()) @db.Timestamptz(6)
+  gym_branches gym_branches @relation(fields: [branch_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users        users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, branch_id])
+}
+
+model user_branches {
+  user_id                                Int
+  branch_id                              Int
+  assigned_at                            DateTime?    @default(now()) @db.Timestamptz(6)
+  assigned_by                            Int?
+  users_user_branches_assigned_byTousers users?       @relation("user_branches_assigned_byTousers", fields: [assigned_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  gym_branches                           gym_branches @relation(fields: [branch_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_user_branches_user_idTousers     users        @relation("user_branches_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, branch_id])
+}
+
+model users {
+  id                                                                       Int                          @id @default(autoincrement())
+  email                                                                    String                       @unique @db.VarChar(150)
+  password_hash                                                            String?                      @db.VarChar(255)
+  first_name                                                               String                       @db.VarChar(50)
+  last_name                                                                String?                      @db.VarChar(50)
+  phone                                                                    String?                      @db.VarChar(20)
+  role                                                                     user_role?                   @default(member)
+  home_branch_id                                                           Int?
+  member_type                                                              member_type?
+  university_code                                                          String?                      @db.VarChar(50)
+  sponsor_employee_code                                                    String?                      @db.VarChar(50)
+  relationship_type                                                        String?                      @db.VarChar(100)
+  dob                                                                      DateTime?                    @db.Date
+  gender                                                                   gender_type?
+  address                                                                  String?
+  emergency_contact_name                                                   String?                      @db.VarChar(100)
+  emergency_contact_phone                                                  String?                      @db.VarChar(20)
+  height_cm                                                                Decimal?                     @db.Decimal(5, 2)
+  weight_kg                                                                Decimal?                     @db.Decimal(5, 2)
+  blood_group                                                              String?                      @db.VarChar(5)
+  medical_history                                                          String?
+  profile_photo_url                                                        String?
+  is_active                                                                Boolean?                     @default(true)
+  created_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
+  updated_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
+  role_id                                                                  Int?
+  shift_id                                                                 Int?
+  attendance_logs                                                          attendance_logs[]
+  device_membership                                                        device_membership[]
+  diet_plans                                                               diet_plans[]
+  invoices                                                                 invoices[]
+  member_diet_assignments_member_diet_assignments_assigned_byTousers       member_diet_assignments[]    @relation("member_diet_assignments_assigned_byTousers")
+  member_diet_assignments_member_diet_assignments_user_idTousers           member_diet_assignments[]    @relation("member_diet_assignments_user_idTousers")
+  member_workout_assignments_member_workout_assignments_assigned_byTousers member_workout_assignments[] @relation("member_workout_assignments_assigned_byTousers")
+  member_workout_assignments_member_workout_assignments_user_idTousers     member_workout_assignments[] @relation("member_workout_assignments_user_idTousers")
+  subscriptions                                                            subscriptions[]
+  user_branch_access                                                       user_branch_access[]
+  user_branches_user_branches_assigned_byTousers                           user_branches[]              @relation("user_branches_assigned_byTousers")
+  user_branches_user_branches_user_idTousers                               user_branches[]              @relation("user_branches_user_idTousers")
+  gym_branches                                                             gym_branches?                @relation(fields: [home_branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  roles                                                                    roles?                       @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shifts                                                                   shifts?                      @relation(fields: [shift_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_plans                                                            workout_plans[]
+
+  @@index([home_branch_id], map: "idx_users_branch")
+  @@index([email], map: "idx_users_email")
+  @@index([member_type], map: "idx_users_member_type")
+  @@index([role], map: "idx_users_role")
+}
+
+model workout_plan_details {
+  id               Int              @id @default(autoincrement())
+  workout_plan_id  Int
+  exercise_id      Int
+  day_name         day_of_week
+  sets             Int?             @default(3)
+  reps             String?          @default("12") @db.VarChar(20)
+  rest_seconds     Int?             @default(60)
+  notes            String?
+  sort_order       Int?
+  exercise_library exercise_library @relation(fields: [exercise_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_plans    workout_plans    @relation(fields: [workout_plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model workout_plans {
+  id                         Int                          @id @default(autoincrement())
+  name                       String                       @db.VarChar(100)
+  creator_id                 Int?
+  difficulty_level           String?                      @db.VarChar(20)
+  status                     Boolean?                     @default(true)
+  priority                   Int?                         @default(0)
+  created_at                 DateTime?                    @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime?                    @default(now()) @db.Timestamptz(6)
+  member_workout_assignments member_workout_assignments[]
+  workout_plan_details       workout_plan_details[]
+  users                      users?                       @relation(fields: [creator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+enum day_of_week {
+  Monday
+  Tuesday
+  Wednesday
+  Thursday
+  Friday
+  Saturday
+  Sunday
+}
+
+enum gender_type {
+  Male
+  Female
+  Other
+}
+
+enum member_type {
+  Student
+  Employee
+  Relative
+}
+
+enum payment_method {
+  cash
+  card
+  upi
+  bank_transfer
+}
+
+enum sub_status {
+  active
+  frozen
+  expired
+  cancelled
+}
+
+enum unit_type {
+  g
+  ml
+  piece
+  cup
+}
+
+enum user_role {
+  super_admin
+  branch_manager
+  trainer
+  member
+}

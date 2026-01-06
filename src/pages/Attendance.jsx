@@ -131,27 +131,27 @@ const Attendance = () => {
                     <td>
                       <div className="d-flex flex-column">
                         <span className="fw-medium text-primary-light">
-                          {new Date(log.punch_time).toLocaleDateString("en-IN")}
+                          {new Date(log.punchTime).toLocaleDateString("en-IN")}
                         </span>
                         <span className="text-xs text-secondary-light">
-                          {new Date(log.punch_time).toLocaleTimeString("en-IN")}
+                          {new Date(log.punchTime).toLocaleTimeString("en-IN")}
                         </span>
                       </div>
                     </td>
                     <td>
                       <div className="d-flex align-items-center gap-2">
                         <span className="fw-medium">
-                          {log.first_name} {log.last_name}
+                          {log.firstName} {log.lastName}
                         </span>
                         <span className="badge bg-info-100 text-info-600 radius-4 text-xs">
-                          {log.member_type}
+                          {log.memberType}
                         </span>
                       </div>
                     </td>
-                    <td>{log.university_code}</td>
+                    <td>{log.universityCode}</td>
                     <td>
                       <div className="d-flex flex-column">
-                        <span>{log.device_name}</span>
+                        <span>{log.deviceName}</span>
                         <small className="text-secondary-light">
                           {log.location}
                         </small>
@@ -160,16 +160,16 @@ const Attendance = () => {
                     <td>
                       <span
                         className={`badge ${
-                          log.punch_type === "0" || log.punch_type === "CheckIn"
+                          log.punchType === "0" || log.punchType === "CheckIn"
                             ? "bg-success-100 text-success-600"
                             : "bg-neutral-100 text-neutral-600"
                         }`}
                       >
-                        {log.punch_type === "0"
+                        {log.punchType === "0"
                           ? "Check In"
-                          : log.punch_type === "1"
+                          : log.punchType === "1"
                           ? "Check Out"
-                          : log.punch_type}
+                          : log.punchType}
                       </span>
                     </td>
                   </tr>
