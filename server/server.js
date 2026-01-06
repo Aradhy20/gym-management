@@ -36,7 +36,13 @@ const PORT = process.env.PORT || 5000;
 app.use(helmet()); // Security headers
 app.use(cors({
     origin: function (origin, callback) {
-        const allowedOrigins = ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:5000'];
+        const allowedOrigins = [
+            'http://localhost:5173',
+            'http://localhost:3000',
+            'http://localhost:5000',
+            'http://admin.gym.tmu.ac.in',
+            'http://gym.tmu.ac.in'
+        ];
         if (process.env.CLIENT_URL) {
             allowedOrigins.push(process.env.CLIENT_URL);
             // Handle potential trailing slash in env var
