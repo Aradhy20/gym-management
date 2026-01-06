@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
-import axios from "axios";
+import apiClient from "../api/apiClient";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
 
@@ -33,19 +33,9 @@ const Biometrics = () => {
 
   const { user } = useAuth();
 
-  // Helper to get token
-  const getHeaders = () => ({
-    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
-  });
-
-  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
-
   const fetchDevices = async () => {
     try {
-      const res = await axios.get(
-        `${API_URL}/biometrics/devices`,
-        getHeaders()
-      );
+      const res = await apiClient.get("/biometrics/devices");
       if (res.data.success) {
         setDevices(res.data.data);
       }
@@ -69,7 +59,7 @@ const Biometrics = () => {
 
   const fetchShifts = async () => {
     try {
-      const res = await axios.get(`${API_URL}/shifts`, getHeaders());
+      const res = await apiClient.get("/shifts");
       if (res.data.success) {
         setShifts(res.data.data);
       }
@@ -80,7 +70,7 @@ const Biometrics = () => {
 
   const fetchBranches = async () => {
     try {
-      const res = await axios.get(`${API_URL}/branches`, getHeaders());
+      const res = await apiClient.get("/branches");
       if (res.data.success) {
         setBranches(res.data.data);
       }
@@ -98,11 +88,7 @@ const Biometrics = () => {
   const handleConfigGroup = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post(
-        `${API_URL}/biometrics/device-groups`,
-        configForm,
-        getHeaders()
-      );
+      const res = await apiClient.post("/biometrics/device-groups", configForm);
       if (res.data.success) {
         toast.success("Device group mapping configured");
         setShowConfigModal(false);
@@ -123,17 +109,12 @@ const Biometrics = () => {
     try {
       let res;
       if (isEditing) {
-        res = await axios.put(
-          `${API_URL}/biometrics/devices/${editDeviceId}`,
-          deviceForm,
-          getHeaders()
+        res = await apiClient.put(
+          `/biometrics/devices/${editDeviceId}`,
+          deviceForm
         );
       } else {
-        res = await axios.post(
-          `${API_URL}/biometrics/devices`,
-          deviceForm,
-          getHeaders()
-        );
+        res = await apiClient.post("/biometrics/devices", deviceForm);
       }
 
       if (res.data.success) {
@@ -188,11 +169,10 @@ const Biometrics = () => {
     e.preventDefault();
     try {
       const { userId, action, deviceId } = commandForm;
-      const res = await axios.post(
-        `${API_URL}/biometrics/users/${userId}/command`,
-        { action, deviceId: deviceId || undefined },
-        getHeaders()
-      );
+      const res = await apiClient.post(`/biometrics/users/${userId}/command`, {
+        action,
+        deviceId: deviceId || undefined,
+      });
       if (res.data.success) {
         toast.success(res.data.message || "Command executed");
         setShowCommandModal(false);
