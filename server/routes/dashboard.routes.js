@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const DashboardController = require('../controllers/DashboardController');
-const authenticate = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 
 /**
  * Dashboard Routes
@@ -11,7 +11,7 @@ const authenticate = require('../middleware/auth');
 // Get dashboard statistics
 router.get(
     '/stats',
-    authenticate,
+    protect,
     DashboardController.getStats
 );
 

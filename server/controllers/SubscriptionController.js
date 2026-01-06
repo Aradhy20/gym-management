@@ -415,6 +415,46 @@ class SubscriptionController {
                 }
             }, 'Subscription created and payment recorded successfully', 201);
 
+            // Hook: Trigger Biometric Sync (Access Granted)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+
+                // Get user code
+                const userCodeRes = await client.query('SELECT university_code FROM users WHERE id = $1', [memberId]);
+                const userCode = userCodeRes.rows[0]?.university_code || memberId.toString();
+
+                // Find Branch Devices
+                const bParams = [pkg.branch_id];
+                // Note: user home branch should effectively be same due to validation above, but pkg.branch_id is safer source of truth for access
+
+                const devices = await client.query(`
+                        SELECT bd.*, brd.branch_id as associated_branch_id 
+                        FROM biometric_devices bd
+                        JOIN branch_devices brd ON bd.id = brd.device_id
+                        WHERE brd.branch_id = $1 AND bd.is_active = true
+                `, bParams);
+
+                for (const dev of devices.rows) {
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'sync',
+                        userId: memberId,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: dev.associated_branch_id
+                    });
+                    // Also ensure unblock
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'unblock',
+                        userId: memberId,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: dev.associated_branch_id
+                    });
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (sub create):', e);
+            }
+
         } catch (err) {
             await client.query('ROLLBACK');
             if (err instanceof ValidationError || err instanceof ForbiddenError) {
@@ -576,6 +616,39 @@ class SubscriptionController {
                 newEndDate
             }, 'Subscription unfrozen successfully');
 
+            // Hook: Trigger Biometric Sync (Access Restored)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const userCodeRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [sub.user_id]);
+                const userCode = userCodeRes.rows[0]?.university_code || sub.user_id.toString();
+
+                const devices = await pool.query(`
+                        SELECT bd.*, brd.branch_id as associated_branch_id 
+                        FROM biometric_devices bd
+                        JOIN branch_devices brd ON bd.id = brd.device_id
+                        WHERE brd.branch_id = $1 AND bd.is_active = true
+                `, [sub.branch_id]);
+
+                for (const dev of devices.rows) {
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'sync', // Updates expiry date
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: dev.associated_branch_id
+                    });
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'unblock',
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: dev.associated_branch_id
+                    });
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (unfreeze):', e);
+            }
+
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
                 return error(res, err.message, err.statusCode);
@@ -695,6 +768,39 @@ class SubscriptionController {
                 amount: finalAmount,
                 createdAt: newSubscription.created_at,
             }, 'Subscription renewed successfully', 201);
+
+            // Hook: Trigger Biometric Sync (Access Extended)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const userCodeRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [sub.user_id]);
+                const userCode = userCodeRes.rows[0]?.university_code || sub.user_id.toString();
+
+                const devices = await pool.query(`
+                        SELECT bd.*, brd.branch_id as associated_branch_id 
+                        FROM biometric_devices bd
+                        JOIN branch_devices brd ON bd.id = brd.device_id
+                        WHERE brd.branch_id = $1 AND bd.is_active = true
+                `, [sub.branch_id]);
+
+                for (const dev of devices.rows) {
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'sync', // New expiry date
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: dev.associated_branch_id
+                    });
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'unblock',
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: dev.associated_branch_id
+                    });
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (renew):', e);
+            }
 
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {

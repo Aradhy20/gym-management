@@ -98,7 +98,7 @@ const GymDashboard = () => {
                 )}
               </div>
             </div>
-            {/* Image column removed */}\n
+            {/* Image column removed */}
           </div>
         </div>
       </div>
@@ -325,7 +325,10 @@ const GymDashboard = () => {
                 </div>
                 <div className="card-body p-24">
                   {stats?.recentActivities?.length > 0 ? (
-                    <div className="max-h-360-px overflow-y-auto scroll-sm">
+                    <div
+                      className="overflow-y-auto scroll-sm"
+                      style={{ maxHeight: "260px" }}
+                    >
                       {stats.recentActivities.map((activity, index) => (
                         <div
                           key={activity.id}

@@ -959,7 +959,7 @@ const MasterLayout = ({ children }) => {
               <ul className="sidebar-submenu">
                 <li>
                   <NavLink
-                    to="/sign-in"
+                    to="/login"
                     className={(navData) =>
                       navData.isActive ? "active-page" : ""
                     }

@@ -106,7 +106,7 @@ class DashboardController {
                     FROM users u
                     WHERE u.role = 'member' ${branchFilter}
                     ORDER BY u.created_at DESC
-                    LIMIT 10
+                    LIMIT 15
                 `, queryParams);
             } catch (err) {
                 console.error('Recent activities error:', err);

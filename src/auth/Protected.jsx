@@ -8,8 +8,8 @@ export default function Protected({ perms = [], children }) {
   // Until profile is loaded, avoid flashing/open routes
   if (!loadedProfile) return null;
 
-  if (!token) return <Navigate to="/sign-in" replace />;
+  if (!token) return <Navigate to="/login" replace />;
 
-  const ok = isAdmin || perms.every(p => hasPerm(p));
+  const ok = isAdmin || perms.every((p) => hasPerm(p));
   return ok ? children : <Navigate to="/access-denied" replace />;
 }

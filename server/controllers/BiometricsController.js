@@ -101,7 +101,7 @@ class BiometricsController {
             }
 
             const result = await pool.query(
-                `SELECT id, device_name, device_type, location, branch_id, is_active, created_at
+                `SELECT id, device_name, device_type, location, branch_id, is_active, created_at, serial_number, ip_address, port, username, password
          FROM biometric_devices
          ${whereClause}
          ORDER BY created_at DESC`,
@@ -116,6 +116,14 @@ class BiometricsController {
                 branchId: dev.branch_id,
                 isActive: dev.is_active,
                 createdAt: dev.created_at,
+                serialNumber: dev.serial_number,
+                ipAddress: dev.ip_address,
+                port: dev.port,
+                username: dev.username,
+                // password: dev.password // Security: typically don't send back password. If needed for edit, maybe send empty or handle carefully. 
+                // For now, let's send it as requested for the edit form pre-fill, although discouraged in prod.
+                // Or better, don't send it, and if left empty in form, don't update it in backend.
+                // Let's verify frontend logic first. Frontend sets password: "". Ideally we shouldn't send it.
             })));
 
         } catch (err) {
@@ -130,7 +138,7 @@ class BiometricsController {
      */
     static async registerDevice(req, res) {
         try {
-            const { deviceName, deviceType, location, branchId } = req.body;
+            const { deviceName, deviceType, location, branchId, serialNumber, ipAddress, port, username, password } = req.body;
 
             if (!deviceName || !deviceType) {
                 throw new ValidationError('Device name and type are required');
@@ -146,14 +154,39 @@ class BiometricsController {
                 throw new ValidationError('Branch ID is required for Admins with global access');
             }
 
+            // Check if branch already has a device
+            const existing = await pool.query('SELECT id FROM biometric_devices WHERE branch_id = $1', [targetBranchId]);
+            if (existing.rows.length > 0) {
+                throw new ValidationError('This branch already has a registered biometric device');
+            }
+
             const result = await pool.query(
-                `INSERT INTO biometric_devices (device_name, device_type, location, branch_id, is_active)
-         VALUES ($1, $2, $3, $4, true)
-         RETURNING id, device_name, device_type, location, branch_id, is_active, created_at`,
-                [deviceName, deviceType, location || null, targetBranchId]
+                `INSERT INTO biometric_devices (
+                    device_name, device_type, location, branch_id, is_active, 
+                    serial_number, ip_address, port, username, password
+                )
+                 VALUES ($1, $2, $3, $4, true, $5, $6, $7, $8, $9)
+                 RETURNING id, device_name, device_type, location, branch_id, is_active, created_at, serial_number, ip_address, port`,
+                [
+                    deviceName,
+                    deviceType,
+                    location || null,
+                    targetBranchId,
+                    serialNumber || null,
+                    ipAddress || null,
+                    port || 4370,
+                    username || null,
+                    password || null
+                ]
             );
 
             const device = result.rows[0];
+
+            // Add to branch_devices (M:N)
+            await pool.query(
+                `INSERT INTO branch_devices (branch_id, device_id, is_primary) VALUES ($1, $2, true)`,
+                [targetBranchId, device.id]
+            );
 
             return success(res, {
                 id: device.id,
@@ -163,6 +196,7 @@ class BiometricsController {
                 branchId: device.branch_id,
                 isActive: device.is_active,
                 createdAt: device.created_at,
+                serialNumber: device.serial_number
             }, 'Device registered successfully', 201);
 
         } catch (err) {
@@ -171,6 +205,82 @@ class BiometricsController {
             }
             console.error('Register device error:', err);
             return error(res, 'Failed to register device');
+        }
+    }
+
+    /**
+     * Update biometric device
+     * PUT /api/biometrics/devices/:id
+     */
+    static async updateDevice(req, res) {
+        try {
+            const { id } = req.params;
+            const { deviceName, deviceType, location, branchId, serialNumber, ipAddress, port, username, password } = req.body;
+
+            // Check if device exists
+            const existing = await pool.query('SELECT * FROM biometric_devices WHERE id = $1', [id]);
+            if (existing.rows.length === 0) {
+                throw new NotFoundError('Device not found');
+            }
+
+            const device = existing.rows[0];
+
+            // Permission check
+            const canAccessAll = req.user.permissions.includes('data.access_all');
+            if (!canAccessAll && req.user.home_branch_id !== device.branch_id) {
+                throw new ForbiddenError('Access denied');
+            }
+
+            // Update fields
+            const result = await pool.query(
+                `UPDATE biometric_devices SET
+                    device_name = COALESCE($1, device_name),
+                    device_type = COALESCE($2, device_type),
+                    location = COALESCE($3, location),
+                    branch_id = COALESCE($4, branch_id),
+                    serial_number = COALESCE($5, serial_number),
+                    ip_address = COALESCE($6, ip_address),
+                    port = COALESCE($7, port),
+                    username = COALESCE($8, username),
+                    password = COALESCE($9, password),
+                    updated_at = CURRENT_TIMESTAMP
+                 WHERE id = $10
+                 RETURNING *`,
+                [
+                    deviceName,
+                    deviceType,
+                    location,
+                    branchId,
+                    serialNumber,
+                    ipAddress,
+                    port,
+                    username,
+                    password,
+                    id
+                ]
+            );
+
+            const updatedDevice = result.rows[0];
+
+            return success(res, {
+                id: updatedDevice.id,
+                deviceName: updatedDevice.device_name,
+                deviceType: updatedDevice.device_type,
+                location: updatedDevice.location,
+                branchId: updatedDevice.branch_id,
+                isActive: updatedDevice.is_active,
+                serialNumber: updatedDevice.serial_number,
+                ipAddress: updatedDevice.ip_address,
+                port: updatedDevice.port,
+                updatedAt: updatedDevice.updated_at
+            }, 'Device updated successfully');
+
+        } catch (err) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Update device error:', err);
+            return error(res, 'Failed to update device');
         }
     }
 
@@ -515,6 +625,218 @@ class BiometricsController {
         } catch (err) {
             console.error('Get daily report error:', err);
             return error(res, 'Failed to generate daily report');
+        }
+    }
+
+    /**
+     * Sync user to device (SOAP)
+     * POST /api/biometrics/sync-user/:userId
+     */
+    static async syncUser(req, res) {
+        try {
+            const { userId } = req.params;
+            const { deviceId } = req.body; // Optional: sync to specific device or all
+
+            // Fetch user details
+            const userRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+            if (userRes.rows.length === 0) throw new NotFoundError('User not found');
+            const user = userRes.rows[0];
+
+            // Construct user object for SOAP
+            const soapUser = {
+                employeeCode: user.university_code
+                    || (user.sponsor_employee_code ? `${user.sponsor_employee_code}-${user.id}` : user.id.toString()),
+                name: `${user.first_name} ${user.last_name}`,
+                expiryFrom: new Date().toISOString().split('T')[0], // Today
+                expiryTo: '2099-12-31', // Default future date, logic should be smarter based on subscription
+                groupId: user.shift_id || 1, // Use shift_id as group_id or map it
+                photoBase64: user.profile_photo_url || '' // This implies URL is base64 or we need to fetch it? Assuming base64 for now per user constraints
+            };
+
+            // Fetch active subscription for expiry
+            const subRes = await pool.query(
+                `SELECT end_date FROM subscriptions WHERE user_id = $1 AND status = 'active' ORDER BY end_date DESC LIMIT 1`,
+                [userId]
+            );
+            if (subRes.rows.length > 0) {
+                soapUser.expiryTo = subRes.rows[0].end_date.toISOString().split('T')[0];
+            }
+
+            // M:N Device Sync
+            // 1. Get all branches for user (Home + Assigned)
+            const branchRes = await pool.query(`
+                SELECT branch_id FROM user_branches WHERE user_id = $1
+                UNION
+                SELECT home_branch_id FROM users WHERE id = $1
+            `, [userId]);
+
+            const branchIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
+
+            if (branchIds.length === 0) {
+                return error(res, 'User has no assigned branches');
+            }
+
+            // 2. Get all devices in these branches
+            const devices = await pool.query(`
+                SELECT bd.* FROM biometric_devices bd
+                JOIN branch_devices brd ON bd.id = brd.device_id
+                WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
+            `, [branchIds]);
+
+            if (devices.rows.length === 0) {
+                return success(res, [], 'No active devices found for user branches');
+            }
+
+            const SoapClient = require('../utils/soapClient');
+            const results = [];
+
+            // 3. Sync to ALL devices
+            // 3. Sync to ALL devices
+            for (const dev of devices.rows) {
+                try {
+                    // Resolve Group ID for this specific device & user's shift
+                    const groupRes = await pool.query(
+                        'SELECT group_id FROM device_shift_groups WHERE device_id = $1 AND shift_id = $2',
+                        [dev.id, user.shift_id]
+                    );
+
+                    let resolvedGroupId = 1; // Default
+                    if (groupRes.rows.length > 0) {
+                        resolvedGroupId = groupRes.rows[0].group_id;
+                    }
+
+                    // Update device_membership with the resolved group and shift
+                    await pool.query(
+                        `INSERT INTO device_membership (user_id, device_id, group_id, shift_id, last_synced_at)
+                         VALUES ($1, $2, $3, $4, NOW())
+                         ON CONFLICT (user_id, device_id) 
+                         DO UPDATE SET group_id = $3, shift_id = $4, last_synced_at = NOW()`,
+                        [userId, dev.id, resolvedGroupId, user.shift_id]
+                    );
+
+                    // Use resolved group ID for SOAP
+                    const deviceSpecificUser = {
+                        ...soapUser,
+                        groupId: resolvedGroupId,
+                        // Ensure we pass card number if available, but for now it might be in user object or empty
+                    };
+
+                    const xml = SoapClient.createAddEmployeeBody(deviceSpecificUser, dev);
+                    const result = await SoapClient.sendRequest(dev.ip_address, dev.port, 'http://tempuri.org/AddEmployeeByCompanyShortName', xml);
+                    results.push({ device: dev.device_name, success: true, msg: result.message, groupId: resolvedGroupId });
+                } catch (e) {
+                    results.push({ device: dev.device_name, success: false, error: e.message });
+                }
+            }
+
+            return success(res, results, 'Sync completed for all applicable devices');
+
+        } catch (err) {
+            if (err instanceof NotFoundError) return error(res, err.message, err.statusCode);
+            console.error('Sync user error:', err);
+            return error(res, 'Failed to sync user');
+        }
+    }
+
+    /**
+     * Block/Unblock user (SOAP) - Immediate Action
+     * POST /api/biometrics/users/:userId/command
+     */
+    static async commandUser(req, res) {
+        try {
+            const { userId } = req.params;
+            const { action, deviceId } = req.body; // action: 'block' | 'unblock'
+
+            if (!['block', 'unblock', 'sync'].includes(action)) {
+                throw new ValidationError('Invalid action');
+            }
+
+            // Enqueue via Service
+            const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+
+            // Get user code
+            const userRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [userId]);
+            if (userRes.rows.length === 0) throw new NotFoundError('User not found');
+            const userCode = userRes.rows[0].university_code;
+
+            // Find devices (M:N)
+            let devices = [];
+            if (deviceId) {
+                const d = await pool.query('SELECT * FROM biometric_devices WHERE id = $1', [deviceId]);
+                if (d.rows.length > 0) devices = d.rows;
+            } else {
+                // Get all branches for user
+                const branchRes = await pool.query(`
+                    SELECT branch_id FROM user_branches WHERE user_id = $1
+                    UNION
+                    SELECT home_branch_id FROM users WHERE id = $1
+                 `, [userId]);
+                const branchIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
+
+                // Get devices
+                if (branchIds.length > 0) {
+                    const d = await pool.query(`
+                        SELECT bd.*, brd.branch_id as associated_branch_id 
+                        FROM biometric_devices bd
+                        JOIN branch_devices brd ON bd.id = brd.device_id
+                        WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
+                     `, [branchIds]);
+                    devices = d.rows;
+                }
+            }
+
+            if (devices.length === 0) {
+                return error(res, 'No target devices found');
+            }
+
+            console.log(`[Command] Processing '${action}' for User ${userCode} found ${devices.length} devices`);
+
+            for (const dev of devices) {
+                console.log(`[Command] Enqueuing for device ${dev.id} (${dev.ip_address})`);
+                SubscriptionEnforcementService.enqueue({
+                    type: action,
+                    userId,
+                    userCode,
+                    deviceId: dev.id,
+                    branchId: dev.associated_branch_id || dev.branch_id // Fallback
+                });
+            }
+
+            return success(res, { queued: true }, `Command '${action}' queued for ${devices.length} devices`);
+
+        } catch (err) {
+            console.error('Command user error:', err);
+            return error(res, 'Failed to queue command');
+        }
+    }
+    /**
+     * Configure Device-Shift-Group Mapping
+     * POST /api/biometrics/device-groups
+     */
+    static async configureDeviceGroup(req, res) {
+        try {
+            const { deviceId, shiftId, groupId } = req.body;
+
+            if (!deviceId || !shiftId || !groupId) {
+                throw new ValidationError('Device ID, Shift ID, and Group ID are required');
+            }
+
+            // Permission: strictly super admin or manage settings
+            // Handled by route permission check
+
+            await pool.query(
+                `INSERT INTO device_shift_groups (device_id, shift_id, group_id)
+                 VALUES ($1, $2, $3)
+                 ON CONFLICT (device_id, shift_id) 
+                 DO UPDATE SET group_id = $3, is_active = true`,
+                [deviceId, shiftId, groupId]
+            );
+
+            return success(res, { deviceId, shiftId, groupId }, 'Device group mapping configured');
+
+        } catch (err) {
+            console.error('Configure device group error:', err);
+            return error(res, 'Failed to configure device group');
         }
     }
 }

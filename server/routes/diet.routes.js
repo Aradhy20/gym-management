@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const DietController = require('../controllers/DietController');
-const authMiddleware = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(authMiddleware);
+router.use(protect);
 
 // Food library
 router.get('/foods', can('diet.read'), DietController.getAllFoods);

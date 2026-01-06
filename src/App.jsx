@@ -17,6 +17,9 @@ import PackageList from "./pages/gym/PackageList";
 import SubscriptionList from "./pages/gym/SubscriptionList";
 import InvoiceList from "./pages/gym/InvoiceList";
 import GymInvoice from "./pages/gym/GymInvoice";
+import Biometrics from "./pages/Biometrics";
+import Attendance from "./pages/Attendance";
+import Shifts from "./pages/Shifts";
 
 // RBAC Pages
 import RolesPage from "./pages/rbac/RolesPage";
@@ -157,6 +160,39 @@ function App() {
               <ProtectedRoute allowedPermissions={["invoice.read"]}>
                 <GymLayout>
                   <GymInvoice />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Gym Operations */}
+          <Route
+            path="/shifts"
+            element={
+              <ProtectedRoute allowedPermissions={["shift.manage"]}>
+                <GymLayout>
+                  <Shifts />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/biometrics"
+            element={
+              <ProtectedRoute allowedPermissions={["biometric.manage"]}>
+                <GymLayout>
+                  <Biometrics />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/attendance"
+            element={
+              <ProtectedRoute allowedPermissions={["biometric.manage"]}>
+                <GymLayout>
+                  <Attendance />
                 </GymLayout>
               </ProtectedRoute>
             }

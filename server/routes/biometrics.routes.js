@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const BiometricsController = require('../controllers/BiometricsController');
-const authMiddleware = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(authMiddleware);
+router.use(protect);
 
 // Device sync (mock ESSL)
 router.post('/sync', can('biometric.sync'), BiometricsController.syncDevice);
@@ -13,10 +13,14 @@ router.post('/sync', can('biometric.sync'), BiometricsController.syncDevice);
 // Device management
 router.get('/devices', can('biometric.read'), BiometricsController.getDevices);
 router.post('/devices', can('biometric.create'), BiometricsController.registerDevice);
+router.put('/devices/:id', can('biometric.create'), BiometricsController.updateDevice); // Re-using create permission or add biometric.update
+router.post('/device-groups', can('biometric.create'), BiometricsController.configureDeviceGroup);
 
 // Block/Unblock users
 router.post('/users/:userId/block', can('biometric.block'), BiometricsController.blockUser);
 router.post('/users/:userId/unblock', can('biometric.block'), BiometricsController.unblockUser);
+router.post('/users/:userId/command', can('biometric.block'), BiometricsController.commandUser);
+router.post('/sync-user/:userId', can('biometric.sync'), BiometricsController.syncUser);
 router.get('/users/:userId/status', can('biometric.read'), BiometricsController.getUserStatus);
 
 // Logs

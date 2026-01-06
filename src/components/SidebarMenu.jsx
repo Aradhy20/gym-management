@@ -142,6 +142,27 @@ const menuData = [
       },
     ],
   },
+  {
+    label: "Gym Operations",
+    icon: "solar:settings-bold",
+    children: [
+      {
+        label: "Shifts",
+        to: "/shifts",
+        permissions: ["shift.manage"],
+      },
+      {
+        label: "Biometrics",
+        to: "/biometrics",
+        permissions: ["biometric.manage"],
+      },
+      {
+        label: "Attendance",
+        to: "/attendance",
+        permissions: ["biometric.manage"], // Or create new attendance.* perm
+      },
+    ],
+  },
 ];
 
 export default function SidebarMenu() {

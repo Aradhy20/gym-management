@@ -155,6 +155,48 @@ class EmployeeController {
                 );
             }
 
+            // Hook: Trigger Biometric Sync (Add)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const branchRes = await pool.query(`
+                    SELECT branch_id FROM user_branches WHERE user_id = $1
+                    UNION
+                    SELECT home_branch_id FROM users WHERE id = $1
+                `, [user.id]);
+                const bIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
+
+                if (bIds.length > 0) {
+                    const devices = await pool.query(`
+                        SELECT bd.*, brd.branch_id as associated_branch_id 
+                        FROM biometric_devices bd
+                        JOIN branch_devices brd ON bd.id = brd.device_id
+                        WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
+                    `, [bIds]);
+
+                    for (const dev of devices.rows) {
+                        SubscriptionEnforcementService.enqueue({
+                            type: isActive ? 'sync' : 'block',
+                            userId: user.id,
+                            userCode: user.university_code || user.id.toString(),
+                            deviceId: dev.id,
+                            branchId: dev.associated_branch_id
+                        });
+
+                        if (!isActive) {
+                            SubscriptionEnforcementService.enqueue({
+                                type: 'block',
+                                userId: user.id,
+                                userCode: user.university_code || user.id.toString(),
+                                deviceId: dev.id,
+                                branchId: dev.associated_branch_id
+                            });
+                        }
+                    }
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (create):', e);
+            }
+
             return success(res, user, 'Employee created successfully', 201);
 
         } catch (err) {
@@ -306,6 +348,56 @@ class EmployeeController {
                     `INSERT INTO user_branch_access (user_id, branch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
                     [id, homeBranchId]
                 );
+            }
+
+            // Hook: Biometric Sync on Update
+            try {
+                const shouldSync = (firstName || lastName || homeBranchId || roleId || (Array.isArray(branchIds) && branchIds.length > 0));
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+
+                const branchRes = await pool.query(`
+                    SELECT branch_id FROM user_branches WHERE user_id = $1
+                    UNION
+                    SELECT home_branch_id FROM users WHERE id = $1
+                `, [id]);
+                const bIds = branchRes.rows.filter(r => r.branch_id).map(r => r.branch_id);
+
+                const userCodeRes = await pool.query('SELECT university_code FROM users WHERE id = $1', [id]);
+                const userCode = userCodeRes.rows[0]?.university_code || id.toString();
+
+                if (bIds.length > 0) {
+                    const devices = await pool.query(`
+                        SELECT bd.*, brd.branch_id as associated_branch_id 
+                        FROM biometric_devices bd
+                        JOIN branch_devices brd ON bd.id = brd.device_id
+                        WHERE brd.branch_id = ANY($1::int[]) AND bd.is_active = true
+                    `, [bIds]);
+
+                    for (const dev of devices.rows) {
+                        if (shouldSync && isActive !== false) {
+                            SubscriptionEnforcementService.enqueue({
+                                type: 'sync',
+                                userId: id,
+                                userCode: userCode,
+                                deviceId: dev.id,
+                                branchId: dev.associated_branch_id
+                            });
+                        }
+
+                        if (isActive !== undefined) {
+                            const action = (isActive === 'true' || isActive === true) ? 'unblock' : 'block';
+                            SubscriptionEnforcementService.enqueue({
+                                type: action,
+                                userId: id,
+                                userCode: userCode,
+                                deviceId: dev.id,
+                                branchId: dev.associated_branch_id
+                            });
+                        }
+                    }
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (update):', e);
             }
 
             if (updates.length === 0 && (!Array.isArray(branchIds) || branchIds.length === 0)) {

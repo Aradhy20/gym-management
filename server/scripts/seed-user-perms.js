@@ -66,7 +66,11 @@ const rawData = [
     { role: "super_admin", resource: "employee", action: "read" },
     { role: "super_admin", resource: "employee", action: "update" },
     { role: "super_admin", resource: "employee", action: "delete" },
-    { role: "member", resource: "attendance", action: "read" }
+    { role: "member", resource: "attendance", action: "read" },
+    // New Permissions for Shift and Biometric Control
+    { role: "super_admin", resource: "shift", action: "manage" },
+    { role: "super_admin", resource: "biometric", action: "sync" },
+    { role: "super_admin", resource: "biometric", action: "block" }
 ];
 
 async function seedPermissions() {

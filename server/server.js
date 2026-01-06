@@ -85,7 +85,24 @@ app.use('/api/workout', workoutRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/rbac', require('./routes/rbac.routes'));
 app.use('/api/validation', require('./routes/validation.routes'));
+app.use('/api/shifts', require('./routes/shift.routes'));
+app.use('/api/attendance', require('./routes/attendance.routes'));
 
+// Initialize Subscription Service (Nightly Job)
+const SubscriptionEnforcementService = require('./services/SubscriptionEnforcementService');
+SubscriptionEnforcementService.init();
+
+// Initialize Attendance Polling (Every 5 Minutes)
+const cron = require('node-cron');
+const AttendanceService = require('./services/AttendanceService');
+cron.schedule('*/5 * * * *', async () => {
+    try {
+        console.log('[Cron] Starting scheduled attendance sync...');
+        await AttendanceService.syncAllDevices();
+    } catch (e) {
+        console.error('[Cron] Attendance sync failed:', e);
+    }
+});
 
 // 404 handler
 app.use((req, res) => {

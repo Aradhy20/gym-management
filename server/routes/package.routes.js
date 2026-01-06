@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const PackageController = require('../controllers/PackageController');
-const authMiddleware = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(authMiddleware);
+router.use(protect);
 
 // Get all packages
 router.get('/', can('package.read'), PackageController.getAll);

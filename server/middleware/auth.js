@@ -64,4 +64,20 @@ const authMiddleware = async (req, res, next) => {
     }
 };
 
-module.exports = authMiddleware;
+/**
+ * Authorize middleware - checks user role
+ * @param  {...string} roles - Allowed roles
+ */
+const authorize = (...roles) => {
+    return (req, res, next) => {
+        if (!req.user || !roles.includes(req.user.role)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Not authorized to access this route',
+            });
+        }
+        next();
+    };
+};
+
+module.exports = { protect: authMiddleware, authorize };

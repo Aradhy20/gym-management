@@ -5,7 +5,7 @@ export default function RequireAuth({ children, roles = [], perms = [], keys = [
   const { token, loadedProfile, hasAnyRole, hasPerm, can, isAdmin } = useAuth();
   const location = useLocation();
 
-  if (!token) return <Navigate to="/sign-in" replace state={{ from: location }} />;
+  if (!token) return <Navigate to="/login" replace state={{ from: location }} />;
   if (!loadedProfile) return null; // or a loader
 
   if (isAdmin) return children; // superuser bypass
