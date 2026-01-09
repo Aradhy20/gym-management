@@ -145,53 +145,55 @@ const InvoiceList = () => {
       </div>
 
       {/* Stats Widgets */}
-      <div className="row mb-24">
-        <div className="col-xxl-3 col-sm-6">
-          <div className="card h-100 p-20 radius-12 p-3">
-            <div className="d-flex align-items-center gap-3">
-              <span className="mb-0 w-48-px h-48-px rounded-circle flex-shrink-0 d-flex justify-content-center align-items-center bg-primary-600 text-white text-2xl">
-                <Icon icon="mingcute:currency-rupee-2-line" />
-              </span>
-              <div>
-                <span className="mb-1 text-secondary-light text-sm">
-                  Today's Earnings
+      {user?.role !== "member" && (
+        <div className="row mb-24">
+          <div className="col-xxl-3 col-sm-6">
+            <div className="card h-100 p-20 radius-12 p-3">
+              <div className="d-flex align-items-center gap-3">
+                <span className="mb-0 w-48-px h-48-px rounded-circle flex-shrink-0 d-flex justify-content-center align-items-center bg-primary-600 text-white text-2xl">
+                  <Icon icon="mingcute:currency-rupee-2-line" />
                 </span>
-                <h6 className="mb-0">{formatCurrency(stats.today)}</h6>
+                <div>
+                  <span className="mb-1 text-secondary-light text-sm">
+                    Today's Earnings
+                  </span>
+                  <h6 className="mb-0">{formatCurrency(stats.today)}</h6>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="col-xxl-3 col-sm-6">
+            <div className="card h-100 p-20 radius-12 p-3">
+              <div className="d-flex align-items-center gap-3">
+                <span className="mb-0 w-48-px h-48-px rounded-circle flex-shrink-0 d-flex justify-content-center align-items-center bg-success-600 text-white text-2xl">
+                  <Icon icon="mingcute:calendar-week-line" />
+                </span>
+                <div>
+                  <span className="mb-1 text-secondary-light text-sm">
+                    This Week Earnings
+                  </span>
+                  <h6 className="mb-0">{formatCurrency(stats.week)}</h6>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="col-xxl-3 col-sm-6">
+            <div className="card h-100 p-20 radius-12 p-3">
+              <div className="d-flex align-items-center gap-3">
+                <span className="mb-0 w-48-px h-48-px rounded-circle flex-shrink-0 d-flex justify-content-center align-items-center bg-warning-600 text-white text-2xl">
+                  <Icon icon="mingcute:calendar-month-line" />
+                </span>
+                <div>
+                  <span className="mb-1 text-secondary-light text-sm">
+                    This Month Earnings
+                  </span>
+                  <h6 className="mb-0">{formatCurrency(stats.month)}</h6>
+                </div>
               </div>
             </div>
           </div>
         </div>
-        <div className="col-xxl-3 col-sm-6">
-          <div className="card h-100 p-20 radius-12 p-3">
-            <div className="d-flex align-items-center gap-3">
-              <span className="mb-0 w-48-px h-48-px rounded-circle flex-shrink-0 d-flex justify-content-center align-items-center bg-success-600 text-white text-2xl">
-                <Icon icon="mingcute:calendar-week-line" />
-              </span>
-              <div>
-                <span className="mb-1 text-secondary-light text-sm">
-                  This Week Earnings
-                </span>
-                <h6 className="mb-0">{formatCurrency(stats.week)}</h6>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="col-xxl-3 col-sm-6">
-          <div className="card h-100 p-20 radius-12 p-3">
-            <div className="d-flex align-items-center gap-3">
-              <span className="mb-0 w-48-px h-48-px rounded-circle flex-shrink-0 d-flex justify-content-center align-items-center bg-warning-600 text-white text-2xl">
-                <Icon icon="mingcute:calendar-month-line" />
-              </span>
-              <div>
-                <span className="mb-1 text-secondary-light text-sm">
-                  This Month Earnings
-                </span>
-                <h6 className="mb-0">{formatCurrency(stats.month)}</h6>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      )}
 
       <div className="card basic-data-table">
         <div className="card-header">

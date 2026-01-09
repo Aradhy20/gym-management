@@ -512,7 +512,7 @@ const SubscriptionList = () => {
                       <th>Days Left</th>
                       <th>Status</th>
                       <th>Amount</th>
-                      <th>Actions</th>
+                      {user?.role !== "member" && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -543,64 +543,66 @@ const SubscriptionList = () => {
                             <td>{getStatusBadge(sub.status, sub.endDate)}</td>
                             <td>{formatCurrency(sub.price)}</td>
                             <td>
-                              <div className="d-flex gap-2">
-                                {/* View Invoice Button */}
-                                {sub.invoiceId && (
-                                  <button
-                                    className="btn btn-sm btn-outline-primary"
-                                    onClick={() =>
-                                      navigate(`/invoices/${sub.invoiceId}`)
-                                    }
-                                    title="View Invoice"
-                                  >
-                                    <Icon icon="solar:document-text-bold" />
-                                  </button>
-                                )}
+                              {user?.role !== "member" && (
+                                <div className="d-flex gap-2">
+                                  {/* View Invoice Button */}
+                                  {sub.invoiceId && (
+                                    <button
+                                      className="btn btn-sm btn-outline-primary"
+                                      onClick={() =>
+                                        navigate(`/invoices/${sub.invoiceId}`)
+                                      }
+                                      title="View Invoice"
+                                    >
+                                      <Icon icon="solar:document-text-bold" />
+                                    </button>
+                                  )}
 
-                                {/* Renew Button */}
-                                {(sub.status === "active" ||
-                                  sub.status === "expired") && (
-                                  <button
-                                    className="btn btn-sm btn-outline-success"
-                                    onClick={() => openRenewModal(sub)}
-                                    title="Renew"
-                                  >
-                                    <Icon icon="solar:refresh-bold" />
-                                  </button>
-                                )}
+                                  {/* Renew Button */}
+                                  {(sub.status === "active" ||
+                                    sub.status === "expired") && (
+                                    <button
+                                      className="btn btn-sm btn-outline-success"
+                                      onClick={() => openRenewModal(sub)}
+                                      title="Renew"
+                                    >
+                                      <Icon icon="solar:refresh-bold" />
+                                    </button>
+                                  )}
 
-                                {/* Freeze/Unfreeze Button */}
-                                {sub.status === "active" && (
-                                  <button
-                                    className="btn btn-sm btn-outline-warning"
-                                    onClick={() => openFreezeModal(sub)}
-                                    title="Freeze"
-                                  >
-                                    <Icon icon="solar:pause-bold" />
-                                  </button>
-                                )}
-                                {sub.status === "frozen" && (
-                                  <button
-                                    className="btn btn-sm btn-outline-info"
-                                    onClick={() => handleUnfreeze(sub)}
-                                    title="Unfreeze"
-                                  >
-                                    <Icon icon="solar:play-bold" />
-                                  </button>
-                                )}
+                                  {/* Freeze/Unfreeze Button */}
+                                  {sub.status === "active" && (
+                                    <button
+                                      className="btn btn-sm btn-outline-warning"
+                                      onClick={() => openFreezeModal(sub)}
+                                      title="Freeze"
+                                    >
+                                      <Icon icon="solar:pause-bold" />
+                                    </button>
+                                  )}
+                                  {sub.status === "frozen" && (
+                                    <button
+                                      className="btn btn-sm btn-outline-info"
+                                      onClick={() => handleUnfreeze(sub)}
+                                      title="Unfreeze"
+                                    >
+                                      <Icon icon="solar:play-bold" />
+                                    </button>
+                                  )}
 
-                                {/* Cancel Button */}
-                                {(sub.status === "active" ||
-                                  sub.status === "frozen") && (
-                                  <button
-                                    className="btn btn-sm btn-outline-danger"
-                                    onClick={() => openCancelModal(sub)}
-                                    title="Cancel"
-                                  >
-                                    <Icon icon="solar:close-circle-bold" />
-                                  </button>
-                                )}
-                              </div>
+                                  {/* Cancel Button */}
+                                  {(sub.status === "active" ||
+                                    sub.status === "frozen") && (
+                                    <button
+                                      className="btn btn-sm btn-outline-danger"
+                                      onClick={() => openCancelModal(sub)}
+                                      title="Cancel"
+                                    >
+                                      <Icon icon="solar:close-circle-bold" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </td>
                           </tr>
                         );

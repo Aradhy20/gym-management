@@ -21,20 +21,26 @@ class SubscriptionController {
 
             const skip = (page - 1) * limit;
 
+            console.log('DEBUG SubscriptionController: user:', req.user.id, 'role:', req.user.role, 'branch:', req.user.home_branch_id);
+
             // Build where clause
             const where = {};
 
             // Multi-gym/Member filtering
             if (req.user.role === 'member') {
                 where.user_id = req.user.id;
-            } else if (req.user.role !== 'super_admin') {
-                where.packages = { branch_id: req.user.home_branch_id };
-            } else if (branchId) {
-                where.packages = { branch_id: parseInt(branchId) };
+            } else {
+                if (req.user.role !== 'super_admin') {
+                    where.packages = { branch_id: req.user.home_branch_id };
+                } else if (branchId) {
+                    where.packages = { branch_id: parseInt(branchId) };
+                }
+
+                // Only allow filtering by memberId if NOT a member themselves (or if logic above allows)
+                if (memberId) where.user_id = parseInt(memberId);
             }
 
             if (status) where.status = status;
-            if (memberId) where.user_id = parseInt(memberId);
             if (packageId) where.package_id = parseInt(packageId);
 
             // Determine sort order

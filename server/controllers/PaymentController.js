@@ -15,15 +15,18 @@ class PaymentController {
             const where = {};
 
             // Multi-gym filtering
-            if (req.user.role !== 'super_admin') {
+            // Multi-gym/Member filtering
+            if (req.user.role === 'member') {
+                where.invoices = { user_id: req.user.id };
+            } else if (req.user.role !== 'super_admin') {
                 where.branch_id = req.user.home_branch_id;
             } else if (branchId) {
                 where.branch_id = parseInt(branchId);
             }
 
-            // Member filter
-            if (memberId) {
-                where.member_id = parseInt(memberId);
+            // Member filter (only if not member role)
+            if (memberId && req.user.role !== 'member') {
+                where.invoices = { user_id: parseInt(memberId) };
             }
 
             // Date range filter
@@ -402,8 +405,11 @@ class PaymentController {
             const where = {};
 
             // Scoped access control
-            // Use RBAC permissions if mapped, or simple role checks
-            if (req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin') {
+            const userRole = req.user.role ? String(req.user.role).toLowerCase().trim() : '';
+
+            if (userRole === 'member') {
+                where.user_id = req.user.id;
+            } else if (req.user.permissions?.includes('data.access_all') || userRole === 'super_admin') {
                 if (req.query.branchId) {
                     // Invoices don't have direct branch_id column in schema (checked).
                     // But they link to Subscription -> Package -> Branch.
@@ -413,10 +419,11 @@ class PaymentController {
                         packages: { branch_id: parseInt(req.query.branchId) }
                     };
                 }
-            } else if (req.user.permissions?.includes('branch.read') || req.user.role === 'branch_manager') {
+            } else if (req.user.permissions?.includes('branch.read') || userRole === 'branch_manager') {
                 // Filter by manager's branch
                 where.users = { home_branch_id: req.user.home_branch_id };
             } else {
+                // Fallback for other roles (trainers?) - restrict to self or handle appropriately
                 where.user_id = req.user.id;
             }
 
