@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const MemberController = require('../controllers/MemberController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
 // All member routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Create member
 router.post('/', can('member.create'), MemberController.create);

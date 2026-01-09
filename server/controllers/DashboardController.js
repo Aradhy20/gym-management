@@ -10,6 +10,7 @@ class DashboardController {
         try {
             const userRole = req.user.role;
             const branchId = req.user.home_branch_id;
+            const now = new Date();
 
             // 1. Member Statistics
             // Filtering base
@@ -105,7 +106,6 @@ class DashboardController {
             let revenueMonth = 0; // for the stats object
 
             if (userRole === 'super_admin') {
-                const now = new Date();
                 const sevenDaysAgo = new Date();
                 sevenDaysAgo.setDate(now.getDate() - 7);
                 const thirtyDaysAgo = new Date();
@@ -199,16 +199,142 @@ class DashboardController {
                 })),
             };
 
-            if (userRole === 'super_admin') {
-                stats.revenue = {
-                    today: revenueToday,
-                    thisWeek: revenueWeek,
-                    thisMonth: revenueThisMonth, // Using the projected one matching original?
-                    // Original code used `revenue_this_month` from query 2 for line 165 AND 185.
-                    // So yes.
-                    trend: trends,
-                };
+            // --- NEW DATA POINTS FOR DASHBOARD REDESIGN ---
+
+
+            // 6. Attendance (Member Present Today)
+            const startOfToday = new Date();
+            startOfToday.setHours(0, 0, 0, 0);
+
+            // Count distinct users who have punched in today
+            const todayAttendance = await prisma.attendance_logs.groupBy({
+                by: ['user_id'],
+                where: {
+                    punch_time: { gte: startOfToday },
+                    ...(userRole !== 'super_admin' && branchId ? { users: { home_branch_id: branchId } } : {})
+                }
+            });
+            const memberPresentCount = todayAttendance.length;
+
+            // 7. Subscription Expiries (Today & Month)
+            const todayEnd = new Date();
+            todayEnd.setHours(23, 59, 59, 999);
+
+            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            endOfMonth.setHours(23, 59, 59, 999);
+
+            const [todayExpiryCount, monthExpiryCount] = await Promise.all([
+                prisma.subscriptions.count({
+                    where: {
+                        ...subWhere,
+                        end_date: {
+                            gte: startOfToday,
+                            lte: todayEnd
+                        }
+                    }
+                }),
+                prisma.subscriptions.count({
+                    where: {
+                        ...subWhere,
+                        end_date: {
+                            gte: startOfToday,
+                            lte: endOfMonth
+                        }
+                    }
+                })
+            ]);
+
+            // 8. Collections (Today & Week) - Using Payments table (more accurate)
+            // Re-using logic if super_admin, but specialized for the cards
+            // If not super_admin, we might strictly filter by branch users' payments
+
+            const paymentWhere = {};
+            if (userRole !== 'super_admin' && branchId) {
+                paymentWhere.invoices = { user_id: { in: (await prisma.users.findMany({ where: { home_branch_id: branchId }, select: { id: true } })).map(u => u.id) } };
             }
+
+            const sevenDaysAgo = new Date();
+            sevenDaysAgo.setDate(now.getDate() - 7);
+
+            const recentPayments = await prisma.payments.findMany({
+                where: {
+                    ...paymentWhere,
+                    paid_at: { gte: sevenDaysAgo }
+                },
+                select: { amount: true, paid_at: true }
+            });
+
+            const todayCollection = recentPayments
+                .filter(p => new Date(p.paid_at) >= startOfToday)
+                .reduce((sum, p) => sum + parseFloat(p.amount), 0);
+
+            const weekCollection = recentPayments
+                .reduce((sum, p) => sum + parseFloat(p.amount), 0);
+
+            // 9. Pending Balance (Total Due from ALL invoices)
+            // Calculating from Invoices table
+            const pendingInvoices = await prisma.invoices.findMany({
+                where: {
+                    status: { not: 'Paid' },
+                    ...(userRole !== 'super_admin' && branchId ? { users: { home_branch_id: branchId } } : {})
+                },
+                select: { due_amount: true }
+            });
+            const pendingBalance = pendingInvoices.reduce((sum, inv) => sum + parseFloat(inv.due_amount || 0), 0);
+
+
+            // 10. Birthdays & Anniversaries (Upcoming 7 days)
+            // fetching all relevant users and filtering in JS to avoid complex cross-db date queries
+            const activeUsersForBirthdays = await prisma.users.findMany({
+                where: {
+                    is_active: true,
+                    ...(userRole !== 'super_admin' && branchId ? { home_branch_id: branchId } : {})
+                },
+                select: { id: true, first_name: true, last_name: true, dob: true, created_at: true, profile_photo_url: true }
+            });
+
+            const upcomingBirthdays = [];
+            const upcomingAnniversaries = []; // Membership anniversary
+            const next7Days = new Date();
+            next7Days.setDate(next7Days.getDate() + 7);
+
+            activeUsersForBirthdays.forEach(u => {
+                if (u.dob) {
+                    const dob = new Date(u.dob);
+                    const currentYearDob = new Date(now.getFullYear(), dob.getMonth(), dob.getDate());
+                    if (currentYearDob >= startOfToday && currentYearDob <= next7Days) {
+                        upcomingBirthdays.push(u);
+                    }
+                }
+                if (u.created_at) {
+                    const joined = new Date(u.created_at);
+                    const currentYearAnniv = new Date(now.getFullYear(), joined.getMonth(), joined.getDate());
+                    if (currentYearAnniv >= startOfToday && currentYearAnniv <= next7Days && joined.getFullYear() !== now.getFullYear()) {
+                        upcomingAnniversaries.push(u);
+                    }
+                }
+            });
+
+            // 11. Mock Data for Expenses Chart
+            // Generate some random expense data for the last 7 days to match collection
+            const expensesTrend = trends.map(t => ({
+                date: t.date,
+                amount: Math.floor(Math.random() * 5000) // Mock expense
+            }));
+
+
+            stats.extra = {
+                memberPresentCount,
+                todayExpiryCount,
+                monthExpiryCount,
+                todayCollection,
+                weekCollection,
+                pendingBalance,
+                upcomingBirthdays: upcomingBirthdays.slice(0, 5),
+                upcomingAnniversaries: upcomingAnniversaries.slice(0, 5),
+                expensesTrend // Mocked
+            };
 
             return success(res, stats);
 

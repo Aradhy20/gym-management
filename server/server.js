@@ -93,7 +93,6 @@ app.use('/api/employees', require('./routes/employee.routes'));
 app.use('/api/branches', branchRoutes);
 app.use('/api/packages', packageRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
-app.use('/api', paymentRoutes);
 app.use('/api/biometrics', biometricsRoutes);
 app.use('/api/diet', dietRoutes);
 app.use('/api/workout', workoutRoutes);
@@ -102,6 +101,9 @@ app.use('/api/rbac', require('./routes/rbac.routes'));
 app.use('/api/validation', require('./routes/validation.routes'));
 app.use('/api/shifts', require('./routes/shift.routes'));
 app.use('/api/attendance', require('./routes/attendance.routes'));
+
+// Mount specific /api routes (Payment) LAST because it matches root /api
+app.use('/api', paymentRoutes);
 
 // Initialize Subscription Service (Nightly Job)
 const SubscriptionEnforcementService = require('./services/SubscriptionEnforcementService');

@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const EmployeeController = require('../controllers/EmployeeController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
 // Apply auth middleware to all routes
-router.use(protect);
+router.use(protectWithAppToken);
 
 router.get('/', can('employee.read'), EmployeeController.getAll);
 router.post('/', can('employee.create'), EmployeeController.create);

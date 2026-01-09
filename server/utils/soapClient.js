@@ -42,7 +42,7 @@ class SoapClient {
           'Content-Type': 'text/xml; charset=utf-8',
           'SOAPAction': action
         },
-        timeout: 10000 // 10s timeout
+        timeout: 30000 // 30s timeout
       });
 
       status = 'success';

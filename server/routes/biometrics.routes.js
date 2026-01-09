@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const BiometricsController = require('../controllers/BiometricsController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Device sync (mock ESSL)
 router.post('/sync', can('biometric.sync'), BiometricsController.syncDevice);

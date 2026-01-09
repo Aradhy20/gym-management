@@ -1,18 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const DashboardController = require('../controllers/DashboardController');
-const { protect } = require('../middleware/auth');
-
-/**
- * Dashboard Routes
- * All routes require authentication
- */
-
-// Get dashboard statistics
-router.get(
-    '/stats',
-    protect,
-    DashboardController.getStats
-);
+const { protectWithAppToken } = require('../middleware/appAuth');
+router.get('/stats', protectWithAppToken, DashboardController.getStats);
 
 module.exports = router;

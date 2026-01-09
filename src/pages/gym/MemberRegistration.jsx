@@ -37,7 +37,11 @@ const MemberRegistration = () => {
     weightKg: "",
     bloodGroup: "",
     medicalHistory: "",
+    heightFt: "",
+    heightIn: "",
   });
+
+  const [heightUnit, setHeightUnit] = useState("cm"); // 'cm' or 'ft'
 
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
@@ -182,6 +186,57 @@ const MemberRegistration = () => {
       return;
     }
 
+    // Required Field Validation
+    if (!formData.firstName) {
+      setError("First Name is required");
+      return;
+    }
+    if (!formData.email) {
+      setError("Email is required");
+      return;
+    }
+    if (!formData.password) {
+      setError("Password is required");
+      return;
+    }
+    if (!formData.phone) {
+      setError("Phone is required");
+      return;
+    }
+    if (!formData.dob) {
+      setError("Date of Birth is required");
+      return;
+    }
+    if (!formData.gender) {
+      setError("Gender is required");
+      return;
+    }
+    if (!formData.weightKg) {
+      setError("Weight is required");
+      return;
+    }
+    if (!formData.emergencyContactName) {
+      setError("Emergency Contact Name is required");
+      return;
+    }
+    if (!formData.emergencyContactPhone) {
+      setError("Emergency Contact Phone is required");
+      return;
+    }
+
+    // Height Validation
+    if (heightUnit === "cm") {
+      if (!formData.heightCm) {
+        setError("Height (cm) is required");
+        return;
+      }
+    } else {
+      if (!formData.heightFt && !formData.heightIn) {
+        setError("Height (ft/in) is required");
+        return;
+      }
+    }
+
     // Validations
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(formData.email)) {
@@ -204,7 +259,15 @@ const MemberRegistration = () => {
 
     try {
       // First, register the member
-      const response = await memberService.create(formData);
+      const payload = { ...formData };
+      if (heightUnit === "ft") {
+        payload.heightCm = ""; // Ensure backend uses ft/in logic
+      } else {
+        payload.heightFt = "";
+        payload.heightIn = "";
+      }
+
+      const response = await memberService.create(payload);
 
       // If photo is selected, upload it
       if (photoFile && response.success && response.data.id) {
@@ -437,7 +500,7 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Email<span className="text-danger-600">*</span>
+                  Email <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="email"
@@ -473,7 +536,7 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Phone
+                  Phone <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="tel"
@@ -485,6 +548,7 @@ const MemberRegistration = () => {
                   value={formData.phone}
                   onChange={handleChange}
                   onBlur={handleBlur}
+                  required
                   disabled={loading}
                 />
                 {phoneError && (
@@ -493,13 +557,14 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Gender
+                  Gender <span className="text-danger-600">*</span>
                 </label>
                 <select
                   name="gender"
                   className="form-select radius-8"
                   value={formData.gender}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 >
                   <option value="Male">Male</option>
@@ -664,7 +729,7 @@ const MemberRegistration = () => {
             <div className="row gy-3">
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Date of Birth
+                  Date of Birth <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="date"
@@ -672,6 +737,7 @@ const MemberRegistration = () => {
                   className="form-control radius-8"
                   value={formData.dob}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 />
               </div>
@@ -699,22 +765,78 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Height (cm)
+                  Height <span className="text-danger-600">*</span>
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  name="heightCm"
-                  className="form-control radius-8"
-                  placeholder="Enter height in cm"
-                  value={formData.heightCm}
-                  onChange={handleChange}
-                  disabled={loading}
-                />
+                <div className="d-flex gap-2 mb-2">
+                  <div className="form-check">
+                    <input
+                      className="form-check-input"
+                      type="radio"
+                      name="heightUnit"
+                      id="unitCm"
+                      checked={heightUnit === "cm"}
+                      onChange={() => setHeightUnit("cm")}
+                      disabled={loading}
+                    />
+                    <label className="form-check-label" htmlFor="unitCm">
+                      CM
+                    </label>
+                  </div>
+                  <div className="form-check">
+                    <input
+                      className="form-check-input"
+                      type="radio"
+                      name="heightUnit"
+                      id="unitFt"
+                      checked={heightUnit === "ft"}
+                      onChange={() => setHeightUnit("ft")}
+                      disabled={loading}
+                    />
+                    <label className="form-check-label" htmlFor="unitFt">
+                      Feet/Inches
+                    </label>
+                  </div>
+                </div>
+
+                {heightUnit === "cm" ? (
+                  <input
+                    type="number"
+                    step="0.01"
+                    name="heightCm"
+                    className="form-control radius-8"
+                    placeholder="Enter height in cm"
+                    value={formData.heightCm}
+                    onChange={handleChange}
+                    disabled={loading}
+                  />
+                ) : (
+                  <div className="d-flex gap-2">
+                    <input
+                      type="number"
+                      step="1"
+                      name="heightFt"
+                      className="form-control radius-8"
+                      placeholder="Ft"
+                      value={formData.heightFt}
+                      onChange={handleChange}
+                      disabled={loading}
+                    />
+                    <input
+                      type="number"
+                      step="0.1"
+                      name="heightIn"
+                      className="form-control radius-8"
+                      placeholder="In"
+                      value={formData.heightIn}
+                      onChange={handleChange}
+                      disabled={loading}
+                    />
+                  </div>
+                )}
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Weight (kg)
+                  Weight (kg) <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="number"
@@ -724,6 +846,7 @@ const MemberRegistration = () => {
                   placeholder="Enter weight in kg"
                   value={formData.weightKg}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 />
               </div>
@@ -750,7 +873,8 @@ const MemberRegistration = () => {
             <div className="row gy-3">
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Emergency Contact Name
+                  Emergency Contact Name{" "}
+                  <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -759,12 +883,14 @@ const MemberRegistration = () => {
                   placeholder="Enter contact name"
                   value={formData.emergencyContactName}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 />
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Emergency Contact Phone
+                  Emergency Contact Phone{" "}
+                  <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="tel"
@@ -773,6 +899,7 @@ const MemberRegistration = () => {
                   placeholder="Enter contact phone"
                   value={formData.emergencyContactPhone}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 />
               </div>

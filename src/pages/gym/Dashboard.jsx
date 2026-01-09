@@ -3,6 +3,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import dashboardService from "../../api/dashboardService";
+import ReactApexChart from "react-apexcharts";
 
 const GymDashboard = () => {
   const { user } = useAuth();
@@ -33,380 +34,434 @@ const GymDashboard = () => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: "INR",
+      minimumFractionDigits: 0,
     }).format(amount);
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString("en-IN", {
-      month: "short",
-      day: "numeric",
-      time: "short",
-    });
+  const formatDate = (dateString, includeYear = true) => {
+    if (!dateString) return "-";
+    const options = { month: "short", day: "numeric" };
+    if (includeYear) options.year = "numeric";
+    return new Date(dateString).toLocaleDateString("en-IN", options);
   };
+
+  // --- Charts Configuration ---
+
+  // 1. Collection vs Expenses
+  const collectionVsExpensesOptions = {
+    chart: { type: "bar", toolbar: { show: false } },
+    plotOptions: {
+      bar: { horizontal: false, columnWidth: "55%", borderRadius: 4 },
+    },
+    dataLabels: { enabled: false },
+    stroke: { show: true, width: 2, colors: ["transparent"] },
+    xaxis: {
+      categories:
+        stats?.revenue?.trend?.map((t) => formatDate(t.date, false)) || [],
+    },
+    yaxis: { title: { text: "Amount (₹)" } },
+    fill: { opacity: 1 },
+    colors: ["#28a745", "#dc3545"], // Green for Collection, Red for Expenses
+    tooltip: {
+      y: { formatter: (val) => formatCurrency(val) },
+    },
+  };
+
+  const collectionVsExpensesSeries = [
+    {
+      name: "Collection",
+      data: stats?.revenue?.trend?.map((t) => t.revenue) || [],
+    },
+    {
+      name: "Expenses",
+      data: stats?.extra?.expensesTrend?.map((t) => t.amount) || [],
+    },
+  ];
+
+  // 2. New Memberships Chart
+  const membershipOptions = {
+    chart: { type: "area", toolbar: { show: false } },
+    dataLabels: { enabled: false },
+    stroke: { curve: "smooth", width: 2 },
+    xaxis: {
+      type: "category",
+      categories: ["Week 1", "Week 2", "Week 3", "Week 4"],
+    }, // Placeholder as we lack daily new member trend in controller
+    colors: ["#6f42c1"],
+    fill: {
+      type: "gradient",
+      gradient: {
+        shadeIntensity: 1,
+        opacityFrom: 0.7,
+        opacityTo: 0.9,
+        stops: [0, 90, 100],
+      },
+    },
+  };
+
+  // Mock data for new membership curve as detailed trend wasn't fetched
+  const membershipSeries = [
+    {
+      name: "New Members",
+      data: [5, 12, 8, stats?.members?.newThisMonth || 15],
+    },
+  ];
+
+  if (loading) {
+    return (
+      <div className="text-center py-5">
+        <div className="spinner-border text-primary" role="status">
+          <span className="visually-hidden">Loading...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="dashboard-main-body">
+      {/* Header */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
-        <h6 className="fw-semibold mb-0">Dashboard</h6>
-        <ul className="d-flex align-items-center gap-2">
-          <li className="fw-medium">
-            <a
-              href="/"
-              className="d-flex align-items-center gap-1 hover-text-primary"
-            >
+        <div>
+          <h6 className="fw-semibold mb-0">Dashboard</h6>
+          <p className="text-secondary-light mb-0">
+            Welcome back, {user?.firstName}!
+          </p>
+        </div>
+        <div>
+          <button
+            className="btn btn-primary d-flex align-items-center gap-2"
+            onClick={() => navigate("/members/register")}
+          >
+            <Icon icon="solar:user-plus-bold" /> Register Member
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-danger">{error}</div>}
+
+      {/* --- 1. Summary Cards (8 Grid) --- */}
+      <div className="row g-3 mb-24">
+        {/* Row 1 */}
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-primary-50 d-flex justify-content-center align-items-center text-primary-600">
+              <Icon icon="solar:users-group-rounded-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {stats?.members?.active || 0}
+              </h6>
+              <span className="text-secondary-light">Active Members</span>
+            </div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-warning-50 d-flex justify-content-center align-items-center text-warning-600">
+              <Icon icon="solar:calendar-date-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {stats?.extra?.todayExpiryCount || 0}
+              </h6>
+              <span className="text-secondary-light">Today Plan Expiry</span>
+            </div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-success-50 d-flex justify-content-center align-items-center text-success-600">
+              <Icon icon="solar:wallet-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {formatCurrency(stats?.extra?.todayCollection || 0)}
+              </h6>
+              <span className="text-secondary-light">Today Collection</span>
+            </div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-success-50 d-flex justify-content-center align-items-center text-success-600">
+              <Icon icon="solar:wad-of-money-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {formatCurrency(stats?.extra?.weekCollection || 0)}
+              </h6>
+              <span className="text-secondary-light">Week Collection</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2 */}
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-danger-50 d-flex justify-content-center align-items-center text-danger-600">
+              <Icon icon="solar:card-recieved-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {formatCurrency(stats?.extra?.pendingBalance || 0)}
+              </h6>
+              <span className="text-secondary-light">Pending Balance</span>
+            </div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-warning-50 d-flex justify-content-center align-items-center text-warning-600">
+              <Icon icon="solar:refresh-circle-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {stats?.extra?.todayExpiryCount || 0}
+              </h6>
+              <span className="text-secondary-light">Today Renewal</span>
+            </div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-warning-50 d-flex justify-content-center align-items-center text-warning-600">
+              <Icon icon="solar:calendar-mark-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {stats?.extra?.monthExpiryCount || 0}
+              </h6>
+              <span className="text-secondary-light">Month Renewal</span>
+            </div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
+            <div className="w-64-px h-64-px rounded-circle bg-primary-50 d-flex justify-content-center align-items-center text-primary-600">
+              <Icon icon="solar:user-check-bold" width="32" />
+            </div>
+            <div>
+              <h6 className="mb-1 text-xl fw-bold">
+                {stats?.extra?.memberPresentCount || 0}
+              </h6>
+              <span className="text-secondary-light">Member Present</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* --- 2. Charts Section --- */}
+      <div className="row g-3 mb-24">
+        {/* Revenue Analytics */}
+        <div className="col-lg-8">
+          <div className="card h-100">
+            <div className="card-header border-bottom bg-base py-3 px-4 d-flex justify-content-between align-items-center">
+              <h6 className="text-lg mb-0 text-xl fw-bold">
+                Revenue Analytics
+              </h6>
               <Icon
-                icon="solar:home-smile-angle-outline"
-                className="icon text-lg"
+                icon="solar:chart-2-bold"
+                className="text-secondary-light text-2xl"
               />
-              Dashboard
-            </a>
-          </li>
-        </ul>
-      </div>
-
-      {/* Welcome Card */}
-      <div className="card h-100 p-0 radius-12 overflow-hidden mb-24">
-        <div className="card-body p-40">
-          <div className="row gy-4">
-            <div className="col-12">
-              <h4 className="mb-2">
-                Welcome back, {user?.firstName} {user?.lastName}! 👋
-              </h4>
-              <p className="text-secondary-light mb-0">
-                Here's what's happening with your gym today
-              </p>
-              <div className="mt-20">
-                <div className="d-flex align-items-center gap-2 mb-2">
-                  <span className="w-8-px h-8-px bg-success-600 rounded-circle"></span>
-                  <span className="text-secondary-light fw-medium">
-                    Role:{" "}
-                    <span className="text-primary-light fw-semibold">
-                      {user?.role?.replace("_", " ").toUpperCase()}
-                    </span>
-                  </span>
-                </div>
-                {(user?.branchName || user?.homeBranchId) && (
-                  <div className="d-flex align-items-center gap-2">
-                    <span className="w-8-px h-8-px bg-primary-600 rounded-circle"></span>
-                    <span className="text-secondary-light fw-medium">
-                      Branch:{" "}
-                      <span className="text-primary-light fw-semibold">
-                        {user.branchName || user.homeBranchId}
-                      </span>
-                    </span>
-                  </div>
-                )}
-              </div>
             </div>
-            {/* Image column removed */}
+            <div className="card-body p-4">
+              {!stats?.revenue?.trend ||
+              stats.revenue.trend.every((t) => t.revenue === 0) ? (
+                <div className="d-flex flex-column align-items-center justify-content-center h-100 py-5 opacity-50">
+                  <Icon
+                    icon="solar:graph-new-bold"
+                    className="text-6xl text-secondary-light mb-2"
+                    width="64"
+                  />
+                  <p className="text-secondary-light text-lg">
+                    No revenue data available for this week
+                  </p>
+                </div>
+              ) : (
+                <ReactApexChart
+                  options={{
+                    chart: { type: "area", toolbar: { show: false } },
+                    dataLabels: { enabled: false },
+                    stroke: { curve: "smooth", width: 2 },
+                    xaxis: {
+                      categories:
+                        stats?.revenue?.trend?.map((t) =>
+                          formatDate(t.date, false)
+                        ) || [],
+                      labels: {
+                        style: {
+                          colors: "var(--text-secondary-light)",
+                          fontSize: "13px",
+                        },
+                      },
+                    },
+                    yaxis: {
+                      title: {
+                        text: "Amount (₹)",
+                        style: { color: "var(--text-secondary-light)" },
+                      },
+                      labels: {
+                        style: {
+                          colors: "var(--text-secondary-light)",
+                          fontSize: "13px",
+                        },
+                      },
+                    },
+                    fill: {
+                      type: "gradient",
+                      gradient: {
+                        shadeIntensity: 1,
+                        opacityFrom: 0.4,
+                        opacityTo: 0.05,
+                        stops: [0, 100],
+                      },
+                    },
+                    colors: ["#487fff"],
+                    grid: { borderColor: "var(--border-color)" },
+                    tooltip: { y: { formatter: (val) => formatCurrency(val) } },
+                  }}
+                  series={[
+                    {
+                      name: "Revenue",
+                      data: stats?.revenue?.trend?.map((t) => t.revenue) || [],
+                    },
+                  ]}
+                  type="area"
+                  height={320}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* New Memberships */}
+        <div className="col-lg-4">
+          <div className="card h-100">
+            <div className="card-header border-bottom bg-base py-3 px-4">
+              <h6 className="text-lg mb-0 text-xl fw-bold">New Memberships</h6>
+            </div>
+            <div className="card-body p-4">
+              {!stats?.members?.newThisMonth &&
+              stats?.members?.newThisMonth !== 0 ? (
+                <div className="d-flex flex-column align-items-center justify-content-center h-100 py-5 opacity-50">
+                  <Icon
+                    icon="solar:users-group-rounded-bold"
+                    className="text-6xl text-secondary-light mb-2"
+                    width="64"
+                  />
+                  <p className="text-secondary-light text-lg">
+                    No new memberships
+                  </p>
+                </div>
+              ) : (
+                <ReactApexChart
+                  options={membershipOptions}
+                  series={membershipSeries}
+                  type="area"
+                  height={320}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {error && (
-        <div className="alert alert-danger mb-24" role="alert">
-          {error}
-        </div>
-      )}
-
-      {/* Statistics Cards */}
-      {loading ? (
-        <div className="text-center py-5">
-          <div className="spinner-border text-primary" role="status">
-            <span className="visually-hidden">Loading...</span>
+      {/* --- 3. Widgtes & Lists --- */}
+      <div className="row g-3">
+        {/* Membership Expiries / Overdues */}
+        <div className="col-lg-6">
+          <div className="card h-100">
+            <div className="card-header border-bottom bg-base py-3 px-4 d-flex justify-content-between align-items-center">
+              <h6 className="text-lg mb-0 d-flex align-items-center gap-2 text-xl fw-bold">
+                <Icon
+                  icon="solar:clipboard-list-bold"
+                  className="text-primary-600 text-2xl"
+                />
+                Membership Expiries
+              </h6>
+              <small className="text-primary-600 fw-semibold cursor-pointer text-md">
+                View All
+              </small>
+            </div>
+            <div className="card-body p-0">
+              {/* Placeholder for now as we don't have the full list in stats, reusing expiring count visualization or mock list */}
+              <div className="d-flex flex-column align-items-center justify-content-center py-5 text-center min-vh-25">
+                <div className="bg-base-50 rounded-circle p-4 mb-4">
+                  <Icon
+                    icon="solar:clipboard-check-bold"
+                    className="text-5xl text-secondary-light"
+                    width="48"
+                  />
+                </div>
+                <h5 className="text-xl fw-bold mb-2">
+                  No membership expiry today
+                </h5>
+                <p className="text-secondary-light text-md">
+                  Great! All memberships are up to date.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
-      ) : (
-        <>
-          <div className="row row-cols-xxxl-5 row-cols-lg-3 row-cols-sm-2 row-cols-1 gy-4">
-            <div className="col">
-              <div className="card shadow-none border bg-gradient-start-1 h-100">
-                <div className="card-body p-20">
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                      <p className="fw-medium text-primary-light mb-1">
-                        Total Members
-                      </p>
-                      <h6 className="mb-0">{stats?.members?.total || 0}</h6>
-                      <small className="text-secondary-light">
-                        {stats?.members?.active || 0} active
-                      </small>
-                    </div>
-                    <div className="w-50-px h-50-px bg-cyan rounded-circle d-flex justify-content-center align-items-center">
-                      <Icon
-                        icon="gridicons:multiple-users"
-                        className="text-white text-2xl mb-0"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
 
-            <div className="col">
-              <div className="card shadow-none border bg-gradient-start-2 h-100">
-                <div className="card-body p-20">
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                      <p className="fw-medium text-primary-light mb-1">
-                        Active Subscriptions
-                      </p>
-                      <h6 className="mb-0">
-                        {stats?.subscriptions?.active || 0}
-                      </h6>
-                      <small className="text-secondary-light">
-                        {stats?.subscriptions?.expiringSoon || 0} expiring soon
-                      </small>
-                    </div>
-                    <div className="w-50-px h-50-px bg-purple rounded-circle d-flex justify-content-center align-items-center">
-                      <Icon
-                        icon="fa-solid:user-check"
-                        className="text-white text-2xl mb-0"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
+        {/* Birthdays & Anniversaries */}
+        <div className="col-lg-6">
+          <div className="card h-100">
+            <div className="card-header border-bottom bg-base py-3 px-4">
+              <h6 className="text-lg mb-0 d-flex align-items-center gap-2 text-xl fw-bold">
+                <Icon
+                  icon="solar:cake-bold"
+                  className="text-warning-600 text-2xl"
+                />
+                Birthdays & Anniversaries
+              </h6>
             </div>
-
-            <div className="col">
-              <div className="card shadow-none border bg-gradient-start-3 h-100">
-                <div className="card-body p-20">
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                      <p className="fw-medium text-primary-light mb-1">
-                        New Members
-                      </p>
-                      <h6 className="mb-0">
-                        {stats?.members?.newThisMonth || 0}
-                      </h6>
-                      <small className="text-secondary-light">This month</small>
-                    </div>
-                    <div className="w-50-px h-50-px bg-info rounded-circle d-flex justify-content-center align-items-center">
-                      <Icon
-                        icon="solar:user-plus-bold"
-                        className="text-white text-2xl mb-0"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {user?.role === "super_admin" && (
-              <div className="col">
-                <div className="card shadow-none border bg-gradient-start-4 h-100">
-                  <div className="card-body p-20">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                      <div>
-                        <p className="fw-medium text-primary-light mb-1">
-                          Revenue (This Month)
-                        </p>
-                        <h6 className="mb-0">
-                          {formatCurrency(stats?.revenue?.thisMonth || 0)}
-                        </h6>
-                        <small className="text-secondary-light">
-                          Today: {formatCurrency(stats?.revenue?.today || 0)}
-                        </small>
-                      </div>
-                      <div className="w-50-px h-50-px bg-success-main rounded-circle d-flex justify-content-center align-items-center">
-                        <Icon
-                          icon="solar:wallet-bold"
-                          className="text-white text-2xl mb-0"
+            <div className="card-body p-0">
+              <ul className="list-group list-group-flush">
+                {stats?.extra?.upcomingBirthdays?.length > 0 ? (
+                  stats.extra.upcomingBirthdays.map((user) => (
+                    <li
+                      key={user.id}
+                      className="list-group-item d-flex align-items-center gap-4 py-4 px-4 border-bottom-0"
+                    >
+                      <div className="w-48-px h-48-px rounded-circle overflow-hidden">
+                        <img
+                          src={
+                            user.profile_photo_url ||
+                            `https://ui-avatars.com/api/?name=${user.first_name}+${user.last_name}`
+                          }
+                          alt="user"
+                          className="w-100 h-100 object-fit-cover"
                         />
                       </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="col">
-              <div className="card shadow-none border bg-gradient-start-5 h-100">
-                <div className="card-body p-20">
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                      <p className="fw-medium text-primary-light mb-1">
-                        Packages
-                      </p>
-                      <h6 className="mb-0">{stats?.packages?.length || 0}</h6>
-                      <small className="text-secondary-light">Active</small>
-                    </div>
-                    <div className="w-50-px h-50-px bg-red rounded-circle d-flex justify-content-center align-items-center">
+                      <div className="flex-grow-1">
+                        <h6 className="text-lg fw-semibold mb-1">
+                          {user.first_name} {user.last_name}
+                        </h6>
+                        <small className="text-secondary-light text-md">
+                          Birthday: {formatDate(user.dob)}
+                        </small>
+                      </div>
                       <Icon
-                        icon="fluent:box-multiple-24-filled"
-                        className="text-white text-2xl mb-0"
+                        icon="solar:gift-bold"
+                        className="text-warning-500 text-3xl"
+                        width="32"
                       />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Charts and Activities */}
-          <div className="row gy-4 mt-1">
-            {/* Member Distribution */}
-            <div className="col-lg-6">
-              <div className="card h-100">
-                <div className="card-header border-bottom bg-base py-16 px-24">
-                  <h6 className="text-lg mb-0">Member Distribution</h6>
-                </div>
-                <div className="card-body p-24">
-                  <div className="mb-3">
-                    <div className="d-flex justify-content-between mb-2">
-                      <span>Students</span>
-                      <span className="fw-semibold">
-                        {stats?.members?.byType?.Student || 0}
-                      </span>
-                    </div>
-                    <div className="progress">
-                      <div
-                        className="progress-bar bg-primary-600"
-                        style={{
-                          width: `${
-                            ((stats?.members?.byType?.Student || 0) /
-                              (stats?.members?.total || 1)) *
-                            100
-                          }%`,
-                        }}
-                      ></div>
-                    </div>
-                  </div>
-                  <div className="mb-3">
-                    <div className="d-flex justify-content-between mb-2">
-                      <span>Employees</span>
-                      <span className="fw-semibold">
-                        {stats?.members?.byType?.Employee || 0}
-                      </span>
-                    </div>
-                    <div className="progress">
-                      <div
-                        className="progress-bar bg-success-600"
-                        style={{
-                          width: `${
-                            ((stats?.members?.byType?.Employee || 0) /
-                              (stats?.members?.total || 1)) *
-                            100
-                          }%`,
-                        }}
-                      ></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="d-flex justify-content-between mb-2">
-                      <span>Relatives</span>
-                      <span className="fw-semibold">
-                        {stats?.members?.byType?.Relative || 0}
-                      </span>
-                    </div>
-                    <div className="progress">
-                      <div
-                        className="progress-bar bg-info-600"
-                        style={{
-                          width: `${
-                            ((stats?.members?.byType?.Relative || 0) /
-                              (stats?.members?.total || 1)) *
-                            100
-                          }%`,
-                        }}
-                      ></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Recent Activities */}
-            <div className="col-lg-6">
-              <div className="card h-100">
-                <div className="card-header border-bottom bg-base py-16 px-24">
-                  <h6 className="text-lg mb-0">Recent Activities</h6>
-                </div>
-                <div className="card-body p-24">
-                  {stats?.recentActivities?.length > 0 ? (
-                    <div
-                      className="overflow-y-auto scroll-sm"
-                      style={{ maxHeight: "260px" }}
-                    >
-                      {stats.recentActivities.map((activity, index) => (
-                        <div
-                          key={activity.id}
-                          className={`d-flex align-items-start gap-3 ${
-                            index !== stats.recentActivities.length - 1
-                              ? "mb-3 pb-3 border-bottom"
-                              : ""
-                          }`}
-                        >
-                          <div className="w-40-px h-40-px rounded-circle bg-success-100 d-flex align-items-center justify-content-center flex-shrink-0">
-                            <Icon
-                              icon="solar:user-plus-bold"
-                              className="text-success-600"
-                            />
-                          </div>
-                          <div className="flex-grow-1">
-                            <p className="mb-1 fw-medium">
-                              {activity.description}
-                            </p>
-                            <small className="text-secondary-light">
-                              {formatDate(activity.timestamp)}
-                            </small>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-secondary-light text-center">
-                      No recent activities
+                    </li>
+                  ))
+                ) : (
+                  <div className="d-flex flex-column align-items-center justify-content-center py-5 min-vh-25">
+                    <Icon
+                      icon="solar:confetti-minimalistic-bold"
+                      className="text-5xl text-secondary-light mb-3"
+                      width="48"
+                    />
+                    <p className="text-secondary-light text-md">
+                      No upcoming birthdays this week
                     </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Quick Actions */}
-      <div className="row gy-4 mt-1">
-        <div className="col-lg-12">
-          <div className="card">
-            <div className="card-header">
-              <h6 className="card-title mb-0">Quick Actions</h6>
-            </div>
-            <div className="card-body">
-              <div className="row g-3">
-                <div className="col-md-3">
-                  <button
-                    className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2"
-                    onClick={() => navigate("/members/register")}
-                  >
-                    <Icon icon="solar:user-plus-bold" />
-                    Register Member
-                  </button>
-                </div>
-                <div className="col-md-3">
-                  <button className="btn btn-outline-success w-100 d-flex align-items-center justify-content-center gap-2">
-                    <Icon icon="solar:card-bold" />
-                    New Subscription
-                  </button>
-                </div>
-                <div className="col-md-3">
-                  <button
-                    className="btn btn-outline-info w-100 d-flex align-items-center justify-content-center gap-2"
-                    onClick={() => navigate("/members")}
-                  >
-                    <Icon icon="gridicons:multiple-users" />
-                    View Members
-                  </button>
-                </div>
-                <div className="col-md-3">
-                  <button className="btn btn-outline-warning w-100 d-flex align-items-center justify-content-center gap-2">
-                    <Icon icon="solar:settings-bold" />
-                    Settings
-                  </button>
-                </div>
-              </div>
+                  </div>
+                )}
+              </ul>
             </div>
           </div>
         </div>

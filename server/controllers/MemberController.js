@@ -29,44 +29,80 @@ class MemberController {
                 weightKg,
                 bloodGroup,
                 medicalHistory,
+                heightFt,
+                heightIn,
             } = req.body;
 
-            // Validation
-            if (!email || !password || !firstName || !memberType) {
-                throw new ValidationError('Email, password, firstName, and memberType are required');
+            // Height Conversion Logic
+            let finalHeightCm = heightCm;
+            if (!finalHeightCm && (heightFt || heightIn)) {
+                const ft = parseFloat(heightFt) || 0;
+                const inches = parseFloat(heightIn) || 0;
+                finalHeightCm = (ft * 30.48) + (inches * 2.54);
             }
+
+            // Validation
+            // Validation
+            const errors = [];
+            if (!email) errors.push('Email is required');
+            if (!password) errors.push('Password is required');
+            if (!firstName) errors.push('First Name is required');
+            if (!memberType) errors.push('Member Type is required');
+
+            // Enhanced Validation
+            if (!phone) errors.push('Phone number is required');
+            if (!dob) errors.push('Date of Birth is required');
+            if (!gender) errors.push('Gender is required');
+            if (!finalHeightCm) errors.push('Height is required');
+            if (!weightKg) errors.push('Weight is required');
+            if (!emergencyContactName) errors.push('Emergency Contact Name is required');
+            if (!emergencyContactPhone) errors.push('Emergency Contact Phone is required');
 
             // Indian Phone Validation
             const phoneRegex = /^[6-9]\d{9}$/;
             if (phone && !phoneRegex.test(phone)) {
-                throw new ValidationError('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
+                errors.push('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
             }
 
             // Validate member type specific fields
             if (memberType === 'Student' && !universityCode) {
-                throw new ValidationError('University Code is required for Student members');
+                errors.push('University Code is required for Student members');
             }
 
             if (memberType === 'Relative') {
-                if (!sponsorEmployeeCode || !relationshipType) {
-                    throw new ValidationError('Sponsor Employee Code and Relationship Type are required for Relative members');
-                }
+                if (!sponsorEmployeeCode) errors.push('Sponsor Employee Code is required for Relative members');
+                if (!relationshipType) errors.push('Relationship Type is required for Relative members');
+            }
+
+            if (errors.length > 0) {
+                return error(res, 'Validation Failed', 400, errors);
             }
 
             // Check if email or phone already exists
-            const existingUser = await prisma.users.findFirst({
+            const existingUsers = await prisma.users.findMany({
                 where: {
                     OR: [
                         { email: email },
                         { phone: phone }
                     ]
                 },
-                select: { id: true, email: true, phone: true }
+                select: { email: true, phone: true }
             });
 
-            if (existingUser) {
-                if (existingUser.email === email) throw new ValidationError('Email already registered');
-                if (existingUser.phone === phone) throw new ValidationError('Phone number already registered');
+            if (existingUsers.length > 0) {
+                const conflictErrors = [];
+                existingUsers.forEach(user => {
+                    if (user.email === email && !conflictErrors.includes('Email already registered')) {
+                        conflictErrors.push('Email already registered');
+                    }
+                    if (user.phone === phone && !conflictErrors.includes('Phone number already registered')) {
+                        conflictErrors.push('Phone number already registered');
+                    }
+                });
+
+                if (conflictErrors.length > 0) {
+                    return error(res, 'Validation Failed', 400, conflictErrors);
+                }
             }
 
             // Hash password
@@ -125,9 +161,9 @@ class MemberController {
                         dob: dob ? new Date(dob) : null,
                         gender: gender || null,
                         address: address || null,
-                        emergency_contact_name: emergencyContactName || null,
-                        emergency_contact_phone: emergencyContactPhone || null,
-                        height_cm: heightCm ? parseFloat(heightCm) : null,
+                        emergency_contact_name: emergencyContactName,
+                        emergency_contact_phone: emergencyContactPhone,
+                        height_cm: finalHeightCm ? parseFloat(finalHeightCm) : null,
                         weight_kg: weightKg ? parseFloat(weightKg) : null,
                         blood_group: bloodGroup || null,
                         medical_history: medicalHistory || null,
@@ -154,28 +190,12 @@ class MemberController {
             // Hook: Trigger Biometric Sync (Add)
             // Note: Original code had logic but commented/simplified. We'll leave it as is or simplified.
 
-            // Get branch name for response
-            const branch = await prisma.gym_branches.findUnique({
-                where: { id: homeBranchId },
-                select: { name: true }
+            // Simplified Response
+            return res.status(201).json({
+                success: true,
+                code: 201,
+                message: 'Member registered successfully'
             });
-
-            return success(res, {
-                id: member.id,
-                email: member.email,
-                firstName: member.first_name,
-                lastName: member.last_name,
-                phone: member.phone,
-                memberType: member.member_type,
-                universityCode: member.university_code,
-                sponsorEmployeeCode: member.sponsor_employee_code,
-                relationshipType: member.relationship_type,
-                homeBranchId: member.home_branch_id,
-                branchName: branch?.name,
-                dob: member.dob,
-                gender: member.gender,
-                createdAt: member.created_at,
-            }, 'Member registered successfully', 201);
 
         } catch (err) {
             if (err instanceof ValidationError) {
@@ -215,12 +235,16 @@ class MemberController {
             }
 
             // Search filter
+            // Search filter
             if (search) {
-                where.OR = [
-                    { first_name: { contains: search, mode: 'insensitive' } },
-                    { last_name: { contains: search, mode: 'insensitive' } },
-                    { email: { contains: search, mode: 'insensitive' } }
-                ];
+                const searchTerms = search.trim().split(/\s+/);
+                where.AND = searchTerms.map(term => ({
+                    OR: [
+                        { first_name: { contains: term, mode: 'insensitive' } },
+                        { last_name: { contains: term, mode: 'insensitive' } },
+                        { email: { contains: term, mode: 'insensitive' } }
+                    ]
+                }));
             }
 
             // Other filters
@@ -381,7 +405,17 @@ class MemberController {
                 isActive,
                 branchIds,
                 email,
+                heightFt,
+                heightIn,
             } = req.body;
+
+            // Height Conversion Logic
+            let finalHeightCm = heightCm;
+            if (!finalHeightCm && (heightFt || heightIn)) {
+                const ft = parseFloat(heightFt) || 0;
+                const inches = parseFloat(heightIn) || 0;
+                finalHeightCm = (ft * 30.48) + (inches * 2.54);
+            }
 
             // Check existence
             const currentMember = await prisma.users.findFirst({
@@ -427,8 +461,10 @@ class MemberController {
             if (address !== undefined) updates.address = address;
             if (emergencyContactName !== undefined) updates.emergency_contact_name = emergencyContactName;
             if (emergencyContactPhone !== undefined) updates.emergency_contact_phone = emergencyContactPhone;
-            if (heightCm !== undefined) updates.height_cm = heightCm ? parseFloat(heightCm) : null;
-            if (weightKg !== undefined) updates.weight_kg = weightKg ? parseFloat(weightKg) : null;
+            if (emergencyContactName !== undefined) updates.emergency_contact_name = emergencyContactName;
+            if (emergencyContactPhone !== undefined) updates.emergency_contact_phone = emergencyContactPhone;
+            if (finalHeightCm !== undefined) updates.height_cm = finalHeightCm ? parseFloat(finalHeightCm) : null;
+            else if (heightCm !== undefined) updates.height_cm = parseFloat(heightCm);
             if (bloodGroup !== undefined) updates.blood_group = bloodGroup;
             if (medicalHistory !== undefined) updates.medical_history = medicalHistory;
             if (isActive !== undefined) updates.is_active = (isActive === 'true' || isActive === true);

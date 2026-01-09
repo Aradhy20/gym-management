@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Branch List API</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #2c3e50;
+      }
+      code {
+        background-color: #f8f9fa;
+        padding: 2px 4px;
+        border-radius: 4px;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+          Courier, monospace;
+        font-size: 0.9em;
+      }
+      pre {
+        background-color: #f8f9fa;
+        padding: 16px;
+        border-radius: 6px;
+        overflow-x: auto;
+        border: 1px solid #e9ecef;
+      }
+      pre code {
+        background-color: transparent;
+        padding: 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 2rem;
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dee2e6;
+      }
+      th {
+        background-color: #f8f9fa;
+        font-weight: 600;
+      }
+      .endpoint {
+        background-color: #e3f2fd;
+        padding: 10px;
+        border-left: 4px solid #1976d2;
+        font-family: monospace;
+        margin-bottom: 20px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.25em 0.4em;
+        font-size: 75%;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        white-space: nowrap;
+        vertical-align: baseline;
+        border-radius: 0.25rem;
+      }
+      .badge-primary {
+        color: #fff;
+        background-color: #007bff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Branch List API</h1>
+
+    <div class="endpoint">
+      <span class="badge badge-primary">GET</span> /api/branches
+    </div>
+
+    <h2>Description</h2>
+    <p>Fetch a list of gym branches.</p>
+    <ul>
+      <li><strong>Super Admin</strong>: Can see all branches.</li>
+      <li>
+        <strong>Other Users</strong>: Can see branches they have access to.
+      </li>
+    </ul>
+
+    <h2>Headers</h2>
+    <ul>
+      <li>
+        <code>Authorization</code>: <code>Bearer &lt;token&gt;</code> (Required)
+      </li>
+    </ul>
+
+    <h2>Query Parameters</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Type</th>
+          <th>Required</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>page</code></td>
+          <td>Number</td>
+          <td>No</td>
+          <td>Page number for pagination</td>
+          <td>1</td>
+        </tr>
+        <tr>
+          <td><code>limit</code></td>
+          <td>Number</td>
+          <td>No</td>
+          <td>Number of items per page</td>
+          <td>10</td>
+        </tr>
+        <tr>
+          <td><code>search</code></td>
+          <td>String</td>
+          <td>No</td>
+          <td>Search by name or address</td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Success Response (200 OK)</h2>
+
+    <pre><code>{
+  "success": true,
+  "message": "Branches fetched successfully",
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 5,
+    "totalPages": 1
+  },
+  "data": [
+    {
+      "id": 1,
+      "name": "Main Campus Gym",
+      "code": "MAI123",
+      "address": "123 University Road",
+      "phone": "1234567890",
+      "email": "gym@university.edu",
+      "managerName": "Manager Name",
+      "status": true,
+      "priority": 0
+    }
+  ]
+}</code></pre>
+
+    <h2>Error Responses</h2>
+    <ul>
+      <li>
+        <strong>401 Unauthorized</strong>
+        <ul>
+          <li>Missing or invalid authentication token.</li>
+        </ul>
+      </li>
+    </ul>
+  </body>
+</html>

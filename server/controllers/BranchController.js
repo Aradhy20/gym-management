@@ -23,16 +23,20 @@ class BranchController {
 
             // Search filter
             if (search) {
-                const searchFilter = { contains: search, mode: 'insensitive' };
-                if (where.OR) {
-                    // If OR already exists (unlikely in this logic but good practice), AND it
-                    where.AND = [
-                        { OR: [{ name: searchFilter }, { location: searchFilter }] }
-                    ];
-                } else {
-                    where.OR = [{ name: searchFilter }, { location: searchFilter }];
-                }
+                const searchTerms = search.trim().split(/\s+/);
+                where.AND = [
+                    ...(where.AND || []),
+                    ...searchTerms.map(term => ({
+                        OR: [
+                            { name: { contains: term, mode: 'insensitive' } },
+                            { address: { contains: term, mode: 'insensitive' } }
+                        ]
+                    }))
+                ];
             }
+
+            // Filter active branches
+            where.status = true;
 
             const [branches, total] = await Promise.all([
                 prisma.gym_branches.findMany({
@@ -44,22 +48,28 @@ class BranchController {
                 prisma.gym_branches.count({ where })
             ]);
 
-            return paginated(res, branches.map(b => ({
-                id: b.id,
-                name: b.name,
-                code: b.code,
-                address: b.address,
-                phone: b.phone,
-                email: b.email,
-                managerName: b.manager_name,
-                status: b.status,
-                priority: b.priority,
-                createdAt: b.created_at,
-                updatedAt: b.updated_at,
-            })), {
-                page: parseInt(page),
-                limit: parseInt(limit),
-                total,
+            // Custom response structure: message & pagination first, data last
+            return res.status(200).json({
+                success: true,
+                message: 'Branches fetched successfully',
+                pagination: {
+                    page: parseInt(page),
+                    limit: parseInt(limit),
+                    total,
+                    totalPages: Math.ceil(total / parseInt(limit)),
+                },
+                data: branches.map(b => ({
+                    id: b.id,
+                    name: b.name,
+                    code: b.code,
+                    address: b.address,
+                    phone: b.phone,
+                    email: b.email,
+                    managerName: b.manager_name,
+                    status: b.status,
+                    priority: b.priority,
+                    // Removing timestamps
+                }))
             });
 
         } catch (err) {

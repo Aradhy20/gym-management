@@ -190,7 +190,28 @@ class SubscriptionEnforcementService {
                     updated_at: new Date()
                 }
             });
-            console.log(`[Device] ${type.toUpperCase()} User ${userCode} on Device ${device.device_name} DONE`);
+            // Extract specific response message based on command type
+            let responseStatus = 'DONE';
+            try {
+                const body = result.data['soap:Envelope']['soap:Body'][0];
+                if (type === 'block' || type === 'unblock') {
+                    const inner = body['BlockUnblockUserResponse'];
+                    if (inner && inner[0]) {
+                        responseStatus = inner[0]['BlockUnblockUserResult'][0];
+                    }
+                } else if (type === 'sync') {
+                    // Usually SetUserInfoResponse
+                    const inner = body['SetUserInfoResponse'];
+                    if (inner && inner[0]) {
+                        // Some devices return Boolean, some string
+                        responseStatus = inner[0]['SetUserInfoResult'] ? inner[0]['SetUserInfoResult'][0] : 'OK';
+                    }
+                }
+            } catch (err) {
+                // Keep default if parsing fails
+            }
+
+            console.log(`[Device] ${type.toUpperCase()} User ${userCode} on Device ${device.device_name} | Result: ${responseStatus}`);
         }
     }
 

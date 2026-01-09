@@ -1,0 +1,58 @@
+.seg-toggle {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 4px;
+}
+
+.seg-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    isolation: isolate;
+}
+
+.seg-thumb {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 33.33%;
+    background-color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: translateX(calc(var(--index) * 100%));
+    z-index: 1;
+}
+
+.seg-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    z-index: 2;
+    transition: color 0.2s;
+    white-space: nowrap;
+}
+
+.seg-btn:hover {
+    color: #475569;
+}
+
+.seg-btn.is-active {
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.seg-ico {
+    font-size: 1.125rem;
+}

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>User Existence Check API</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #2c3e50;
+      }
+      code {
+        background-color: #f8f9fa;
+        padding: 2px 4px;
+        border-radius: 4px;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+          Courier, monospace;
+        font-size: 0.9em;
+      }
+      pre {
+        background-color: #f8f9fa;
+        padding: 16px;
+        border-radius: 6px;
+        overflow-x: auto;
+        border: 1px solid #e9ecef;
+      }
+      pre code {
+        background-color: transparent;
+        padding: 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 2rem;
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dee2e6;
+      }
+      th {
+        background-color: #f8f9fa;
+        font-weight: 600;
+      }
+      .endpoint {
+        background-color: #e3f2fd;
+        padding: 10px;
+        border-left: 4px solid #1976d2;
+        font-family: monospace;
+        margin-bottom: 20px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.25em 0.4em;
+        font-size: 75%;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        white-space: nowrap;
+        vertical-align: baseline;
+        border-radius: 0.25rem;
+      }
+      .badge-primary {
+        color: #fff;
+        background-color: #007bff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>User Existence Check API</h1>
+
+    <div class="endpoint">
+      <span class="badge badge-primary">GET</span> /api/validation/check-user
+    </div>
+
+    <h2>Description</h2>
+    <p>
+      Checks if a user already exists in the system by email or phone number.
+      This is used for real-time validation during registration.
+    </p>
+
+    <h2>Headers</h2>
+    <ul>
+      <li>
+        <code>Authorization</code>: <code>Bearer &lt;token&gt;</code> (Required)
+      </li>
+    </ul>
+
+    <h2>Query Parameters</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Type</th>
+          <th>Required</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>email</code></td>
+          <td>String</td>
+          <td>Conditional</td>
+          <td>Email address to check.</td>
+        </tr>
+        <tr>
+          <td><code>phone</code></td>
+          <td>String</td>
+          <td>Conditional</td>
+          <td>Phone number to check.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      <em
+        >Note: At least one of <code>email</code> or <code>phone</code> must be
+        provided.</em
+      >
+    </p>
+
+    <h2>Success Response (200 OK)</h2>
+
+    <pre><code>{
+  "success": true,
+  "message": "Validation check complete",
+  "data": {
+    "emailExists": true,
+    "phoneExists": false
+  }
+}</code></pre>
+
+    <ul>
+      <li>
+        <code>emailExists</code>: <code>true</code> if the email is found,
+        <code>false</code> otherwise.
+      </li>
+      <li>
+        <code>phoneExists</code>: <code>true</code> if the phone number is
+        found, <code>false</code> otherwise.
+      </li>
+      <li>
+        Keys are only present if the corresponding query parameter was sent.
+      </li>
+    </ul>
+
+    <h2>Error Responses</h2>
+    <ul>
+      <li>
+        <strong>401 Unauthorized</strong>
+        <ul>
+          <li>Missing or invalid authentication token.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>500 Server Error</strong>
+        <ul>
+          <li>
+            "Email or phone query parameter is required" if neither is provided.
+          </li>
+        </ul>
+      </li>
+    </ul>
+  </body>
+</html>

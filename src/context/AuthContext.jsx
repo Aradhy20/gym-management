@@ -20,11 +20,27 @@ export const AuthProvider = ({ children }) => {
     initializeAuth();
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (emailOrToken, password) => {
     try {
-      const response = await authService.login(email, password);
-      setUser(response.data.user);
-      return response;
+      if (password === undefined && typeof emailOrToken === "string") {
+        // Token-based login
+        const token = emailOrToken;
+        localStorage.setItem("accessToken", token);
+
+        // Fetch user profile
+        const response = await authService.getProfile();
+        // Handle different response structures gracefully
+        const user = response.data || response;
+
+        setUser(user);
+        localStorage.setItem("user", JSON.stringify(user));
+        return user;
+      } else {
+        // Email/Password login
+        const response = await authService.login(emailOrToken, password);
+        setUser(response.data.user);
+        return response;
+      }
     } catch (error) {
       throw error;
     }

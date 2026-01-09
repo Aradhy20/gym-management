@@ -30,11 +30,14 @@ class EmployeeController {
             };
 
             if (search) {
-                where.OR = [
-                    { first_name: { contains: search, mode: 'insensitive' } },
-                    { last_name: { contains: search, mode: 'insensitive' } },
-                    { email: { contains: search, mode: 'insensitive' } }
-                ];
+                const searchTerms = search.trim().split(/\s+/);
+                where.AND = searchTerms.map(term => ({
+                    OR: [
+                        { first_name: { contains: term, mode: 'insensitive' } },
+                        { last_name: { contains: term, mode: 'insensitive' } },
+                        { email: { contains: term, mode: 'insensitive' } }
+                    ]
+                }));
             }
 
             if (isActive !== undefined && isActive !== '') {

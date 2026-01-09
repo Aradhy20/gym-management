@@ -361,6 +361,7 @@ model user_branches {
 
 model users {
   id                                                                       Int                          @id @default(autoincrement())
+  auth_user_id                                                             String?                      @unique @db.Uuid
   email                                                                    String                       @unique @db.VarChar(150)
   password_hash                                                            String?                      @db.VarChar(255)
   first_name                                                               String                       @db.VarChar(50)

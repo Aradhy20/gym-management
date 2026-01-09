@@ -120,7 +120,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: "#bf9b30", // Fallback if gradient not supported perfectly
     background: "linear-gradient(135deg, #bf9b30 0%, #aa8520 100%)", // React-pdf doesn't support linear-gradient this way usually, strictly solid color or SVG
-    backgroundColor: "#bf9b30",
     padding: 8,
     alignItems: "center",
   },

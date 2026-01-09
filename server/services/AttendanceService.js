@@ -91,9 +91,9 @@ class AttendanceService {
             // Parse Response
             const responseBody = soapRes.data['soap:Envelope']['soap:Body'][0]['GetTransactionsLogResponse'][0];
             const strDataList = responseBody['strDataList'] ? responseBody['strDataList'][0] : '';
-            console.log('--- [DEBUG] Raw Device Data Start ---');
-            console.log(strDataList);
-            console.log('--- [DEBUG] Raw Device Data End ---');
+            // console.log('--- [DEBUG] Raw Device Data Start ---');
+            // console.log(strDataList);
+            // console.log('--- [DEBUG] Raw Device Data End ---');
 
             const logs = this.parseLogs(strDataList);
             console.log(`[Attendance] Fetched ${logs.length} logs from ${device.device_name}`);

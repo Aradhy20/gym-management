@@ -428,11 +428,14 @@ class PaymentController {
             }
 
             if (search) {
-                where.OR = [
-                    { invoice_number: { contains: search, mode: 'insensitive' } },
-                    { users: { first_name: { contains: search, mode: 'insensitive' } } },
-                    { users: { last_name: { contains: search, mode: 'insensitive' } } }
-                ];
+                const searchTerms = search.trim().split(/\s+/);
+                where.AND = searchTerms.map(term => ({
+                    OR: [
+                        { invoice_number: { contains: term, mode: 'insensitive' } },
+                        { users: { first_name: { contains: term, mode: 'insensitive' } } },
+                        { users: { last_name: { contains: term, mode: 'insensitive' } } }
+                    ]
+                }));
             }
 
             const orderBy = sortBy === 'oldest' ? { generated_at: 'asc' } : { generated_at: 'desc' };
@@ -636,6 +639,69 @@ class PaymentController {
         } catch (err) {
             console.error('Get revenue report error:', err);
             return error(res, 'Failed to fetch revenue report');
+        }
+    }
+    /**
+     * Get earnings stats (Today, This Week, This Month)
+     * GET /api/payments/stats
+     */
+    static async getEarningsStats(req, res) {
+        try {
+            const now = new Date();
+
+            // Today start (00:00:00)
+            const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            // Week start (Monday)
+            const day = now.getDay(); // 0 (Sun) to 6 (Sat)
+            const diff = now.getDate() - day + (day === 0 ? -6 : 1); // Adjust when day is Sunday
+            const startOfWeek = new Date(now.setDate(diff));
+            startOfWeek.setHours(0, 0, 0, 0);
+
+            // Month start
+            const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+            const where = {};
+            if (req.user.role !== 'super_admin') {
+                // Filter by branch via invoice -> subscription -> package -> branch
+                where.invoices = {
+                    subscriptions: { packages: { branch_id: req.user.home_branch_id } }
+                };
+            } else if (req.query.branchId) {
+                where.invoices = {
+                    subscriptions: { packages: { branch_id: parseInt(req.query.branchId) } }
+                };
+            }
+
+            // Helper to get sum
+            const getSum = async (fromDate) => {
+                const result = await prisma.payments.aggregate({
+                    _sum: { amount: true },
+                    where: {
+                        ...where,
+                        paid_at: { gte: fromDate }
+                    }
+                });
+                return result._sum.amount || 0;
+            };
+
+            const [today, week, month, total] = await Promise.all([
+                getSum(startOfDay),
+                getSum(startOfWeek),
+                getSum(startOfMonth),
+                prisma.payments.aggregate({ _sum: { amount: true }, where }).then(r => r._sum.amount || 0)
+            ]);
+
+            return success(res, {
+                today: parseFloat(today),
+                week: parseFloat(week),
+                month: parseFloat(month),
+                total: parseFloat(total)
+            });
+
+        } catch (err) {
+            console.error('Get earnings stats error:', err);
+            return error(res, 'Failed to fetch earnings stats');
         }
     }
 }

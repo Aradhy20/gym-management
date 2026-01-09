@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const RbacController = require('../controllers/RbacController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac'); // Using new RBAC middleware
 
 // All routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Roles Management
 // Assuming 'rbac.manage' permission controls all, or break down if needed.

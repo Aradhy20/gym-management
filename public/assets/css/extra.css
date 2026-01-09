@@ -246,251 +246,419 @@ button.btn-sm {
 .btn-sm:not(:has(span)):not(:has(text)) {
   padding: 0.5rem !important;
   min-width: 2rem !important;
+}
 
-  .fc .fc-button-primary:focus {
-    box-shadow: none !important;
-  }
+.fc .fc-button-primary:focus {
+  box-shadow: none !important;
+}
 
-  .fc-h-event {
-    border: 0;
-    padding: 4px;
-    border-radius: 4px;
-    background-color: var(--primary-50) !important;
-    color: var(--primary-600) !important;
-  }
+.fc-h-event {
+  border: 0;
+  padding: 4px;
+  border-radius: 4px;
+  background-color: var(--primary-50) !important;
+  color: var(--primary-600) !important;
+}
 
-  .fc-h-event .fc-event-main {
-    border: 0;
-    padding: 4px;
-    border-radius: 4px;
-    background-color: var(--primary-50) !important;
-    color: var(--primary-600) !important;
-  }
+.fc-h-event .fc-event-main {
+  border: 0;
+  padding: 4px;
+  border-radius: 4px;
+  background-color: var(--primary-50) !important;
+  color: var(--primary-600) !important;
+}
 
-  .fc-v-event .fc-event-main {
-    border: 0;
-    padding: 4px;
-    border-radius: 4px;
-    background-color: var(--primary-50) !important;
-    color: var(--primary-600) !important;
-  }
+.fc-v-event .fc-event-main {
+  border: 0;
+  padding: 4px;
+  border-radius: 4px;
+  background-color: var(--primary-50) !important;
+  color: var(--primary-600) !important;
+}
 
-  .fc-daygrid-day-number {
-    transition: background-color 0.2s;
-    width: 30px;
-    height: 30px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-weight: 600;
-    border-radius: 50%;
-  }
+.fc-daygrid-day-number {
+  transition: background-color 0.2s;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 600;
+  border-radius: 50%;
+}
 
-  .fc-daygrid-day:hover .fc-daygrid-day-number {
-    background-color: var(--primary-100) !important;
-    color: var(--primary-600) !important;
-    transition: background-color 0.2s;
-  }
+.fc-daygrid-day:hover .fc-daygrid-day-number {
+  background-color: var(--primary-100) !important;
+  color: var(--primary-600) !important;
+  transition: background-color 0.2s;
+}
 
-  .slider-progress .active {
-    transition: all 0.3s linear;
-  }
+.slider-progress .active {
+  transition: all 0.3s linear;
+}
 
-  .slick-list {
-    margin: 0 -7px;
-  }
+.slick-list {
+  margin: 0 -7px;
+}
 
-  .slick-slide>div {
-    padding: 0 10px;
-  }
+.slick-slide>div {
+  padding: 0 10px;
+}
 
-  .center-gap {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+.center-gap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 
-  .inline-grid {
-    display: inline-grid;
-  }
+.inline-grid {
+  display: inline-grid;
+}
 
-  .image-upload__boxInner.custom {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
+.image-upload__boxInner.custom {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
 
-  table.dataTable th.dt-type-numeric,
-  table.dataTable th.dt-type-date,
-  table.dataTable td.dt-type-numeric,
-  table.dataTable td.dt-type-date {
-    text-align: unset !important;
-  }
+table.dataTable th.dt-type-numeric,
+table.dataTable th.dt-type-date,
+table.dataTable td.dt-type-numeric,
+table.dataTable td.dt-type-date {
+  text-align: unset !important;
+}
 
-  /* Hide all submenus by default */
-  .sidebar-submenu {
-    /* display: none; */
-    list-style: none;
-    padding-left: 0;
-    /* Remove default padding */
-  }
+/* Hide all submenus by default */
+.sidebar-submenu {
+  /* display: none; */
+  list-style: none;
+  padding-left: 0;
+  /* Remove default padding */
+}
 
-  .sidebar-menu .sidebar-submenu {
-    display: block;
-  }
+.sidebar-menu .sidebar-submenu {
+  display: block;
+}
 
-  /* Optional: Add transition for smooth toggle */
-  .sidebar-menu .dropdown .sidebar-submenu {
-    transition: max-height 0.3s linear, padding 0.3s linear;
-    overflow: hidden;
-    max-height: 0px;
-    padding: 0;
-    /* No padding when closed */
-  }
+/* Optional: Add transition for smooth toggle */
+.sidebar-menu .dropdown .sidebar-submenu {
+  transition: max-height 0.3s linear, padding 0.3s linear;
+  overflow: hidden;
+  max-height: 0px;
+  padding: 0;
+  /* No padding when closed */
+}
 
-  /* Add padding when open */
-  .sidebar-menu .dropdown.open .sidebar-submenu {
-    padding-left: 20px;
-    padding-top: 10px;
-  }
+/* Add padding when open */
+.sidebar-menu .dropdown.open .sidebar-submenu {
+  padding-left: 20px;
+  padding-top: 10px;
+}
 
-  /* .sidebar-menu .dropdown.open .sidebar-submenu {
+/* .sidebar-menu .dropdown.open .sidebar-submenu {
   max-height: 1000px;
 } */
 
-  .sidebar-menu li>a>i {
-    margin-inline-end: 0;
+.sidebar-menu li>a>i {
+  margin-inline-end: 0;
+}
+
+.mr-10 {
+  margin-right: 10px !important;
+}
+
+.sidebar-menu .sidebar-submenu li a {
+  gap: 12px;
+}
+
+.sidebar-menu .sidebar-submenu li>.active-page {
+  background-color: var(--button-secondary);
+  color: var(--text-primary-light);
+}
+
+.sidebar-menu li>a.active-page:hover {
+  color: var(--text-primary-light);
+}
+
+.me-8 {
+  margin-right: 8px;
+}
+
+.gap-10 {
+  display: flex;
+  gap: 8px;
+}
+
+.w-33 {
+  width: 33.33%;
+}
+
+.overlay::after {
+  position: absolute;
+  content: "";
+  top: 0;
+  inset-inline-start: 0;
+  width: 0;
+  height: 100%;
+  background-color: #000;
+  opacity: 0.65;
+  transition: all 0.3s;
+  z-index: 2;
+}
+
+.overlay.active::after {
+  width: 100%;
+}
+
+.Gallery-masonry {
+  background: #000;
+  z-index: 99999;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+}
+
+/* Action Button Icon Alignment & Sizing */
+.btn-sm,
+.btn-sm .iconify,
+button.btn-sm {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.btn-sm .iconify,
+.btn-sm svg {
+  font-size: 1.125rem !important;
+  /* Slightly larger icons */
+  width: 1.125rem !important;
+  height: 1.125rem !important;
+  margin: 0 !important;
+}
+
+/* Ensure icon-only buttons are perfectly square and centered */
+.btn-sm:not(:has(span)):not(:has(text)) {
+  padding: 0.5rem !important;
+  min-width: 2rem !important;
+  min-height: 2rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Limit ONLY Start Date and End Date columns to 2 lines - REMOVED because it breaks table layout globally */
+/* table td:nth-child(3),
+table td:nth-child(4) {
+  max-width: 120px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+} */
+
+/* Increase padding for badges (Paid/Unpaid chips) */
+.badge {
+  padding: 0.5em 0.8em !important;
+}
+
+/* Add space between dropdown text/symbol and edge */
+.form-select {
+  padding-right: 2.5rem !important;
+  /* Increase space for the arrow */
+  background-position: right 1rem center !important;
+  /* Move arrow slightly left if needed */
+}
+
+/* Round Checkbox Style */
+.round-checkbox-container .form-check-input {
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  margin-top: 0;
+  vertical-align: middle;
+  cursor: pointer;
+  background-position: center;
+  background-size: contain;
+}
+
+.round-checkbox-container .form-check-input:checked {
+  background-color: var(--primary-600);
+  border-color: var(--primary-600);
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e");
+}
+
+.round-checkbox-container .form-check-input:focus {
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-600-rgb), 0.25);
+}
+
+/* ========================================
+   Dark Mode Overrides
+   ======================================== */
+[data-theme="dark"] {
+  /* Redefine base background for components to be dark */
+  --base: #273142;
+  /* Matches --dark-2 */
+  --border-color: rgba(209, 213, 219, 0.2);
+
+  /* Body and Main Content Background */
+  body,
+  .dashboard-main,
+  .dashboard-main-body {
+    background-color: var(--dark-1) !important;
   }
 
-  .mr-10 {
-    margin-right: 10px !important;
+  /* Header / Navbar */
+  .navbar-header {
+    background-color: var(--base) !important;
+    border-bottom: 1px solid var(--border-color);
   }
 
-  .sidebar-menu .sidebar-submenu li a {
-    gap: 12px;
+  /* Sidebar Logo Area */
+  .sidebar-logo {
+    background-color: var(--base) !important;
+    border-bottom: 1px solid var(--border-color);
   }
 
-  .sidebar-menu .sidebar-submenu li>.active-page {
-    background-color: var(--button-secondary);
-    color: var(--text-primary-light);
+  /* Sidebar Background (ensure it matches if not already) */
+  .sidebar {
+    background-color: var(--base);
   }
 
-  .sidebar-menu li>a.active-page:hover {
-    color: var(--text-primary-light);
+  /* Cards */
+  .card {
+    background-color: var(--base) !important;
+    border: 1px solid var(--border-color);
   }
 
-  .me-8 {
-    margin-right: 8px;
+  .card-header {
+    background-color: var(--base) !important;
+    border-bottom-color: var(--border-color);
   }
 
-  .gap-10 {
-    display: flex;
-    gap: 8px;
+  .card-footer {
+    background-color: var(--base) !important;
+    border-top-color: var(--border-color);
   }
 
-  .w-33 {
-    width: 33.33%;
-  }
-
-  .overlay::after {
-    position: absolute;
-    content: "";
-    top: 0;
-    inset-inline-start: 0;
-    width: 0;
-    height: 100%;
-    background-color: #000;
-    opacity: 0.65;
-    transition: all 0.3s;
-    z-index: 2;
-  }
-
-  .overlay.active::after {
-    width: 100%;
-  }
-
-  .Gallery-masonry {
-    background: #000;
-    z-index: 99999;
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100vh;
-  }
-
-  /* Action Button Icon Alignment & Sizing */
-  .btn-sm,
-  .btn-sm .iconify,
-  button.btn-sm {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  .btn-sm .iconify,
-  .btn-sm svg {
-    font-size: 1.125rem !important;
-    /* Slightly larger icons */
-    width: 1.125rem !important;
-    height: 1.125rem !important;
-    margin: 0 !important;
-  }
-
-  /* Ensure icon-only buttons are perfectly square and centered */
-  .btn-sm:not(:has(span)):not(:has(text)) {
-    padding: 0.5rem !important;
-    min-width: 2rem !important;
-    min-height: 2rem !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  /* Limit ONLY Start Date and End Date columns to 2 lines */
-  table td:nth-child(3),
-  table td:nth-child(4) {
-    max-width: 120px;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    line-height: 1.4;
-    white-space: normal;
-    word-break: break-word;
-  }
-
-  /* Increase padding for badges (Paid/Unpaid chips) */
-  .badge {
-    padding: 0.5em 0.8em !important;
-  }
-
-  /* Add space between dropdown text/symbol and edge */
+  /* Inputs & Form Elements */
+  input:not([type="radio"]):not([type="checkbox"]),
+  select,
+  textarea,
+  .form-control,
   .form-select {
-    padding-right: 2.5rem !important;
-    /* Increase space for the arrow */
-    background-position: right 1rem center !important;
-    /* Move arrow slightly left if needed */
+    background-color: var(--dark-3) !important;
+    color: #fff !important;
+    border-color: var(--border-color) !important;
   }
 
-  /* Round Checkbox Style */
-  .round-checkbox-container .form-check-input {
-    width: 1.3rem;
-    height: 1.3rem;
-    border-radius: 50%;
-    margin-top: 0;
-    vertical-align: middle;
-    cursor: pointer;
-    background-position: center;
-    background-size: contain;
+  input::placeholder {
+    color: #9ca3af !important;
+    /* neutral-400 */
   }
 
-  .round-checkbox-container .form-check-input:checked {
-    background-color: var(--primary-600);
-    border-color: var(--primary-600);
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e");
+  /* Text Colors */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .h1,
+  .h2,
+  .h3,
+  .h4,
+  .h5,
+  .h6,
+  .text-primary-light {
+    color: #fff !important;
   }
 
-  .round-checkbox-container .form-check-input:focus {
-    box-shadow: 0 0 0 0.25rem rgba(var(--primary-600-rgb), 0.25);
+  .text-secondary-light {
+    color: #d1d5db !important;
+    /* neutral-300 */
   }
+
+  /* Breadcrumbs */
+  .breadcrumb-item,
+  .breadcrumb-item.active {
+    color: #d1d5db !important;
+  }
+
+  /* Mobile Toggle Bars */
+  .sidebar-mobile-toggle .icon,
+  .sidebar-toggle .icon {
+    color: #fff !important;
+  }
+
+  /* Table Stripes/Hover if needed */
+  .table-hover>tbody>tr:hover>* {
+    box-shadow: inset 0 0 0 9999px rgba(255, 255, 255, 0.05);
+    color: #fff;
+  }
+
+  /* Table Dark Mode Overrides */
+  .table,
+  .basic-table,
+  .bordered-table,
+  .basic-border-table,
+  .striped-table,
+  .vertical-striped-table,
+  .dataTable {
+    --bs-table-bg: transparent;
+    --bs-table-color: var(--text-secondary-light);
+    color: var(--text-secondary-light);
+    border-color: var(--border-color);
+  }
+
+  .table thead th,
+  .basic-table thead th,
+  .bordered-table thead th,
+  .basic-border-table thead th,
+  .striped-table thead th,
+  .dataTable thead th {
+    background-color: var(--dark-3) !important;
+    color: #fff !important;
+    border-bottom: 1px solid var(--border-color) !important;
+  }
+
+  .table tbody td,
+  .basic-table tbody td,
+  .bordered-table tbody td,
+  .basic-border-table tbody td,
+  .striped-table tbody td,
+  .dataTable tbody td {
+    background-color: var(--base) !important;
+    color: var(--text-secondary-light) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+  }
+
+  /* Fix for striped rows if used */
+  .table-striped>tbody>tr:nth-of-type(odd)>* {
+    --bs-table-accent-bg: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary-light);
+  }
+}
+
+/* Utility Cleanups for Dashboard Redesign */
+.text-xl {
+  font-size: 1.25rem !important;
+}
+
+.text-2xl {
+  font-size: 1.5rem !important;
+}
+
+.w-64-px {
+  width: 64px !important;
+  min-width: 64px !important;
+}
+
+.h-64-px {
+  height: 64px !important;
+  min-height: 64px !important;
+}

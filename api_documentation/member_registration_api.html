@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Member Registration API</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #2c3e50;
+      }
+      code {
+        background-color: #f8f9fa;
+        padding: 2px 4px;
+        border-radius: 4px;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+          Courier, monospace;
+        font-size: 0.9em;
+      }
+      pre {
+        background-color: #f8f9fa;
+        padding: 16px;
+        border-radius: 6px;
+        overflow-x: auto;
+        border: 1px solid #e9ecef;
+      }
+      pre code {
+        background-color: transparent;
+        padding: 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 2rem;
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dee2e6;
+      }
+      th {
+        background-color: #f8f9fa;
+        font-weight: 600;
+      }
+      .endpoint {
+        background-color: #e8f5e9;
+        padding: 10px;
+        border-left: 4px solid #2e7d32;
+        font-family: monospace;
+        margin-bottom: 20px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.25em 0.4em;
+        font-size: 75%;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        white-space: nowrap;
+        vertical-align: baseline;
+        border-radius: 0.25rem;
+      }
+      .badge-success {
+        color: #fff;
+        background-color: #28a745;
+      }
+      .badge-warning {
+        color: #212529;
+        background-color: #ffc107;
+      }
+      .badge-danger {
+        color: #fff;
+        background-color: #dc3545;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Member Registration API</h1>
+
+    <div class="endpoint">
+      <span class="badge badge-success">POST</span> /api/members
+    </div>
+
+    <h2>Description</h2>
+    <p>Register a new member in the system.</p>
+
+    <h2>Headers</h2>
+    <ul>
+      <li>
+        <code>Authorization</code>: <code>Bearer &lt;token&gt;</code> (Required)
+      </li>
+      <li><code>Content-Type</code>: <code>application/json</code></li>
+    </ul>
+
+    <h2>Request Body</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type</th>
+          <th>Required</th>
+          <th>Description</th>
+          <th>Validation</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>email</code></td>
+          <td>String</td>
+          <td>Yes</td>
+          <td>Email address</td>
+          <td>Must be unique.</td>
+        </tr>
+        <tr>
+          <td><code>password</code></td>
+          <td>String</td>
+          <td>Yes</td>
+          <td>Password</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>firstName</code></td>
+          <td>String</td>
+          <td>Yes</td>
+          <td>First name</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>lastName</code></td>
+          <td>String</td>
+          <td>No</td>
+          <td>Last name</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>phone</code></td>
+          <td>String</td>
+          <td><strong>Yes</strong></td>
+          <td>Phone number</td>
+          <td>Must be 10 digits starting with 6-9 (Indian format). Unique.</td>
+        </tr>
+        <tr>
+          <td><code>memberType</code></td>
+          <td>String</td>
+          <td>Yes</td>
+          <td>Type of member</td>
+          <td><code>Student</code>, <code>Relative</code>, or other types.</td>
+        </tr>
+        <tr>
+          <td><code>universityCode</code></td>
+          <td>String</td>
+          <td>Conditional</td>
+          <td>University Code</td>
+          <td>
+            <strong>Required</strong> if <code>memberType</code> is
+            <code>Student</code>.
+          </td>
+        </tr>
+        <tr>
+          <td><code>sponsorEmployeeCode</code></td>
+          <td>String</td>
+          <td>Conditional</td>
+          <td>Sponsor Employee Code</td>
+          <td>
+            <strong>Required</strong> if <code>memberType</code> is
+            <code>Relative</code>.
+          </td>
+        </tr>
+        <tr>
+          <td><code>relationshipType</code></td>
+          <td>String</td>
+          <td>Conditional</td>
+          <td>Relationship Type</td>
+          <td>
+            <strong>Required</strong> if <code>memberType</code> is
+            <code>Relative</code>.
+          </td>
+        </tr>
+        <tr>
+          <td><code>dob</code></td>
+          <td>Date</td>
+          <td><strong>Yes</strong></td>
+          <td>Date of Birth</td>
+          <td>ISO 8601 format (e.g., <code>YYYY-MM-DD</code>).</td>
+        </tr>
+        <tr>
+          <td><code>gender</code></td>
+          <td>String</td>
+          <td><strong>Yes</strong></td>
+          <td>Gender</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>address</code></td>
+          <td>String</td>
+          <td>No</td>
+          <td>Address</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>emergencyContactName</code></td>
+          <td>String</td>
+          <td><strong>Yes</strong></td>
+          <td>Emergency Contact Name</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>emergencyContactPhone</code></td>
+          <td>String</td>
+          <td><strong>Yes</strong></td>
+          <td>Emergency Contact Phone</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>heightCm</code></td>
+          <td>Number</td>
+          <td>Conditional</td>
+          <td>Height in CM</td>
+          <td>
+            <strong>Required</strong> if <code>heightFt</code> and
+            <code>heightIn</code> are not provided.
+          </td>
+        </tr>
+        <tr>
+          <td><code>heightFt</code></td>
+          <td>Number</td>
+          <td>No</td>
+          <td>Height (Feet)</td>
+          <td>
+            Optional. Used to calculate <code>heightCm</code> if provided.
+          </td>
+        </tr>
+        <tr>
+          <td><code>heightIn</code></td>
+          <td>Number</td>
+          <td>No</td>
+          <td>Height (Inches)</td>
+          <td>
+            Optional. Used to calculate <code>heightCm</code> if provided.
+          </td>
+        </tr>
+        <tr>
+          <td><code>weightKg</code></td>
+          <td>Number</td>
+          <td><strong>Yes</strong></td>
+          <td>Weight in KG</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>bloodGroup</code></td>
+          <td>String</td>
+          <td>No</td>
+          <td>Blood Group</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>medicalHistory</code></td>
+          <td>String</td>
+          <td>No</td>
+          <td>Medical History</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td><code>branchIds</code></td>
+          <td>Array</td>
+          <td>No</td>
+          <td>List of Branch IDs</td>
+          <td>If not provided, defaults to logged-in user's branch.</td>
+        </tr>
+        <tr>
+          <td><code>homeBranchId</code></td>
+          <td>Number</td>
+          <td>No</td>
+          <td>Home Branch ID</td>
+          <td>Fallback if <code>branchIds</code> is empty.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Example Request</h2>
+
+    <pre><code>{
+  "email": "new.member@example.com",
+  "password": "securePassword123",
+  "firstName": "John",
+  "lastName": "Doe",
+  "phone": "9876543210",
+  "memberType": "Student",
+  "universityCode": "STU12345",
+  "branchIds": [1],
+  "gender": "Male",
+  "dob": "1995-08-15",
+  "heightFt": 5,
+  "heightIn": 10,
+  "weightKg": 75,
+  "emergencyContactName": "Jane Doe",
+  "emergencyContactPhone": "9876543211"
+}</code></pre>
+
+    <h2>Success Response (201 Created)</h2>
+
+    <pre><code>{
+  "success": true,
+  "code": 201,
+  "message": "Member registered successfully"
+}</code></pre>
+
+    <h2>Error Responses</h2>
+    <ul>
+      <li>
+        <strong>400 Bad Request</strong>
+        <p>Returns a list of validation errors.</p>
+        <pre><code>{
+  "success": false,
+  "message": "Validation Failed",
+  "errors": [
+      "Email is required",
+      "Phone number is required"
+  ]
+}</code></pre>
+      </li>
+      <li>
+        <strong>401 Unauthorized</strong>
+        <ul>
+          <li>Missing or invalid authentication token.</li>
+        </ul>
+      </li>
+    </ul>
+  </body>
+</html>

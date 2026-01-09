@@ -1,14 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const PaymentController = require('../controllers/PaymentController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Payment routes
 router.get('/payments', can('payment.read'), PaymentController.getAll);
+router.get('/payments/stats', can('report.read'), PaymentController.getEarningsStats);
 router.post('/payments', can('payment.create'), PaymentController.create);
 
 // Invoice routes

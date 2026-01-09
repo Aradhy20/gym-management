@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const SubscriptionController = require('../controllers/SubscriptionController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Get all subscriptions
 router.get('/', can('subscription.read'), SubscriptionController.getAll);

@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const BranchController = require('../controllers/BranchController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can, roleIs } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Get all branches (all authenticated users can view)
 router.get('/', BranchController.getAll);

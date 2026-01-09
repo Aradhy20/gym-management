@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const WorkoutController = require('../controllers/WorkoutController');
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
 // All routes require authentication
-router.use(protect);
+router.use(protectWithAppToken);
 
 // Exercise library
 router.get('/exercises', can('workout.read'), WorkoutController.getAllExercises);

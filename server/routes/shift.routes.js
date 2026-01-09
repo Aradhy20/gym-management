@@ -3,10 +3,10 @@ const router = express.Router();
 const ShiftController = require('../controllers/ShiftController');
 
 // Middleware to check auth
-const { protect } = require('../middleware/auth');
+const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
 
-router.use(protect);
+router.use(protectWithAppToken);
 
 // List shifts
 router.get('/', ShiftController.getShifts);
