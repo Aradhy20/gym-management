@@ -662,3 +662,68 @@ table td:nth-child(4) {
   height: 64px !important;
   min-height: 64px !important;
 }
+/* Custom Stats Card Design */
+.stats-card-custom {
+  padding: 24px !important;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+  border: 1px solid rgba(0,0,0,0.05) !important;
+}
+
+.stats-card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827; /* Darker gray */
+  margin-bottom: 8px !important;
+}
+
+.stats-card-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 20px !important;
+  line-height: 1.2;
+}
+
+.stats-card-icon {
+  width: 56px !important;
+  height: 56px !important;
+  font-size: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stats-card-trend-text {
+  font-size: 13px;
+  color: #6b7280; /* lighter gray */
+}
+
+/* Override dark mode if needed, or rely on variable inheritance if I used vars */
+[data-theme='dark'] .stats-card-custom {
+  background: var(--base) !important;
+  border-color: var(--border-color) !important;
+}
+[data-theme='dark'] .stats-card-title,
+[data-theme='dark'] .stats-card-value {
+  color: #fff;
+}
+
+
+.dashboard-card-header {
+  padding: 24px !important;
+  border-bottom: 1px solid rgba(0,0,0,0.05) !important;
+  background-color: #fff !important;
+  border-radius: 12px 12px 0 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+[data-theme='dark'] .dashboard-card-header {
+  background-color: var(--base) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+}
+

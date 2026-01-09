@@ -1,8 +1,10 @@
 import apiClient from './apiClient';
 
 const dashboardService = {
-    getStats: async () => {
-        const response = await apiClient.get('/dashboard/stats');
+    getStats: async (timeRange = 'week') => {
+        const response = await apiClient.get('/dashboard/stats', {
+            params: { timeRange }
+        });
         return response.data;
     },
 };

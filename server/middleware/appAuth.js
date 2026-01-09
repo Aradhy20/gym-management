@@ -80,7 +80,7 @@ async function protectWithAppToken(req, res, next) {
     email: decoded.email || gymUser.email,
     phone: decoded.phone || gymUser.phone,
     role: gymUser.role,                 // enum user_role
-    roleId: gymUser.role_id,            // FK
+    role_id: gymUser.role_id,            // FK
     roleName: gymUser.roles?.name || null, // from roles table
     home_branch_id: gymUser.home_branch_id,
     permissions: buildPermissions(gymUser),

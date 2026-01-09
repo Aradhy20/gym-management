@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import dashboardService from "../../api/dashboardService";
 import ReactApexChart from "react-apexcharts";
+import StatsCard from "../../components/StatsCard";
 
 const GymDashboard = () => {
   const { user } = useAuth();
@@ -11,15 +12,16 @@ const GymDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
+  const [revenueTimeRange, setRevenueTimeRange] = useState("week");
 
   useEffect(() => {
     fetchStats();
   }, []);
 
-  const fetchStats = async () => {
+  const fetchStats = async (timeRange = revenueTimeRange) => {
     try {
       setLoading(true);
-      const response = await dashboardService.getStats();
+      const response = await dashboardService.getStats(timeRange);
       if (response.success) {
         setStats(response.data);
       }
@@ -28,6 +30,12 @@ const GymDashboard = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleTimeRangeChange = (e) => {
+    const newRange = e.target.value;
+    setRevenueTimeRange(newRange);
+    fetchStats(newRange);
   };
 
   const formatCurrency = (amount) => {
@@ -80,8 +88,8 @@ const GymDashboard = () => {
 
   // 2. New Memberships Chart
   const membershipOptions = {
-    chart: { type: "area", toolbar: { show: false } },
-    dataLabels: { enabled: false },
+    chart: { type: "area", toolbar: { show: false }, zoom: { enabled: false } },
+    dataLabels: { enabled: true },
     stroke: { curve: "smooth", width: 2 },
     xaxis: {
       type: "category",
@@ -103,7 +111,7 @@ const GymDashboard = () => {
   const membershipSeries = [
     {
       name: "New Members",
-      data: [5, 12, 8, stats?.members?.newThisMonth || 15],
+      data: stats?.members?.trend || [],
     },
   ];
 
@@ -143,110 +151,87 @@ const GymDashboard = () => {
       <div className="row g-3 mb-24">
         {/* Row 1 */}
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-primary-50 d-flex justify-content-center align-items-center text-primary-600">
-              <Icon icon="solar:users-group-rounded-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {stats?.members?.active || 0}
-              </h6>
-              <span className="text-secondary-light">Active Members</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Active Members"
+            value={stats?.members?.active || 0}
+            percentage={`+${stats?.members?.newThisMonth || 0}`}
+            trendText="new this month"
+            trend="up"
+            icon="solar:users-group-rounded-bold"
+            iconColor="bg-info"
+          />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-warning-50 d-flex justify-content-center align-items-center text-warning-600">
-              <Icon icon="solar:calendar-date-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {stats?.extra?.todayExpiryCount || 0}
-              </h6>
-              <span className="text-secondary-light">Today Plan Expiry</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Today Plan Expiry"
+            value={stats?.extra?.todayExpiryCount || 0}
+            trendText="Expiring today"
+            trend="neutral"
+            icon="solar:calendar-date-bold"
+            iconColor="bg-warning"
+          />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-success-50 d-flex justify-content-center align-items-center text-success-600">
-              <Icon icon="solar:wallet-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {formatCurrency(stats?.extra?.todayCollection || 0)}
-              </h6>
-              <span className="text-secondary-light">Today Collection</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Today Collection"
+            value={formatCurrency(stats?.extra?.todayCollection || 0)}
+            trendText="Collected today"
+            trend="up"
+            icon="solar:wallet-bold"
+            iconColor="bg-success"
+          />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-success-50 d-flex justify-content-center align-items-center text-success-600">
-              <Icon icon="solar:wad-of-money-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {formatCurrency(stats?.extra?.weekCollection || 0)}
-              </h6>
-              <span className="text-secondary-light">Week Collection</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Week Collection"
+            value={formatCurrency(stats?.extra?.weekCollection || 0)}
+            trendText="This week"
+            trend="up"
+            icon="solar:wad-of-money-bold"
+            iconColor="bg-primary"
+          />
         </div>
 
         {/* Row 2 */}
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-danger-50 d-flex justify-content-center align-items-center text-danger-600">
-              <Icon icon="solar:card-recieved-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {formatCurrency(stats?.extra?.pendingBalance || 0)}
-              </h6>
-              <span className="text-secondary-light">Pending Balance</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Pending Balance"
+            value={formatCurrency(stats?.extra?.pendingBalance || 0)}
+            trendText="Total pending"
+            trend="down"
+            icon="solar:bill-list-bold"
+            iconColor="bg-danger"
+          />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-warning-50 d-flex justify-content-center align-items-center text-warning-600">
-              <Icon icon="solar:refresh-circle-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {stats?.extra?.todayExpiryCount || 0}
-              </h6>
-              <span className="text-secondary-light">Today Renewal</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Today Renewal"
+            value={stats?.extra?.todayExpiryCount || 0}
+            trendText="Due today"
+            trend="neutral"
+            icon="solar:refresh-circle-bold"
+            iconColor="bg-warning"
+          />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-warning-50 d-flex justify-content-center align-items-center text-warning-600">
-              <Icon icon="solar:calendar-mark-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {stats?.extra?.monthExpiryCount || 0}
-              </h6>
-              <span className="text-secondary-light">Month Renewal</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Month Renewal"
+            value={stats?.extra?.monthExpiryCount || 0}
+            trendText="Due this month"
+            trend="neutral"
+            icon="solar:calendar-mark-bold"
+            iconColor="bg-info"
+          />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
-          <div className="card h-100 p-4 d-flex flex-row align-items-center gap-4">
-            <div className="w-64-px h-64-px rounded-circle bg-primary-50 d-flex justify-content-center align-items-center text-primary-600">
-              <Icon icon="solar:user-check-bold" width="32" />
-            </div>
-            <div>
-              <h6 className="mb-1 text-xl fw-bold">
-                {stats?.extra?.memberPresentCount || 0}
-              </h6>
-              <span className="text-secondary-light">Member Present</span>
-            </div>
-          </div>
+          <StatsCard
+            title="Member Present"
+            value={stats?.extra?.memberPresentCount || 0}
+            trendText="Checked in today"
+            trend="up"
+            icon="solar:user-check-bold"
+            iconColor="bg-success"
+          />
         </div>
       </div>
 
@@ -255,14 +240,20 @@ const GymDashboard = () => {
         {/* Revenue Analytics */}
         <div className="col-lg-8">
           <div className="card h-100">
-            <div className="card-header border-bottom bg-base py-3 px-4 d-flex justify-content-between align-items-center">
+            <div className="dashboard-card-header">
               <h6 className="text-lg mb-0 text-xl fw-bold">
                 Revenue Analytics
               </h6>
-              <Icon
-                icon="solar:chart-2-bold"
-                className="text-secondary-light text-2xl"
-              />
+              <select
+                className="form-select form-select-sm w-auto bg-base border-0 fw-semibold text-secondary-light"
+                value={revenueTimeRange}
+                onChange={handleTimeRangeChange}
+              >
+                <option value="today">Today</option>
+                <option value="week">This Week</option>
+                <option value="month">This Month</option>
+                <option value="year">This Year</option>
+              </select>
             </div>
             <div className="card-body p-4">
               {!stats?.revenue?.trend ||
@@ -280,13 +271,20 @@ const GymDashboard = () => {
               ) : (
                 <ReactApexChart
                   options={{
-                    chart: { type: "area", toolbar: { show: false } },
-                    dataLabels: { enabled: false },
+                    chart: {
+                      type: "area",
+                      toolbar: { show: false },
+                      zoom: { enabled: false },
+                    },
+                    dataLabels: { enabled: true },
                     stroke: { curve: "smooth", width: 2 },
                     xaxis: {
                       categories:
                         stats?.revenue?.trend?.map((t) =>
-                          formatDate(t.date, false)
+                          revenueTimeRange === "today" ||
+                          revenueTimeRange === "year"
+                            ? t.date
+                            : formatDate(t.date, false)
                         ) || [],
                       labels: {
                         style: {
@@ -311,12 +309,12 @@ const GymDashboard = () => {
                       type: "gradient",
                       gradient: {
                         shadeIntensity: 1,
-                        opacityFrom: 0.4,
-                        opacityTo: 0.05,
-                        stops: [0, 100],
+                        opacityFrom: 0.7,
+                        opacityTo: 0.9,
+                        stops: [0, 90, 100],
                       },
                     },
-                    colors: ["#487fff"],
+                    colors: ["#6f42c1"],
                     grid: { borderColor: "var(--border-color)" },
                     tooltip: { y: { formatter: (val) => formatCurrency(val) } },
                   }}
@@ -337,7 +335,7 @@ const GymDashboard = () => {
         {/* New Memberships */}
         <div className="col-lg-4">
           <div className="card h-100">
-            <div className="card-header border-bottom bg-base py-3 px-4">
+            <div className="dashboard-card-header">
               <h6 className="text-lg mb-0 text-xl fw-bold">New Memberships</h6>
             </div>
             <div className="card-body p-4">
@@ -371,7 +369,7 @@ const GymDashboard = () => {
         {/* Membership Expiries / Overdues */}
         <div className="col-lg-6">
           <div className="card h-100">
-            <div className="card-header border-bottom bg-base py-3 px-4 d-flex justify-content-between align-items-center">
+            <div className="dashboard-card-header">
               <h6 className="text-lg mb-0 d-flex align-items-center gap-2 text-xl fw-bold">
                 <Icon
                   icon="solar:clipboard-list-bold"
@@ -407,13 +405,13 @@ const GymDashboard = () => {
         {/* Birthdays & Anniversaries */}
         <div className="col-lg-6">
           <div className="card h-100">
-            <div className="card-header border-bottom bg-base py-3 px-4">
+            <div className="dashboard-card-header">
               <h6 className="text-lg mb-0 d-flex align-items-center gap-2 text-xl fw-bold">
                 <Icon
                   icon="solar:cake-bold"
                   className="text-warning-600 text-2xl"
                 />
-                Birthdays & Anniversaries
+                Birthdays
               </h6>
             </div>
             <div className="card-body p-0">
