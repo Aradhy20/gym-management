@@ -103,6 +103,12 @@ const menuData = [
     permissions: ["employee.read"],
   },
   {
+    label: "Branches",
+    to: "/branches",
+    icon: "solar:buildings-bold",
+    permissions: [], // All authenticated
+  },
+  {
     label: "Packages",
     to: "/packages",
     icon: "solar:box-bold",

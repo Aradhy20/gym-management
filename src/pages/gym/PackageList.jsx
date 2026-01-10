@@ -276,18 +276,20 @@ const PackageList = () => {
                             </span>
                           </td>
                           <td>
-                            <button
-                              className="btn btn-sm btn-outline-primary me-2"
-                              onClick={() => openEditModal(pkg)}
-                            >
-                              <Icon icon="solar:pen-bold" />
-                            </button>
-                            <button
-                              className="btn btn-sm btn-outline-danger"
-                              onClick={() => openDeleteModal(pkg)}
-                            >
-                              <Icon icon="solar:trash-bin-trash-bold" />
-                            </button>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                className="w-32-px h-32-px bg-success-focus text-success-main rounded-circle d-inline-flex align-items-center justify-content-center"
+                                onClick={() => openEditModal(pkg)}
+                              >
+                                <Icon icon="lucide:edit" />
+                              </button>
+                              <button
+                                className="w-32-px h-32-px bg-danger-focus text-danger-main rounded-circle d-inline-flex align-items-center justify-content-center"
+                                onClick={() => openDeleteModal(pkg)}
+                              >
+                                <Icon icon="mingcute:delete-2-line" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))

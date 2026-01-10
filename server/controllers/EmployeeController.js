@@ -29,6 +29,14 @@ class EmployeeController {
                 }
             };
 
+            // Scoped Access
+            if (req.user.role !== 'super_admin') {
+                where.home_branch_id = req.user.home_branch_id;
+            } else if (req.query.branchId) {
+                // Allow super_admin to filter by branch
+                where.home_branch_id = parseInt(req.query.branchId);
+            }
+
             if (search) {
                 const searchTerms = search.trim().split(/\s+/);
                 where.AND = searchTerms.map(term => ({

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard API Documentation</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica,
+          Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+        line-height: 1.6;
+        color: #24292e;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 2rem;
+        background-color: #ffffff;
+      }
+
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6 {
+        margin-top: 24px;
+        margin-bottom: 16px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      h1 {
+        font-size: 2em;
+        padding-bottom: 0.3em;
+        border-bottom: 1px solid #eaecef;
+      }
+      h2 {
+        font-size: 1.5em;
+        padding-bottom: 0.3em;
+        border-bottom: 1px solid #eaecef;
+      }
+      h3 {
+        font-size: 1.25em;
+      }
+      h4 {
+        font-size: 1em;
+      }
+
+      p {
+        margin-bottom: 16px;
+      }
+
+      code {
+        padding: 0.2em 0.4em;
+        margin: 0;
+        font-size: 85%;
+        background-color: #f6f8fa;
+        border-radius: 3px;
+        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo,
+          monospace;
+      }
+
+      pre {
+        padding: 16px;
+        overflow: auto;
+        font-size: 85%;
+        line-height: 1.45;
+        background-color: #f6f8fa;
+        border-radius: 3px;
+        margin-bottom: 16px;
+      }
+
+      pre code {
+        display: inline;
+        padding: 0;
+        margin: 0;
+        overflow: visible;
+        line-height: inherit;
+        word-wrap: normal;
+        background-color: transparent;
+        border: 0;
+      }
+
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-bottom: 16px;
+      }
+
+      table th,
+      table td {
+        padding: 6px 13px;
+        border: 1px solid #dfe2e5;
+      }
+
+      table tr:nth-child(2n) {
+        background-color: #f6f8fa;
+      }
+
+      table th {
+        font-weight: 600;
+        background-color: #f6f8fa;
+        text-align: left;
+      }
+
+      ul {
+        padding-left: 2em;
+        margin-bottom: 16px;
+      }
+
+      li {
+        margin-bottom: 0.25em;
+      }
+
+      hr {
+        height: 0.25em;
+        padding: 0;
+        margin: 24px 0;
+        background-color: #e1e4e8;
+        border: 0;
+      }
+
+      blockquote {
+        padding: 0 1em;
+        color: #6a737d;
+        border-left: 0.25em solid #dfe2e5;
+        margin-bottom: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Dashboard API Documentation</h1>
+
+    <h2>Get Dashboard Statistics</h2>
+
+    <p>
+      Retrieves comprehensive statistics for the dashboard, including member
+      counts, subscription status, revenue trends, and recent activities. Data
+      is filtered based on the authenticated user's role (e.g., Members see only
+      their own data, Branch Managers see branch data).
+    </p>
+
+    <p>
+      <strong>Endpoint:</strong> <code>GET /api/dashboard/stats</code><br />
+      <strong>Authentication:</strong> Required (Bearer Token)
+    </p>
+
+    <h3>Query Parameters</h3>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Type</th>
+          <th>Required</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>timeRange</code></td>
+          <td>String</td>
+          <td>No</td>
+          <td><code>week</code></td>
+          <td>
+            Time range for revenue trend analysis. <br />Accepted values:
+            <code>today</code>, <code>week</code>, <code>month</code>,
+            <code>year</code>.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Response Structure</h3>
+
+    <p>The response follows the standard API format.</p>
+
+    <pre><code>{
+  "success": true,
+  "message": "Success",
+  "data": {
+    "members": { ... },
+    "subscriptions": { ... },
+    "revenue": { ... },
+    "packages": [ ... ],
+    "recentActivities": [ ... ],
+    "extra": { ... }
+  }
+}</code></pre>
+
+    <h3>Response Fields Detail</h3>
+
+    <h4><code>members</code> Object</h4>
+    <p>Overview of member statistics.</p>
+    <ul>
+      <li>
+        <code>total</code> (Integer): Total number of members (or 1 for single
+        member view).
+      </li>
+      <li><code>active</code> (Integer): Count of currently active members.</li>
+      <li>
+        <code>newThisMonth</code> (Integer): Members joined in the last 30 days.
+      </li>
+      <li>
+        <code>trend</code> (Array&lt;Integer&gt;): Array of 4 integers
+        representing new member counts for each of the last 4 weeks.
+      </li>
+      <li>
+        <code>byType</code> (Object): Breakdown of members by type.
+        <ul>
+          <li><code>Student</code> (Integer)</li>
+          <li><code>Employee</code> (Integer)</li>
+          <li><code>Relative</code> (Integer)</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h4><code>subscriptions</code> Object</h4>
+    <p>Overview of subscription statuses.</p>
+    <ul>
+      <li><code>active</code> (Integer): Number of active subscriptions.</li>
+      <li>
+        <code>expiringSoon</code> (Integer): Subscriptions expiring within the
+        next 7 days.
+      </li>
+      <li>
+        <code>revenueThisMonth</code> (Float): Total revenue generated this
+        month (based on payments). <em>Note: Returns 0 for 'member' role.</em>
+      </li>
+    </ul>
+
+    <h4><code>revenue</code> Object</h4>
+    <ul>
+      <li>
+        <code>trend</code> (Array&lt;Object&gt;): Data points for the revenue
+        chart.
+        <ul>
+          <li>
+            <code>date</code> (String): Label for the data point (e.g., "Mon",
+            "10 AM", "Jan").
+          </li>
+          <li><code>revenue</code> (Float): Revenue amount for that period.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h4><code>packages</code> Array</h4>
+    <p>List of top 5 performing packages.</p>
+    <ul>
+      <li><code>name</code> (String): Name of the package.</li>
+      <li>
+        <code>count</code> (Integer): Number of active subscriptions for this
+        package.
+      </li>
+    </ul>
+
+    <h4><code>recentActivities</code> Array</h4>
+    <p>List of up to 15 recent significant events (e.g., new registrations).</p>
+    <ul>
+      <li>
+        <code>id</code> (Integer): ID of the related entity (e.g., user ID).
+      </li>
+      <li>
+        <code>type</code> (String): Type of activity (e.g.,
+        <code>new_member</code>).
+      </li>
+      <li><code>title</code> (String): Short title of the event.</li>
+      <li><code>description</code> (String): Detailed description.</li>
+      <li><code>timestamp</code> (String): ISO 8601 timestamp of the event.</li>
+    </ul>
+
+    <h4><code>extra</code> Object</h4>
+    <p>Additional statistics for specific dashboard widgets.</p>
+    <ul>
+      <li>
+        <code>memberPresentCount</code> (Integer): Number of unique members who
+        attended today.
+      </li>
+      <li>
+        <code>todayExpiryCount</code> (Integer): Subscriptions expiring today.
+      </li>
+      <li>
+        <code>monthExpiryCount</code> (Integer): Subscriptions expiring this
+        month.
+      </li>
+      <li>
+        <code>todayCollection</code> (Float): Total payments collected today.
+      </li>
+      <li>
+        <code>weekCollection</code> (Float): Total payments collected in the
+        last 7 days.
+      </li>
+      <li>
+        <code>pendingBalance</code> (Float): Total due amount from unpaid
+        invoices.
+      </li>
+      <li>
+        <code>upcomingBirthdays</code> (Array&lt;Object&gt;): List of users with
+        birthdays in the next 7 days.
+        <ul>
+          <li>
+            <code>id</code>, <code>first_name</code>, <code>last_name</code>,
+            <code>dob</code>, <code>profile_photo_url</code>
+          </li>
+        </ul>
+      </li>
+      <li>
+        <code>upcomingAnniversaries</code> (Array&lt;Object&gt;): List of users
+        with joining anniversaries in the next 7 days.
+      </li>
+      <li>
+        <code>expensesTrend</code> (Array&lt;Object&gt;): Mock/Real data for
+        expenses chart (similar structure to revenue trend).
+      </li>
+    </ul>
+
+    <h3>Error Codes</h3>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Status Code</th>
+          <th>Code</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>200</strong></td>
+          <td><code>OK</code></td>
+          <td>Request was successful.</td>
+        </tr>
+        <tr>
+          <td><strong>401</strong></td>
+          <td><code>Unauthorized</code></td>
+          <td>Invalid or missing JWT token. User is not logged in.</td>
+        </tr>
+        <tr>
+          <td><strong>403</strong></td>
+          <td><code>Forbidden</code></td>
+          <td>User does not have permission to access dashboard data.</td>
+        </tr>
+        <tr>
+          <td><strong>500</strong></td>
+          <td><code>Internal Server Error</code></td>
+          <td>Server failed to process the request.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Example Request</h3>
+
+    <pre><code>GET /api/dashboard/stats?timeRange=month HTTP/1.1
+Authorization: Bearer &lt;your_token&gt;</code></pre>
+
+    <h3>Example Response (Success)</h3>
+
+    <pre><code>{
+    "success": true,
+    "message": "Success",
+    "data": {
+        "members": {
+            "total": 150,
+            "active": 145,
+            "newThisMonth": 12,
+            "trend": [2, 5, 3, 2],
+            "byType": {
+                "Student": 80,
+                "Employee": 50,
+                "Relative": 20
+            }
+        },
+        "subscriptions": {
+            "active": 140,
+            "expiringSoon": 5,
+            "revenueThisMonth": 25000.00
+        },
+        "revenue": {
+            "trend": [
+                { "date": "Week 1", "revenue": 5000 },
+                { "date": "Week 2", "revenue": 7000 }
+            ]
+        },
+        "packages": [
+            { "name": "Gold Tier", "count": 45 },
+            { "name": "Silver Tier", "count": 30 }
+        ],
+        "recentActivities": [
+            {
+                "id": 101,
+                "type": "new_member",
+                "title": "New member registered",
+                "description": "John Doe joined as Student",
+                "timestamp": "2023-10-25T10:30:00.000Z"
+            }
+        ],
+        "extra": {
+            "memberPresentCount": 45,
+            "todayExpiryCount": 2,
+            "monthExpiryCount": 15,
+            "todayCollection": 1500.00,
+            "weekCollection": 12000.00,
+            "pendingBalance": 500.00,
+            "upcomingBirthdays": [],
+            "upcomingAnniversaries": [],
+            "expensesTrend": []
+        }
+    }
+}</code></pre>
+  </body>
+</html>

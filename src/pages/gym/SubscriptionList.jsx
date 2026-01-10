@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import { toast } from "react-toastify";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
+import { Dropdown } from "react-bootstrap";
 import subscriptionService from "../../api/subscriptionService";
 import packageService from "../../api/packageService";
 import memberService from "../../api/memberService";
@@ -544,64 +545,109 @@ const SubscriptionList = () => {
                             <td>{formatCurrency(sub.price)}</td>
                             <td>
                               {user?.role !== "member" && (
-                                <div className="d-flex gap-2">
-                                  {/* View Invoice Button */}
-                                  {sub.invoiceId && (
-                                    <button
-                                      className="btn btn-sm btn-outline-primary"
-                                      onClick={() =>
-                                        navigate(`/invoices/${sub.invoiceId}`)
-                                      }
-                                      title="View Invoice"
-                                    >
-                                      <Icon icon="solar:document-text-bold" />
-                                    </button>
-                                  )}
+                                <Dropdown>
+                                  <Dropdown.Toggle
+                                    variant="outline-secondary"
+                                    className="btn-icon circle-btn btn-sm d-flex align-items-center justify-content-center no-caret"
+                                    id={`dropdown-actions-${sub.id}`}
+                                    style={{
+                                      width: "32px",
+                                      height: "32px",
+                                      padding: 0,
+                                      borderRadius: "50%",
+                                    }}
+                                  >
+                                    <Icon
+                                      icon="bi:three-dots"
+                                      width="20"
+                                      height="20"
+                                    />
+                                  </Dropdown.Toggle>
 
-                                  {/* Renew Button */}
-                                  {(sub.status === "active" ||
-                                    sub.status === "expired") && (
-                                    <button
-                                      className="btn btn-sm btn-outline-success"
-                                      onClick={() => openRenewModal(sub)}
-                                      title="Renew"
-                                    >
-                                      <Icon icon="solar:refresh-bold" />
-                                    </button>
-                                  )}
+                                  <Dropdown.Menu className="p-2 border-0 shadow-sm">
+                                    {/* View Invoice */}
+                                    {sub.invoiceId && (
+                                      <Dropdown.Item
+                                        onClick={() =>
+                                          navigate(`/invoices/${sub.invoiceId}`)
+                                        }
+                                        className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 mb-1"
+                                      >
+                                        <Icon
+                                          icon="solar:document-text-bold"
+                                          className="text-primary"
+                                        />
+                                        <span>View Invoice</span>
+                                      </Dropdown.Item>
+                                    )}
 
-                                  {/* Freeze/Unfreeze Button */}
-                                  {sub.status === "active" && (
-                                    <button
-                                      className="btn btn-sm btn-outline-warning"
-                                      onClick={() => openFreezeModal(sub)}
-                                      title="Freeze"
-                                    >
-                                      <Icon icon="solar:pause-bold" />
-                                    </button>
-                                  )}
-                                  {sub.status === "frozen" && (
-                                    <button
-                                      className="btn btn-sm btn-outline-info"
-                                      onClick={() => handleUnfreeze(sub)}
-                                      title="Unfreeze"
-                                    >
-                                      <Icon icon="solar:play-bold" />
-                                    </button>
-                                  )}
+                                    {/* Renew */}
+                                    {(sub.status === "active" ||
+                                      sub.status === "expired") && (
+                                      <Dropdown.Item
+                                        onClick={() => openRenewModal(sub)}
+                                        className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 mb-1"
+                                      >
+                                        <Icon
+                                          icon="solar:refresh-bold"
+                                          className="text-success"
+                                        />
+                                        <span>Renew</span>
+                                      </Dropdown.Item>
+                                    )}
 
-                                  {/* Cancel Button */}
-                                  {(sub.status === "active" ||
-                                    sub.status === "frozen") && (
-                                    <button
-                                      className="btn btn-sm btn-outline-danger"
-                                      onClick={() => openCancelModal(sub)}
-                                      title="Cancel"
-                                    >
-                                      <Icon icon="solar:close-circle-bold" />
-                                    </button>
-                                  )}
-                                </div>
+                                    {/* Freeze */}
+                                    {sub.status === "active" && (
+                                      <Dropdown.Item
+                                        onClick={() => openFreezeModal(sub)}
+                                        className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 mb-1"
+                                      >
+                                        <Icon
+                                          icon="solar:pause-bold"
+                                          className="text-warning"
+                                        />
+                                        <span>Freeze</span>
+                                      </Dropdown.Item>
+                                    )}
+
+                                    {/* Unfreeze */}
+                                    {sub.status === "frozen" && (
+                                      <Dropdown.Item
+                                        onClick={() => {
+                                          if (
+                                            window.confirm(
+                                              "Are you sure you want to unfreeze this subscription?"
+                                            )
+                                          ) {
+                                            handleUnfreeze(sub);
+                                          }
+                                        }}
+                                        className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 mb-1"
+                                      >
+                                        <Icon
+                                          icon="solar:play-bold"
+                                          className="text-info"
+                                        />
+                                        <span>Unfreeze</span>
+                                      </Dropdown.Item>
+                                    )}
+
+                                    {/* Cancel */}
+                                    {(sub.status === "active" ||
+                                      sub.status === "frozen") && (
+                                      <>
+                                        <Dropdown.Divider className="my-1" />
+                                        <Dropdown.Item
+                                          onClick={() => openCancelModal(sub)}
+                                          className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 text-danger"
+                                        >
+                                          <Icon icon="solar:close-circle-bold" />
+                                          <span>Cancel</span>
+                                        </Dropdown.Item>
+                                      </>
+                                    )}
+                                  </Dropdown.Menu>
+                                </Dropdown>
                               )}
                             </td>
                           </tr>

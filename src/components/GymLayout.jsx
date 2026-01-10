@@ -220,20 +220,28 @@ const GymLayout = ({ children }) => {
                     type="button"
                     data-bs-toggle="dropdown"
                   >
-                    <img
-                      src={
-                        user?.profile_photo_url
-                          ? user.profile_photo_url.startsWith("http")
+                    {user?.profile_photo_url ? (
+                      <img
+                        src={
+                          user.profile_photo_url.startsWith("http")
                             ? user.profile_photo_url
                             : `${import.meta.env.VITE_API_BASE_URL.replace(
                                 "/api",
                                 ""
                               )}${user.profile_photo_url}`
-                          : "/assets/images/user-grid/user-grid-img14.png"
-                      }
-                      alt="User"
-                      className="w-100 h-100 object-fit-cover rounded-circle"
-                    />
+                        }
+                        alt="User"
+                        className="w-100 h-100 object-fit-cover rounded-circle"
+                      />
+                    ) : (
+                      <div
+                        className="w-100 h-100 rounded-circle bg-primary-600 d-flex justify-content-center align-items-center text-white fw-bold"
+                        style={{ fontSize: "14px" }}
+                      >
+                        {user?.firstName?.charAt(0)}
+                        {user?.lastName?.charAt(0)}
+                      </div>
+                    )}
                   </button>
                   <div className="dropdown-menu to-top dropdown-menu-sm">
                     <div className="py-12 px-16 radius-8 bg-primary-50 mb-16 d-flex align-items-center justify-content-between gap-2">

@@ -100,7 +100,7 @@
       <li>
         <code>Authorization</code>: <code>Bearer &lt;token&gt;</code> (Required)
       </li>
-      <li><code>Content-Type</code>: <code>application/json</code></li>
+      <li><code>Content-Type</code>: <code>multipart/form-data</code></li>
     </ul>
 
     <h2>Request Body</h2>
@@ -156,7 +156,17 @@
           <td>String</td>
           <td>Yes</td>
           <td>Type of member</td>
-          <td><code>Student</code>, <code>Relative</code>, or other types.</td>
+          <td>
+            <code>Student</code>, <code>Employee</code>, <code>Relative</code>,
+            etc.
+          </td>
+        </tr>
+        <tr>
+          <td><code>photo</code></td>
+          <td>File</td>
+          <td>No</td>
+          <td>Profile Picture</td>
+          <td>Image file (jpg, jpeg, png, gif), max 5MB.</td>
         </tr>
         <tr>
           <td><code>universityCode</code></td>
@@ -166,6 +176,16 @@
           <td>
             <strong>Required</strong> if <code>memberType</code> is
             <code>Student</code>.
+          </td>
+        </tr>
+        <tr>
+          <td><code>employeeCode</code></td>
+          <td>String</td>
+          <td>Conditional</td>
+          <td>Employee Code</td>
+          <td>
+            <strong>Required</strong> if <code>memberType</code> is
+            <code>Employee</code>.
           </td>
         </tr>
         <tr>
@@ -274,10 +294,13 @@
         </tr>
         <tr>
           <td><code>branchIds</code></td>
-          <td>Array</td>
+          <td>Array/String</td>
           <td>No</td>
           <td>List of Branch IDs</td>
-          <td>If not provided, defaults to logged-in user's branch.</td>
+          <td>
+            Can be sent as an array or a JSON stringified array (e.g., "[1,
+            2]"). If not provided, defaults to logged-in user's branch.
+          </td>
         </tr>
         <tr>
           <td><code>homeBranchId</code></td>
@@ -289,25 +312,28 @@
       </tbody>
     </table>
 
-    <h2>Example Request</h2>
+    <h2>Example Request (multipart/form-data)</h2>
 
-    <pre><code>{
-  "email": "new.member@example.com",
-  "password": "securePassword123",
-  "firstName": "John",
-  "lastName": "Doe",
-  "phone": "9876543210",
-  "memberType": "Student",
-  "universityCode": "STU12345",
-  "branchIds": [1],
-  "gender": "Male",
-  "dob": "1995-08-15",
-  "heightFt": 5,
-  "heightIn": 10,
-  "weightKg": 75,
-  "emergencyContactName": "Jane Doe",
-  "emergencyContactPhone": "9876543211"
-}</code></pre>
+    <pre><code>
+-----------------------------form-boundary
+Content-Disposition: form-data; name="email"
+
+new.member@example.com
+-----------------------------form-boundary
+Content-Disposition: form-data; name="password"
+
+securePassword123
+-----------------------------form-boundary
+Content-Disposition: form-data; name="firstName"
+
+John
+-----------------------------form-boundary
+Content-Disposition: form-data; name="photo"; filename="profile.jpg"
+Content-Type: image/jpeg
+
+[items binary data]
+-----------------------------form-boundary--
+    </code></pre>
 
     <h2>Success Response (201 Created)</h2>
 

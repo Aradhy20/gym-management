@@ -259,36 +259,45 @@ const MemberRegistration = () => {
 
     try {
       // First, register the member
-      const payload = { ...formData };
-      if (heightUnit === "ft") {
-        payload.heightCm = ""; // Ensure backend uses ft/in logic
-      } else {
-        payload.heightFt = "";
-        payload.heightIn = "";
-      }
+      // CHANGE: Construct FormData instead of JSON
+      const formDataToSend = new FormData();
 
-      const response = await memberService.create(payload);
-
-      // If photo is selected, upload it
-      if (photoFile && response.success && response.data.id) {
-        const photoFormData = new FormData();
-        photoFormData.append("photo", photoFile);
-
-        try {
-          await apiClient.post(
-            `/members/${response.data.id}/upload-photo`,
-            photoFormData,
-            {
-              headers: {
-                "Content-Type": "multipart/form-data",
-              },
-            }
+      // Append standard fields
+      Object.keys(formData).forEach((key) => {
+        if (key === "branchIds") {
+          // Append branchIds as a JSON string for simple parsing or loop
+          // Let's loop to be standard form-data array style (or JSON string if backend prefers)
+          // Backend logic I wrote attempts JSON.parse first, then array wrap.
+          // Sending as JSON string is safer for complex arrays in FormData if not using qs
+          formDataToSend.append(
+            "branchIds",
+            JSON.stringify(formData.branchIds)
           );
-        } catch (photoErr) {
-          console.error("Photo upload failed:", photoErr);
-          // Don't fail the whole registration if photo upload fails
+        } else if (key === "heightCm" && heightUnit === "ft") {
+          formDataToSend.append("heightCm", "");
+        } else if (
+          (key === "heightFt" || key === "heightIn") &&
+          heightUnit === "cm"
+        ) {
+          formDataToSend.append(key, "");
+        } else {
+          formDataToSend.append(key, formData[key] || "");
         }
+      });
+
+      // Append Photo
+      if (photoFile) {
+        formDataToSend.append("photo", photoFile);
       }
+
+      // API call - explicitly set content-type? usually axios auto-sets multipart/form-data with boundary
+      // But we need to ensure memberService.create handles it.
+      // memberService.create calls apiClient.post('', data).
+      // apiClient.post supports FormData.
+
+      const response = await memberService.create(formDataToSend);
+
+      // No separate upload step needed now!
 
       // Redirect immediately with success message
       navigate("/members", {

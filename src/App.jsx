@@ -25,6 +25,7 @@ import Shifts from "./pages/Shifts";
 import RolesPage from "./pages/rbac/RolesPage";
 import PermissionsPage from "./pages/rbac/PermissionsPage";
 import RolePermissionsPage from "./pages/rbac/RolePermissionsPage";
+import BranchList from "./pages/gym/BranchList";
 
 // Gym Layout
 import GymLayout from "./components/GymLayout";
@@ -50,6 +51,17 @@ function App() {
               <ProtectedRoute>
                 <GymLayout>
                   <Dashboard />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/branches"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <BranchList />
                 </GymLayout>
               </ProtectedRoute>
             }

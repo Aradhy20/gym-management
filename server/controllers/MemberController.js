@@ -33,6 +33,27 @@ class MemberController {
                 heightIn,
             } = req.body;
 
+            // Handle Profile Photo
+            let profilePhotoUrl = null;
+            if (req.file) {
+                profilePhotoUrl = `/uploads/profile-pictures/${req.file.filename}`;
+            }
+
+            // Handle branching logic for FormData (branchIds might be a string or array)
+            // If sent as branchIds[] or multiple fields, multer/body-parser handles it as array.
+            // If sent as JSON string, we need to parse.
+            if (req.body.branchIds && typeof req.body.branchIds === 'string') {
+                try {
+                    // Try parsing as JSON (e.g. "[1,2]")
+                    req.body.branchIds = JSON.parse(req.body.branchIds);
+                } catch (e) {
+                    // If it fails, maybe it's a single value "1", wrap in array
+                    req.body.branchIds = [req.body.branchIds];
+                }
+            } else if (!req.body.branchIds) {
+                req.body.branchIds = [];
+            }
+
             // Height Conversion Logic
             let finalHeightCm = heightCm;
             if (!finalHeightCm && (heightFt || heightIn)) {
@@ -167,6 +188,7 @@ class MemberController {
                         weight_kg: weightKg ? parseFloat(weightKg) : null,
                         blood_group: bloodGroup || null,
                         medical_history: medicalHistory || null,
+                        profile_photo_url: profilePhotoUrl,
                         is_active: true
                     }
                 });

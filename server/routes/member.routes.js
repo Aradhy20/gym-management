@@ -3,12 +3,14 @@ const router = express.Router();
 const MemberController = require('../controllers/MemberController');
 const { protectWithAppToken } = require('../middleware/appAuth');
 const { can } = require('../middleware/rbac');
+const upload = require('../middleware/upload');
 
 // All member routes require authentication
 router.use(protectWithAppToken);
 
 // Create member
-router.post('/', can('member.create'), MemberController.create);
+// Use 'photo' field for profile picture upload
+router.post('/', can('member.create'), upload.single('photo'), MemberController.create);
 
 // Get all members
 router.get('/', can('member.read'), MemberController.getAll);
@@ -23,7 +25,7 @@ router.put('/:id', can('member.update'), MemberController.update);
 router.delete('/:id', can('member.delete'), MemberController.delete);
 
 // Upload profile picture
-const upload = require('../middleware/upload');
+// Upload profile picture
 router.post('/:id/upload-photo', upload.single('photo'), MemberController.uploadProfilePicture);
 
 module.exports = router;
