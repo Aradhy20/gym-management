@@ -118,30 +118,45 @@ class MemberController {
                 if (activeConflicts.length > 0) {
                     const conflictErrors = [];
                     activeConflicts.forEach(user => {
-                        if (user.email === email && !conflictErrors.includes('Email already registered')) {
-                            conflictErrors.push('Email already registered');
+                        if (user.email === email) {
+                            conflictErrors.push(`Email '${email}' is already registered to active member (ID: ${user.id})`);
                         }
-                        if (user.phone === phone && !conflictErrors.includes('Phone number already registered')) {
-                            conflictErrors.push('Phone number already registered');
+                        if (user.phone === phone) {
+                            conflictErrors.push(`Phone '${phone}' is already registered to active member (ID: ${user.id})`);
                         }
                     });
+
                     if (conflictErrors.length > 0) {
-                        return error(res, 'Validation Failed', 400, conflictErrors);
+                        return error(res, 'Validation Failed: Duplicate Entry', 400, conflictErrors);
                     }
                 }
 
-                // If collision with INACTIVE user -> Archive their credentials to free up the slot
+                // If collision with INACTIVE user -> Archive their credentials
                 if (inactiveConflicts.length > 0) {
                     await Promise.all(inactiveConflicts.map(async (u) => {
                         const timestamp = Date.now();
-                        const updateData = {};
-                        if (u.email === email) updateData.email = `${u.email}_archived_${timestamp}`;
-                        if (u.phone === phone) updateData.phone = `${u.phone}_archived_${timestamp}`;
+                        const updateData = { updated_at: new Date() };
 
-                        await prisma.users.update({
-                            where: { id: u.id },
-                            data: updateData
-                        });
+                        if (u.email === email) {
+                            console.log(`[MemberCreate] Archiving email for inactive user ${u.id}: ${u.email}`);
+                            updateData.email = `${u.email}_del_${timestamp}`;
+                        }
+
+                        // Set phone to null for inactive users to free it up
+                        if (u.phone === phone) {
+                            console.log(`[MemberCreate] Nullifying phone for inactive user ${u.id}: ${u.phone}`);
+                            updateData.phone = null;
+                        }
+
+                        try {
+                            await prisma.users.update({
+                                where: { id: u.id },
+                                data: updateData
+                            });
+                        } catch (e) {
+                            console.error(`[MemberCreate] Failed to archive inactive user ${u.id}:`, e);
+                            throw new Error(`Failed to clean up inactive user ${u.id}: ${e.message}`);
+                        }
                     }));
                 }
             }
@@ -236,24 +251,29 @@ class MemberController {
             return res.status(201).json({
                 success: true,
                 code: 201,
-                message: 'Member registered successfully'
+                message: 'Member registered successfully',
+                data: { id: member.id }
             });
 
         } catch (err) {
+            console.error('[MemberCreate] Error:', err);
+
             if (err instanceof ValidationError) {
                 return error(res, err.message, err.statusCode);
             }
             // Handle unique constraint error (P2002)
             if (err.code === 'P2002') {
                 const target = err.meta?.target;
-                if (Array.isArray(target)) {
-                    if (target.includes('email')) return error(res, 'Email already registered', 400);
-                    if (target.includes('phone')) return error(res, 'Phone number already registered', 400);
-                }
-                return error(res, 'Email or Phone already registered', 400);
+                return error(res, `Database Conflict: ${Array.isArray(target) ? target.join(', ') : target} already exists.`, 400, {
+                    code: 'DUPLICATE_ENTRY',
+                    meta: err.meta
+                });
             }
-            console.error('Member creation error:', err);
-            return error(res, 'Failed to create member');
+
+            return error(res, `Registration Failed: ${err.message}`, 500, {
+                originalError: err.message,
+                stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
+            });
         }
     }
 

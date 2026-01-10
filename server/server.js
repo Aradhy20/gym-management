@@ -41,11 +41,14 @@ app.use(cors({
             'http://localhost:3000',
             'http://localhost:5000',
             'http://admin.gym.tmu.ac.in',
-            'http://gym.tmu.ac.in'
+            'http://gym.tmu.ac.in',
+            // Add 127.0.0.1 variants just in case
+            'http://127.0.0.1:5173',
+            'http://127.0.0.1:3000',
+            'http://127.0.0.1:5000'
         ];
         if (process.env.CLIENT_URL) {
             allowedOrigins.push(process.env.CLIENT_URL);
-            // Handle potential trailing slash in env var
             if (process.env.CLIENT_URL.endsWith('/')) {
                 allowedOrigins.push(process.env.CLIENT_URL.slice(0, -1));
             }
@@ -54,8 +57,14 @@ app.use(cors({
         // Allow requests with no origin (like mobile apps or curl requests)
         if (!origin) return callback(null, true);
 
+        // Allow any localhost origin in development
+        if (process.env.NODE_ENV !== 'production' && (origin.includes('localhost') || origin.includes('127.0.0.1'))) {
+            return callback(null, true);
+        }
+
         if (allowedOrigins.indexOf(origin) === -1) {
             const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
+            console.error('BLOCKED CORS ORIGIN:', origin); // Log the blocked origin
             return callback(new Error(msg), false);
         }
         return callback(null, true);
