@@ -166,8 +166,8 @@ class PackageController {
                 data: {
                     name,
                     description,
-                    base_price: basePrice,
-                    duration_days: durationDays,
+                    base_price: parseFloat(basePrice),
+                    duration_days: parseInt(durationDays),
                     branch_id: targetBranchId ? parseInt(targetBranchId) : null,
                     status
                 }
@@ -224,10 +224,10 @@ class PackageController {
             }
 
             // Validate
-            if (basePrice !== undefined && basePrice <= 0) {
+            if (basePrice !== undefined && parseFloat(basePrice) <= 0) {
                 throw new ValidationError('Price must be greater than 0');
             }
-            if (durationDays !== undefined && durationDays <= 0) {
+            if (durationDays !== undefined && parseInt(durationDays) <= 0) {
                 throw new ValidationError('Duration must be greater than 0');
             }
 
@@ -236,8 +236,8 @@ class PackageController {
                 data: {
                     name,
                     description,
-                    base_price: basePrice,
-                    duration_days: durationDays,
+                    base_price: basePrice !== undefined ? parseFloat(basePrice) : undefined,
+                    duration_days: durationDays !== undefined ? parseInt(durationDays) : undefined,
                     status
                 }
             });

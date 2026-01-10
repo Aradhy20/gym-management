@@ -8,6 +8,9 @@ const { roleIs } = require('../middleware/rbac');
 // Get logs (All employees if admin/manager, own if member)
 router.get('/logs', protectWithAppToken, AttendanceController.getLogs);
 
+// Get Analytics
+router.get('/analytics', protectWithAppToken, roleIs(['super_admin', 'branch_manager']), AttendanceController.getAnalytics);
+
 // Trigger manual sync (Admin/Manager only)
 router.post('/sync', protectWithAppToken, roleIs(['super_admin', 'branch_manager']), AttendanceController.sync);
 

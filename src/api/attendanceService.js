@@ -14,6 +14,18 @@ const attendanceService = {
         }
     },
 
+    // Get analytics
+    getAnalytics: async (params) => {
+        try {
+            const response = await apiClient.get('/attendance/analytics', {
+                params,
+            });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data?.message || "Failed to fetch analytics";
+        }
+    },
+
     // Trigger Sync
     sync: async () => {
         try {

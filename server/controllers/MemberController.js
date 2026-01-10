@@ -107,22 +107,42 @@ class MemberController {
                         { phone: phone }
                     ]
                 },
-                select: { email: true, phone: true }
+                select: { id: true, email: true, phone: true, is_active: true }
             });
 
             if (existingUsers.length > 0) {
-                const conflictErrors = [];
-                existingUsers.forEach(user => {
-                    if (user.email === email && !conflictErrors.includes('Email already registered')) {
-                        conflictErrors.push('Email already registered');
-                    }
-                    if (user.phone === phone && !conflictErrors.includes('Phone number already registered')) {
-                        conflictErrors.push('Phone number already registered');
-                    }
-                });
+                const activeConflicts = existingUsers.filter(u => u.is_active);
+                const inactiveConflicts = existingUsers.filter(u => !u.is_active);
 
-                if (conflictErrors.length > 0) {
-                    return error(res, 'Validation Failed', 400, conflictErrors);
+                // If collision with ACTIVE user -> Error
+                if (activeConflicts.length > 0) {
+                    const conflictErrors = [];
+                    activeConflicts.forEach(user => {
+                        if (user.email === email && !conflictErrors.includes('Email already registered')) {
+                            conflictErrors.push('Email already registered');
+                        }
+                        if (user.phone === phone && !conflictErrors.includes('Phone number already registered')) {
+                            conflictErrors.push('Phone number already registered');
+                        }
+                    });
+                    if (conflictErrors.length > 0) {
+                        return error(res, 'Validation Failed', 400, conflictErrors);
+                    }
+                }
+
+                // If collision with INACTIVE user -> Archive their credentials to free up the slot
+                if (inactiveConflicts.length > 0) {
+                    await Promise.all(inactiveConflicts.map(async (u) => {
+                        const timestamp = Date.now();
+                        const updateData = {};
+                        if (u.email === email) updateData.email = `${u.email}_archived_${timestamp}`;
+                        if (u.phone === phone) updateData.phone = `${u.phone}_archived_${timestamp}`;
+
+                        await prisma.users.update({
+                            where: { id: u.id },
+                            data: updateData
+                        });
+                    }));
                 }
             }
 
