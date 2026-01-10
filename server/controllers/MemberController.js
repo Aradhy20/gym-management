@@ -36,7 +36,10 @@ class MemberController {
             // Handle Profile Photo
             let profilePhotoUrl = null;
             if (req.file) {
+                console.log('[MemberCreate] File received:', req.file.filename);
                 profilePhotoUrl = `/uploads/profile-pictures/${req.file.filename}`;
+            } else {
+                console.log('[MemberCreate] No file received in req.file');
             }
 
             // Handle branching logic for FormData (branchIds might be a string or array)
