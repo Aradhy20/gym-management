@@ -29,6 +29,6 @@ dist-ssr
 
 # Server node_modules (if separate)
 server/node_modules
-
+server/.env.development
 
 server/uploads/*
