@@ -9,7 +9,7 @@ import ImageCropperModal from "../../components/ImageCropperModal";
 
 const MemberRegistration = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -54,7 +54,7 @@ const MemberRegistration = () => {
 
   React.useEffect(() => {
     if (user && branches.length > 0) {
-      if (user.role === "super_admin") {
+      if (hasRole("super_admin")) {
         // Optionally set a default or leave empty
       } else {
         // For branch managers, pre-select their home branch (they can add others if available)

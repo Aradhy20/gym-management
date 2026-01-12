@@ -21,16 +21,16 @@ class SubscriptionController {
 
             const skip = (page - 1) * limit;
 
-            console.log('DEBUG SubscriptionController: user:', req.user.id, 'role:', req.user.role, 'branch:', req.user.home_branch_id);
+            console.log('DEBUG SubscriptionController: user:', req.user.id, 'roles:', req.user.roles, 'branch:', req.user.home_branch_id);
 
             // Build where clause
             const where = {};
 
             // Multi-gym/Member filtering
-            if (req.user.role === 'member') {
+            if (req.user.roles.includes('member')) {
                 where.user_id = req.user.id;
             } else {
-                if (req.user.role !== 'super_admin') {
+                if (!req.user.roles.includes('super_admin')) {
                     where.packages = { branch_id: req.user.home_branch_id };
                 } else if (branchId) {
                     where.packages = { branch_id: parseInt(branchId) };
@@ -145,9 +145,9 @@ class SubscriptionController {
 
             // Check permission
             const isOwner = req.user.id === sub.user_id;
-            const isBranchManager = req.user.role !== 'super_admin' && req.user.home_branch_id === sub.packages.branch_id;
+            const isBranchManager = !req.user.roles.includes('super_admin') && req.user.home_branch_id === sub.packages.branch_id;
 
-            if (req.user.role !== 'super_admin' && !isBranchManager && !isOwner) {
+            if (!req.user.roles.includes('super_admin') && !isBranchManager && !isOwner) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -222,13 +222,13 @@ class SubscriptionController {
             }
 
             // Check permission for branch
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== pkg.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== pkg.branch_id) {
                 throw new ForbiddenError('You can only create subscriptions for your branch');
             }
 
             // Check member
             const member = await prisma.users.findFirst({
-                where: { id: parseInt(memberId), role: 'member' }
+                where: { id: parseInt(memberId), user_roles: { some: { roles: { name: 'member' } } } }
             });
 
             if (!member) {
@@ -436,7 +436,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -491,7 +491,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -649,7 +649,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -718,7 +718,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 

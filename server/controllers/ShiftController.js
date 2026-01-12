@@ -17,7 +17,7 @@ class ShiftController {
 
             // Determine branch ID
             let targetBranchId = branchId;
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             if (!canAccessAll) {
                 targetBranchId = req.user.home_branch_id;
@@ -55,7 +55,7 @@ class ShiftController {
             const where = { status: true };
 
             // Permission check for filtering
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             if (!canAccessAll) {
                 where.branch_id = req.user.home_branch_id;
@@ -93,7 +93,7 @@ class ShiftController {
 
             if (!shiftCheck) throw new NotFoundError('Shift not found');
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll && shiftCheck.branch_id !== req.user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
@@ -136,7 +136,7 @@ class ShiftController {
 
             if (!shiftCheck) throw new NotFoundError('Shift not found');
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll && shiftCheck.branch_id !== req.user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }

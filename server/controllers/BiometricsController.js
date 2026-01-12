@@ -25,7 +25,7 @@ class BiometricsController {
 
             // Permission check
             const canAccessAll = req.user.permissions?.includes('data.access_all');
-            if (req.user.role !== 'super_admin' && !canAccessAll && req.user.home_branch_id !== device.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !canAccessAll && req.user.home_branch_id !== device.branch_id) {
                 // If device has no branch_id, only super admin access?
                 throw new ForbiddenError('Access denied');
             }
@@ -94,7 +94,7 @@ class BiometricsController {
      */
     static async getDevices(req, res) {
         try {
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             const where = {};
             if (!canAccessAll) {
@@ -142,7 +142,7 @@ class BiometricsController {
             }
 
             let targetBranchId = branchId;
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             if (!canAccessAll) {
                 targetBranchId = req.user.home_branch_id;
@@ -215,7 +215,7 @@ class BiometricsController {
             const existing = await prisma.biometric_devices.findUnique({ where: { id: parseInt(id) } });
             if (!existing) throw new NotFoundError('Device not found');
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll && req.user.home_branch_id !== existing.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
@@ -269,7 +269,7 @@ class BiometricsController {
             const device = await prisma.biometric_devices.findUnique({ where: { id: parseInt(deviceId) } });
             if (!device) throw new NotFoundError('Device not found');
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll && req.user.home_branch_id !== device.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
@@ -312,7 +312,7 @@ class BiometricsController {
             const user = await prisma.users.findUnique({ where: { id: parseInt(userId) } });
             if (!user) throw new NotFoundError('User not found');
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll && req.user.home_branch_id !== user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
@@ -356,7 +356,7 @@ class BiometricsController {
             const user = await prisma.users.findUnique({ where: { id: parseInt(userId) } });
             if (!user) throw new NotFoundError('User not found');
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll && req.user.home_branch_id !== user.home_branch_id) {
                 throw new ForbiddenError('Access denied');
             }
@@ -412,7 +412,7 @@ class BiometricsController {
 
             const where = {};
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll) {
                 where.biometric_devices = { branch_id: req.user.home_branch_id };
             } else if (branchId) {
@@ -517,7 +517,7 @@ class BiometricsController {
                 punch_time: { gte: startOfDay, lte: endOfDay }
             };
 
-            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
+            const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll) {
                 where.biometric_devices = { branch_id: req.user.home_branch_id };
             } else if (branchId) {

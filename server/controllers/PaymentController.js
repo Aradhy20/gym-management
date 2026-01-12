@@ -16,16 +16,16 @@ class PaymentController {
 
             // Multi-gym filtering
             // Multi-gym/Member filtering
-            if (req.user.role === 'member') {
+            if (req.user.roles.includes('member')) {
                 where.invoices = { user_id: req.user.id };
-            } else if (req.user.role !== 'super_admin') {
+            } else if (!req.user.roles.includes('super_admin')) {
                 where.branch_id = req.user.home_branch_id;
             } else if (branchId) {
                 where.branch_id = parseInt(branchId);
             }
 
             // Member filter (only if not member role)
-            if (memberId && req.user.role !== 'member') {
+            if (memberId && !req.user.roles.includes('member')) {
                 where.invoices = { user_id: parseInt(memberId) };
             }
 
@@ -193,7 +193,7 @@ class PaymentController {
                 throw new ValidationError('Subscription not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -314,7 +314,7 @@ class PaymentController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -405,11 +405,9 @@ class PaymentController {
             const where = {};
 
             // Scoped access control
-            const userRole = req.user.role ? String(req.user.role).toLowerCase().trim() : '';
-
-            if (userRole === 'member') {
+            if (req.user.roles.includes('member')) {
                 where.user_id = req.user.id;
-            } else if (req.user.permissions?.includes('data.access_all') || userRole === 'super_admin') {
+            } else if (req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin')) {
                 if (req.query.branchId) {
                     // Invoices don't have direct branch_id column in schema (checked).
                     // But they link to Subscription -> Package -> Branch.
@@ -419,7 +417,7 @@ class PaymentController {
                         packages: { branch_id: parseInt(req.query.branchId) }
                     };
                 }
-            } else if (req.user.permissions?.includes('branch.read') || userRole === 'branch_manager') {
+            } else if (req.user.permissions?.includes('branch.read') || req.user.roles.includes('branch_manager')) {
                 // Filter by manager's branch
                 where.users = { home_branch_id: req.user.home_branch_id };
             } else {
@@ -518,8 +516,8 @@ class PaymentController {
             }
 
             // Permissions
-            const hasSuperAccess = req.user.permissions?.includes('data.access_all') || req.user.role === 'super_admin';
-            const hasBranchAccess = (req.user.permissions?.includes('branch.read') || req.user.role === 'branch_manager')
+            const hasSuperAccess = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
+            const hasBranchAccess = (req.user.permissions?.includes('branch.read') || req.user.roles.includes('branch_manager'))
                 && req.user.home_branch_id === inv.users.home_branch_id;
             const isOwner = req.user.id === inv.user_id;
 
@@ -596,7 +594,7 @@ class PaymentController {
 
             const where = {};
 
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 where.invoices = {
                     subscriptions: { packages: { branch_id: req.user.home_branch_id } }
                 };
@@ -669,7 +667,7 @@ class PaymentController {
             const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
             const where = {};
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 // Filter by branch via invoice -> subscription -> package -> branch
                 where.invoices = {
                     subscriptions: { packages: { branch_id: req.user.home_branch_id } }

@@ -256,23 +256,49 @@ const MemberList = () => {
                       </td>
                       <td>
                         <div className="d-flex align-items-center">
-                          <div className="flex-shrink-0 me-12">
-                            <div className="avatar-circle avatar-md">
-                              {member.profilePhotoUrl ? (
-                                <img
-                                  src={`${import.meta.env.VITE_BASE_URL}${
-                                    member.profilePhotoUrl
-                                  }`}
-                                  alt={member.firstName}
-                                  className="w-100 h-100 object-fit-cover"
-                                />
-                              ) : (
-                                <span className="text-white">
-                                  {member.firstName?.charAt(0)}
-                                  {member.lastName?.charAt(0)}
-                                </span>
-                              )}
-                            </div>
+                          <div
+                            style={{
+                              width: "48px",
+                              height: "48px",
+                              borderRadius: "50%",
+                              backgroundColor: "#6366f1",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexShrink: 0,
+                              overflow: "hidden",
+                              marginRight: "12px",
+                            }}
+                          >
+                            {member.profilePhotoUrl ? (
+                              <img
+                                src={`${import.meta.env.VITE_API_BASE_URL.replace(
+                                  /\/api\/?$/,
+                                  ""
+                                )}${member.profilePhotoUrl?.replace(
+                                  /^\/api/,
+                                  ""
+                                )}`}
+                                alt={member.firstName}
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                }}
+                              />
+                            ) : (
+                              <span
+                                style={{
+                                  color: "white",
+                                  fontSize: "16px",
+                                  fontWeight: "600",
+                                  textTransform: "uppercase",
+                                }}
+                              >
+                                {member.firstName?.charAt(0)}
+                                {member.lastName?.charAt(0)}
+                              </span>
+                            )}
                           </div>
                           <div className="flex-grow-1">
                             <span className="text-md mb-0 fw-normal text-secondary-light">

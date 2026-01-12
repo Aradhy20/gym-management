@@ -52,15 +52,17 @@ class AttendanceController {
             }
 
             if (memberType) {
-                userWhere.member_type = memberType;
+                // Capitalize first letter to match Enum/DB values (Student, Employee, etc.)
+                const capitalizedType = memberType.charAt(0).toUpperCase() + memberType.slice(1).toLowerCase();
+                userWhere.member_type = capitalizedType;
             }
 
             // Branch Filter
-            if (req.user.role === 'super_admin') {
+            if (req.user.roles.includes('super_admin')) {
                 if (branchId) userWhere.home_branch_id = parseInt(branchId);
-            } else if (req.user.role === 'branch_manager') {
+            } else if (req.user.roles.includes('branch_manager')) {
                 userWhere.home_branch_id = req.user.home_branch_id;
-            } else if (req.user.role === 'member') {
+            } else if (req.user.roles.includes('member')) {
                 userWhere.id = req.user.id;
             }
 
@@ -155,9 +157,9 @@ class AttendanceController {
 
             // Branch Filter
             const userWhere = {};
-            if (req.user.role === 'super_admin') {
+            if (req.user.roles.includes('super_admin')) {
                 if (branchId) userWhere.home_branch_id = parseInt(branchId);
-            } else if (req.user.role === 'branch_manager') {
+            } else if (req.user.roles.includes('branch_manager')) {
                 userWhere.home_branch_id = req.user.home_branch_id;
             }
 
@@ -214,7 +216,7 @@ class AttendanceController {
     static async sync(req, res) {
         try {
             // Check permissions
-            if (req.user.role === 'member') return error(res, 'Unauthorized', 403);
+            if (req.user.roles.includes('member') && !req.user.roles.includes('super_admin') && !req.user.roles.includes('branch_manager')) return error(res, 'Unauthorized', 403);
 
             const results = await AttendanceService.syncAllDevices();
 

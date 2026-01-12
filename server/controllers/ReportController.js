@@ -21,7 +21,7 @@ class ReportController {
             const { branchId, memberType, status } = req.query;
 
             // Build Filter
-            const where = { role: 'member' };
+            const where = { user_roles: { some: { roles: { name: 'member' } } } };
             if (branchId && branchId !== 'all') where.home_branch_id = parseInt(branchId);
             if (memberType && memberType !== 'all') where.member_type = memberType;
             if (status && status !== 'all') {

@@ -10,7 +10,7 @@ import apiClient from "../../api/apiClient";
 
 const EmployeeList = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -39,7 +39,7 @@ const EmployeeList = () => {
   useEffect(() => {
     if (showCreateModal) {
       fetchBranches();
-      if (user?.role !== "super_admin" && user?.home_branch_id) {
+      if (!hasRole("super_admin") && user?.home_branch_id) {
         setCreateForm((prev) => ({
           ...prev,
           homeBranchId: user.home_branch_id,
@@ -209,7 +209,54 @@ const EmployeeList = () => {
                       employees.map((emp) => (
                         <tr key={emp.id}>
                           <td className="fw-medium">
-                            {emp.first_name} {emp.last_name}
+                            <div className="d-flex align-items-center gap-3">
+                              <div
+                                style={{
+                                  width: "40px",
+                                  height: "40px",
+                                  borderRadius: "50%",
+                                  backgroundColor: "#6366f1",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexShrink: 0,
+                                  overflow: "hidden",
+                                }}
+                              >
+                                {emp.profile_photo_url ? (
+                                  <img
+                                    src={`${import.meta.env.VITE_API_BASE_URL.replace(
+                                      /\/api\/?$/,
+                                      ""
+                                    )}${emp.profile_photo_url?.replace(
+                                      /^\/api/,
+                                      ""
+                                    )}`}
+                                    alt={emp.first_name}
+                                    style={{
+                                      width: "100%",
+                                      height: "100%",
+                                      objectFit: "cover",
+                                    }}
+                                  />
+                                ) : (
+                                  <span
+                                    style={{
+                                      color: "white",
+                                      fontSize: "14px",
+                                      fontWeight: "600",
+                                      textTransform: "uppercase",
+                                    }}
+                                  >
+                                    {emp.first_name?.charAt(0)}
+                                    {emp.last_name?.charAt(0)}
+                                  </span>
+                                )}
+                              </div>
+                              <span>
+                                {emp.first_name} {emp.last_name}
+                              </span>
+                            </div>
                           </td>
                           <td>{emp.email}</td>
                           <td>{emp.phone || "-"}</td>
@@ -365,7 +412,7 @@ const EmployeeList = () => {
                         <option value="super_admin">Super Admin</option>
                       </select>
                     </div>
-                    {user?.role === "super_admin" && (
+                    {hasRole("super_admin") && (
                       <div className="col-12">
                         <label className="form-label">Home Branch</label>
                         <select

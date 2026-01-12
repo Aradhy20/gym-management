@@ -8,7 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import Pagination from "../components/Pagination";
 
 const Attendance = () => {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -38,7 +38,7 @@ const Attendance = () => {
     packageId: "",
   });
 
-  const isSuperAdmin = user?.role === "super_admin";
+  const isSuperAdmin = hasRole("super_admin");
 
   useEffect(() => {
     fetchDependencies();
@@ -79,7 +79,7 @@ const Attendance = () => {
   };
 
   const fetchAnalytics = async () => {
-    if (user?.role === "member") return; // Memhers don't need analytics
+    if (hasRole("member")) return; // Memhers don't need analytics
     try {
       // Analytics currently for "today" (based on fromDate/toDate logic or just today?
       // Plan said "Today, This Week", but simplest is to match the date filter or default to today).

@@ -37,7 +37,7 @@ class MemberController {
             let profilePhotoUrl = null;
             if (req.file) {
                 console.log('[MemberCreate] File received:', req.file.filename);
-                profilePhotoUrl = `/api/uploads/profile-pictures/${req.file.filename}`;
+                profilePhotoUrl = `/uploads/profile-pictures/${req.file.filename}`;
             } else {
                 console.log('[MemberCreate] No file received in req.file');
             }
@@ -171,7 +171,7 @@ class MemberController {
                 branchIds = [req.body.homeBranchId];
             } else if (!branchIds.length) {
                 // Try getting from logged in user if not super admin
-                if (req.user.role !== 'super_admin') {
+                if (!req.user.roles.includes('super_admin')) {
                     branchIds = [req.user.home_branch_id];
                 }
             }
@@ -181,7 +181,7 @@ class MemberController {
             }
 
             // Permission Check: Ensure creator has access to allow assigning these branches
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 const userBranches = await prisma.user_branch_access.findMany({
                     where: { user_id: req.user.id },
                     select: { branch_id: true }
@@ -208,8 +208,8 @@ class MemberController {
                         first_name: firstName,
                         last_name: lastName,
                         phone,
-                        role: 'member',
-                        role_id: 4,
+                        // role: removed
+                        // role_id: removed
                         member_type: memberType,
                         university_code: universityCode || null,
                         sponsor_employee_code: sponsorEmployeeCode || null,
@@ -228,6 +228,14 @@ class MemberController {
                         is_active: true
                     }
                 });
+
+                // Assign default member role
+                const roleRec = await tx.roles.findUnique({ where: { name: 'member' } });
+                if (roleRec) {
+                    await tx.user_roles.create({
+                        data: { user_id: newUser.id, role_id: roleRec.id }
+                    });
+                }
 
                 // Add to user_branch_access
                 const branchAccessData = branchIds.map(bid => ({
@@ -288,10 +296,10 @@ class MemberController {
             const skip = (page - 1) * limit;
 
             // Build where clause
-            const where = { role: 'member' };
+            const where = { user_roles: { some: { roles: { name: 'member' } } } };
 
             // Multi-gym logic
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 where.home_branch_id = req.user.home_branch_id;
             } else if (branchId) {
                 where.home_branch_id = parseInt(branchId);
@@ -344,7 +352,7 @@ class MemberController {
                 gender: m.gender,
                 bloodGroup: m.blood_group,
                 isActive: m.is_active,
-                profilePhotoUrl: m.profile_photo_url,
+                profilePhotoUrl: m.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 createdAt: m.created_at,
             })), {
                 page: parseInt(page),
@@ -370,7 +378,7 @@ class MemberController {
             const member = await prisma.users.findFirst({
                 where: {
                     id: memberId,
-                    role: 'member'
+                    user_roles: { some: { roles: { name: 'member' } } }
                 },
                 include: {
                     gym_branches: { select: { name: true } }
@@ -382,7 +390,7 @@ class MemberController {
             }
 
             // Check permissions
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 // Fetch member's branches
                 const memberBranches = await prisma.user_branch_access.findMany({
                     where: { user_id: memberId },
@@ -426,7 +434,7 @@ class MemberController {
                 weightKg: member.weight_kg,
                 bloodGroup: member.blood_group,
                 medicalHistory: member.medical_history,
-                profilePhotoUrl: member.profile_photo_url,
+                profilePhotoUrl: member.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 isActive: member.is_active,
                 createdAt: member.created_at,
             });
@@ -482,7 +490,7 @@ class MemberController {
 
             // Check existence
             const currentMember = await prisma.users.findFirst({
-                where: { id: memberId, role: 'member' }
+                where: { id: memberId, user_roles: { some: { roles: { name: 'member' } } } }
             });
 
             if (!currentMember) {
@@ -490,7 +498,7 @@ class MemberController {
             }
 
             // Permission Check
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 const memberBranches = await prisma.user_branch_access.findMany({
                     where: { user_id: memberId },
                     select: { branch_id: true }
@@ -538,7 +546,7 @@ class MemberController {
                 if (branchIds && Array.isArray(branchIds)) {
                     let finalBranchIds = [];
 
-                    if (req.user.role !== 'super_admin') {
+                    if (!req.user.roles.includes('super_admin')) {
                         // Get current branches
                         const currentBranches = await tx.user_branch_access.findMany({
                             where: { user_id: memberId },
@@ -678,8 +686,8 @@ class MemberController {
             const memberId = parseInt(id);
 
             // Check existence and permission
-            const where = { id: memberId, role: 'member' };
-            if (req.user.role !== 'super_admin') {
+            const where = { id: memberId, user_roles: { some: { roles: { name: 'member' } } } };
+            if (!req.user.roles.includes('super_admin')) {
                 where.home_branch_id = req.user.home_branch_id;
             }
 
@@ -754,7 +762,7 @@ class MemberController {
             }
 
             // Check permission
-            if (req.user.role !== 'super_admin' && req.user.role !== 'branch_manager' && memberId !== req.user.id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.roles.includes('branch_manager') && memberId !== req.user.id) {
                 throw new ValidationError('You can only upload your own profile picture');
             }
 

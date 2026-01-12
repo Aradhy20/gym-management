@@ -26,15 +26,20 @@ const authMiddleware = async (req, res, next) => {
                 is_active: true
             },
             include: {
-                roles: {
+                user_roles: {
                     include: {
-                        role_permissions: {
+                        roles: {
                             include: {
-                                permissions: true
+                                role_permissions: {
+                                    include: {
+                                        permissions: true
+                                    }
+                                }
                             }
                         }
                     }
-                }
+                },
+                gym_branches: true
             }
         });
 
@@ -42,20 +47,27 @@ const authMiddleware = async (req, res, next) => {
             throw new UnauthorizedError('User not found or inactive');
         }
 
-        // Extract permissions
+        // Extract permissions from all roles
         let permissions = [];
-        if (user.roles && user.roles.role_permissions) {
-            permissions = user.roles.role_permissions.map(rp => rp.permissions.slug);
+        if (user.user_roles) {
+            permissions = user.user_roles
+                .flatMap(ur => ur.roles?.role_permissions || [])
+                .map(rp => rp.permissions?.slug)
+                .filter(Boolean);
         }
+
+        // Extract roles array
+        const roles = (user.user_roles || []).map(ur => ur.roles?.name).filter(Boolean);
 
         // Attach user info to request
         req.user = {
             id: user.id,
             email: user.email,
-            role: user.roles?.name || decoded.role,
-            role_id: user.role_id,
+            roles: roles, // New array
+            role: roles[0], // Backward compatibility (optional, better to use roles)
+            role_id: null, // Removed
             home_branch_id: user.home_branch_id,
-            permissions: permissions,
+            permissions: [...new Set(permissions)],
         };
 
         next();
@@ -80,7 +92,12 @@ const authMiddleware = async (req, res, next) => {
  */
 const authorize = (...roles) => {
     return (req, res, next) => {
-        if (!req.user || !roles.includes(req.user.role)) {
+        // Check if user has ANY of the required roles
+        // allowedRoles e.g. ['super_admin', 'branch_manager']
+        // user.roles e.g. ['trainer', 'member']
+        const hasRole = req.user && req.user.roles && roles.some(role => req.user.roles.includes(role));
+
+        if (!hasRole) {
             return res.status(403).json({
                 success: false,
                 message: 'Not authorized to access this route',

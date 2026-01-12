@@ -59,7 +59,7 @@ class JwtService {
         const payload = {
             id: user.id,
             email: user.email,
-            role: user.role,
+            roles: user.roles || [],
             home_branch_id: user.home_branch_id,
         };
 

@@ -284,7 +284,7 @@ model roles {
   created_at       DateTime?          @default(now()) @db.Timestamptz(6)
   updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
   role_permissions role_permissions[]
-  users            users[]
+  user_roles       user_roles[]
 }
 
 model shifts {
@@ -367,7 +367,6 @@ model users {
   first_name                                                               String                       @db.VarChar(50)
   last_name                                                                String?                      @db.VarChar(50)
   phone                                                                    String?                      @db.VarChar(20)
-  role                                                                     user_role?                   @default(member)
   home_branch_id                                                           Int?
   member_type                                                              member_type?
   university_code                                                          String?                      @db.VarChar(50)
@@ -386,7 +385,6 @@ model users {
   is_active                                                                Boolean?                     @default(true)
   created_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
   updated_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
-  role_id                                                                  Int?
   shift_id                                                                 Int?
   attendance_logs                                                          attendance_logs[]
   device_membership                                                        device_membership[]
@@ -400,15 +398,14 @@ model users {
   user_branch_access                                                       user_branch_access[]
   user_branches_user_branches_assigned_byTousers                           user_branches[]              @relation("user_branches_assigned_byTousers")
   user_branches_user_branches_user_idTousers                               user_branches[]              @relation("user_branches_user_idTousers")
+  user_roles                                                               user_roles[]
   gym_branches                                                             gym_branches?                @relation(fields: [home_branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  roles                                                                    roles?                       @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   shifts                                                                   shifts?                      @relation(fields: [shift_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   workout_plans                                                            workout_plans[]
 
   @@index([home_branch_id], map: "idx_users_branch")
   @@index([email], map: "idx_users_email")
   @@index([member_type], map: "idx_users_member_type")
-  @@index([role], map: "idx_users_role")
 }
 
 model workout_plan_details {
@@ -487,4 +484,14 @@ enum user_role {
   branch_manager
   trainer
   member
+}
+
+model user_roles {
+  user_id    Int
+  role_id    Int
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roles      roles     @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, role_id])
 }

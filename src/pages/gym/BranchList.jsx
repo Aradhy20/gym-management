@@ -6,7 +6,7 @@ import BranchFormModal from "../../components/BranchFormModal";
 import { useAuth } from "../../context/AuthContext";
 
 const BranchList = () => {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -20,7 +20,7 @@ const BranchList = () => {
   const [selectedBranch, setSelectedBranch] = useState(null);
 
   // Check if user is super admin to allow edit/delete
-  const isSuperAdmin = user?.role === "super_admin";
+  const isSuperAdmin = hasRole("super_admin");
 
   const fetchBranches = async () => {
     try {

@@ -110,12 +110,18 @@ class AuthController {
       const user = await prisma.users.findUnique({
         where: { email },
         include: {
-          roles: {
-            include: {
-              role_permissions: { include: { permissions: true } }
-            }
-          },
-          gym_branches: true
+          include: {
+            user_roles: {
+              include: {
+                roles: {
+                  include: {
+                    role_permissions: { include: { permissions: true } }
+                  }
+                }
+              }
+            },
+            gym_branches: true
+          }
         }
       });
 
@@ -125,23 +131,28 @@ class AuthController {
       const validPassword = await bcrypt.compare(password, user.password_hash);
       if (!validPassword) throw new UnauthorizedError('Invalid email or password');
 
-      const tokens = JwtService.generateTokens(user);
+      // Map roles from user_roles relation
+      const roles = (user.user_roles || []).map(ur => ur.roles?.name).filter(Boolean);
 
-      // ✅ Fix: flatten roles permissions
-      const permissions = (user.roles || [])
-        .flatMap(r => (r.role_permissions || []).map(rp => rp.permissions?.slug))
+      // Flatten permissions from all roles
+      const permissions = (user.user_roles || [])
+        .flatMap(ur => (ur.roles?.role_permissions || []).map(rp => rp.permissions?.slug))
         .filter(Boolean);
+
+      // Pass user object with roles array to generateTokens (JwtService expects user.roles)
+      user.roles = roles;
+      const tokens = JwtService.generateTokens(user);
 
       const userData = {
         id: user.id,
         email: user.email,
         firstName: user.first_name,
         lastName: user.last_name,
-        role: user.role,
+        roles: roles,
         homeBranchId: user.home_branch_id,
         branchName: user.gym_branches?.name || null,
         memberType: user.member_type,
-        permissions,
+        permissions: [...new Set(permissions)], // Unique permissions
         profilePhotoUrl: user.profile_photo_url,
       };
 
@@ -165,7 +176,7 @@ class AuthController {
       const accessToken = JwtService.generateAccessToken({
         id: decoded.id,
         email: decoded.email,
-        role: decoded.role,
+        roles: decoded.roles,
         home_branch_id: decoded.home_branch_id,
       });
 
@@ -189,10 +200,15 @@ class AuthController {
 
       const user = await prisma.users.findUnique({
         where: { id: userId },
-        include: { gym_branches: true }
+        include: {
+          gym_branches: true,
+          user_roles: { include: { roles: true } }
+        }
       });
 
       if (!user) throw new UnauthorizedError('User not found');
+
+      const roles = (user.user_roles || []).map(ur => ur.roles?.name).filter(Boolean);
 
       return success(res, {
         id: user.id,
@@ -201,7 +217,7 @@ class AuthController {
         firstName: user.first_name,
         lastName: user.last_name,
         phone: user.phone,
-        role: user.role,
+        roles: roles,
         homeBranchId: user.home_branch_id,
         branchName: user.gym_branches?.name || null,
         memberType: user.member_type,
@@ -216,7 +232,7 @@ class AuthController {
         heightCm: user.height_cm ? parseFloat(user.height_cm) : null,
         weightKg: user.weight_kg ? parseFloat(user.weight_kg) : null,
         bloodGroup: user.blood_group,
-        profilePhotoUrl: user.profile_photo_url,
+        profilePhotoUrl: user.profile_photo_url?.replace('/api/uploads', '/uploads'),
         createdAt: user.created_at,
         permissions: req.user.permissions || [],
       }, 'Profile retrieved successfully');
@@ -319,30 +335,49 @@ class AuthController {
         }
       }
 
-      const newUser = await prisma.users.create({
-        data: {
-          auth_user_id: authUserId,
-          email: email || null,
-          first_name: firstName || null,
-          last_name: lastName || null,
-          phone: phone || null,
-          role: role || 'member',
-          home_branch_id: homeBranchId,
+      const newUser = await prisma.$transaction(async (tx) => {
+        // 1. Create User
+        const user = await tx.users.create({
+          data: {
+            auth_user_id: authUserId,
+            email: email || null,
+            first_name: firstName || null,
+            last_name: lastName || null,
+            phone: phone || null,
+            // role: removed
+            home_branch_id: homeBranchId,
 
-          member_type: memberType || null,
-          university_code: universityCode || null,
-          sponsor_employee_code: sponsorEmployeeCode || null,
-          relationship_type: relationshipType || null,
-          dob: dob || null,
-          gender: gender || null,
-          address: address || null,
-          emergency_contact_name: emergencyContactName || null,
-          emergency_contact_phone: emergencyContactPhone || null,
-          height_cm: heightCm || null,
-          weight_kg: weightKg || null,
-          blood_group: bloodGroup || null,
-          profile_photo_url: profilePhotoUrl || null,
+            member_type: memberType || null,
+            university_code: universityCode || null,
+            sponsor_employee_code: sponsorEmployeeCode || null,
+            relationship_type: relationshipType || null,
+            dob: dob || null,
+            gender: gender || null,
+            address: address || null,
+            emergency_contact_name: emergencyContactName || null,
+            emergency_contact_phone: emergencyContactPhone || null,
+            height_cm: heightCm || null,
+            weight_kg: weightKg || null,
+            blood_group: bloodGroup || null,
+            profile_photo_url: profilePhotoUrl || null,
+          }
+        });
+
+        // 2. Assign Role (default 'member' if not provided)
+        const roleName = role || 'member';
+        const roleRec = await tx.roles.findUnique({ where: { name: roleName } });
+
+        if (roleRec) {
+          await tx.user_roles.create({
+            data: {
+              user_id: user.id,
+              role_id: roleRec.id
+            }
+          });
         }
+
+        // Return user with mapped role for response
+        return { ...user, role: roleName };
       });
 
       return success(res, {

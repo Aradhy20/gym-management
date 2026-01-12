@@ -15,7 +15,7 @@ class BranchController {
             const where = {};
 
             // Super Admin sees all, others see only their accessible branches
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 where.user_branch_access = {
                     some: { user_id: req.user.id }
                 };
@@ -88,7 +88,7 @@ class BranchController {
             const branchId = parseInt(id);
 
             // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== branchId) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== branchId) {
                 throw new ForbiddenError('You can only view your own branch');
             }
 
@@ -103,7 +103,10 @@ class BranchController {
             // Get stats
             const [memberCount, packageCount] = await Promise.all([
                 prisma.users.count({
-                    where: { role: 'member', home_branch_id: branchId }
+                    where: {
+                        user_roles: { some: { roles: { name: 'member' } } },
+                        home_branch_id: branchId
+                    }
                 }),
                 prisma.packages.count({
                     where: { branch_id: branchId }
@@ -307,7 +310,7 @@ class BranchController {
             // Check members
             const memberCount = await prisma.users.count({
                 where: {
-                    role: 'member',
+                    user_roles: { some: { roles: { name: 'member' } } },
                     home_branch_id: branchId,
                     is_active: true
                 }

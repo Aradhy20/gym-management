@@ -24,13 +24,17 @@ class EmployeeController {
 
             // Build Where Clause
             const where = {
-                roles: {
-                    name: { in: ['branch_manager', 'trainer'] }
+                user_roles: {
+                    some: {
+                        roles: {
+                            name: { in: ['branch_manager', 'trainer'] }
+                        }
+                    }
                 }
             };
 
             // Scoped Access
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 where.home_branch_id = req.user.home_branch_id;
             } else if (req.query.branchId) {
                 // Allow super_admin to filter by branch
@@ -55,7 +59,8 @@ class EmployeeController {
             // Mapped Sort
             const orderBy = {};
             if (sortBy === 'role') {
-                orderBy.roles = { name: sortOrder };
+                // orderBy.roles = { name: sortOrder }; // disable direct sort by M-N
+                orderBy.created_at = sortOrder; // fallback
             } else {
                 orderBy[sortBy] = sortOrder;
             }
@@ -67,7 +72,7 @@ class EmployeeController {
                     take: parseInt(limit),
                     orderBy,
                     include: {
-                        roles: true,
+                        user_roles: { include: { roles: true } },
                         gym_branches: true
                     }
                 }),
@@ -80,9 +85,11 @@ class EmployeeController {
                 last_name: u.last_name,
                 email: u.email,
                 phone: u.phone,
-                role: u.roles?.name,
+                roles: u.user_roles.map(ur => ur.roles.name),
+                role: u.user_roles[0]?.roles?.name, // Legacy support
                 home_branch_id: u.home_branch_id,
                 branch_name: u.gym_branches?.name,
+                profile_photo_url: u.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 is_active: u.is_active,
                 created_at: u.created_at
             }));
@@ -163,11 +170,14 @@ class EmployeeController {
                         email,
                         phone,
                         password_hash: passwordHash,
-                        role: role, // Enum or string? Model has `role user_role`. Input `role`.
-                        role_id: roleRec.id,
+                        // role: role, // Removed
+                        // role_id: roleRec.id, // Removed
                         home_branch_id: parseInt(homeBranchId) || null,
                         is_active: isActive,
-                        member_type: 'Employee'
+                        member_type: 'Employee',
+                        user_roles: {
+                            create: { role_id: roleRec.id }
+                        }
                     }
                 });
 
@@ -191,7 +201,7 @@ class EmployeeController {
                 first_name: newUser.first_name,
                 last_name: newUser.last_name,
                 email: newUser.email,
-                role: newUser.role
+                role: role
             }, 'Employee created successfully', 201);
 
         } catch (err) {
@@ -213,17 +223,18 @@ class EmployeeController {
             const user = await prisma.users.findUnique({
                 where: { id: parseInt(id) },
                 include: {
-                    roles: true,
+                    user_roles: { include: { role: true } },
                     gym_branches: true,
                     user_branch_access: true
                 }
             });
 
-            if (!user || user.roles.name === 'member' || user.roles.name === 'super_admin' && req.user.role !== 'super_admin') {
+            const userRoles = user.user_roles.map(ur => ur.role.name);
+            if (!user || userRoles.includes('member') || (userRoles.includes('super_admin') && !req.user.roles.includes('super_admin'))) {
                 // Should restrict seeing super admin? Or maybe just ensure found and valid role
                 if (!user) throw new NotFoundError('Employee not found');
             }
-            if (['member'].includes(user.roles.name)) {
+            if (userRoles.includes('member')) {
                 throw new NotFoundError('Employee not found'); // Hide members
             }
 
@@ -233,8 +244,9 @@ class EmployeeController {
                 last_name: user.last_name,
                 email: user.email,
                 phone: user.phone,
-                role: user.roles.name,
-                role_id: user.role_id,
+                roles: userRoles,
+                role: userRoles[0], // Legacy
+                // role_id: user.role_id, // Removed
                 home_branch_id: user.home_branch_id,
                 branch_name: user.gym_branches?.name,
                 is_active: user.is_active,
@@ -283,8 +295,10 @@ class EmployeeController {
                 if (role === 'member') throw new ValidationError('Cannot degrade employee to member via this API');
                 const roleRec = await prisma.roles.findUnique({ where: { name: role } });
                 if (!roleRec) throw new ValidationError(`Invalid role: ${role}`);
-                data.role = role;
-                data.role_id = roleRec.id;
+                // data.role = role; // Removed
+                // data.role_id = roleRec.id; // Removed
+                // Store roleRec for transaction usage
+                req.newRoleRec = roleRec;
             }
 
             if (password) {
@@ -297,6 +311,14 @@ class EmployeeController {
                     where: { id: parseInt(id) },
                     data
                 });
+
+                // Handle single role update if provided
+                if (role && req.newRoleRec) {
+                    await tx.user_roles.deleteMany({ where: { user_id: u.id } });
+                    await tx.user_roles.create({
+                        data: { user_id: u.id, role_id: req.newRoleRec.id }
+                    });
+                }
 
                 if (Array.isArray(branchIds)) {
                     await tx.user_branch_access.deleteMany({ where: { user_id: u.id } });

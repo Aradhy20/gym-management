@@ -13,13 +13,16 @@ function extractBearer(req) {
 }
 
 function buildPermissions(gymUser) {
-  // gymUser.roles is a SINGLE role object (or null)
-  const role = gymUser.roles;
-  if (!role || !Array.isArray(role.role_permissions)) return [];
+  if (!gymUser.user_roles || !Array.isArray(gymUser.user_roles)) return [];
 
-  const perms = role.role_permissions
-    .map(rp => rp?.permissions?.slug)
-    .filter(Boolean);
+  // Flatten permissions from all roles
+  const perms = gymUser.user_roles.flatMap(ur => {
+    const role = ur.roles; // The relation name in user_roles model is 'roles'
+    if (!role || !role.role_permissions) return [];
+    return role.role_permissions
+      .map(rp => rp?.permissions?.slug)
+      .filter(Boolean);
+  });
 
   return Array.from(new Set(perms));
 }
@@ -53,9 +56,13 @@ async function protectWithAppToken(req, res, next) {
   const gymUser = await prisma.users.findFirst({
     where: { auth_user_id: authUserId },
     include: {
-      roles: { // ✅ singular relation
+      user_roles: {
         include: {
-          role_permissions: { include: { permissions: true } }
+          roles: { // Correct relation name is 'roles'
+            include: {
+              role_permissions: { include: { permissions: true } }
+            }
+          }
         }
       },
       gym_branches: true
@@ -74,15 +81,17 @@ async function protectWithAppToken(req, res, next) {
     return res.status(403).json({ message: "Gym account deactivated", code: "GYM_DEACTIVATED" });
   }
 
+  // Extract roles array
+  // The relation from user_roles to roles table is named 'roles' in schema.prisma
+  const roles = gymUser.user_roles.map(ur => ur.roles.name);
+
   req.user = {
     gymUserId: gymUser.id,
     authUserId,
     email: decoded.email || gymUser.email,
     phone: decoded.phone || gymUser.phone,
-    role: gymUser.role,                 // enum user_role
-    role_id: gymUser.role_id,            // FK
-    roleName: gymUser.roles?.name || null, // from roles table
-    home_branch_id: gymUser.home_branch_id,
+    roles: roles,
+    role: roles[0] || null, // Backward compatibility
     home_branch_id: gymUser.home_branch_id,
     permissions: buildPermissions(gymUser),
     first_name: gymUser.first_name,

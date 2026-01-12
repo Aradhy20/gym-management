@@ -15,7 +15,7 @@ class PackageController {
             const where = {};
 
             // Multi-gym logic: Filter by branch
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 where.branch_id = req.user.home_branch_id;
             } else if (branchId) {
                 where.branch_id = parseInt(branchId);
@@ -82,7 +82,7 @@ class PackageController {
             }
 
             // Check permission
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== pkg.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== pkg.branch_id) {
                 throw new ForbiddenError('You can only view packages from your branch');
             }
 
@@ -158,7 +158,7 @@ class PackageController {
 
             // Determine branch ID
             let targetBranchId = branchId;
-            if (req.user.role !== 'super_admin') {
+            if (!req.user.roles.includes('super_admin')) {
                 targetBranchId = req.user.home_branch_id;
             }
 
@@ -219,7 +219,7 @@ class PackageController {
             }
 
             // Permission check
-            if (req.user.role !== 'super_admin' && pkgCheck.branch_id && req.user.home_branch_id !== pkgCheck.branch_id) {
+            if (!req.user.roles.includes('super_admin') && pkgCheck.branch_id && req.user.home_branch_id !== pkgCheck.branch_id) {
                 throw new ForbiddenError('You can only update packages from your branch');
             }
 
@@ -277,7 +277,7 @@ class PackageController {
                 throw new NotFoundError('Package not found');
             }
 
-            if (req.user.role !== 'super_admin' && req.user.home_branch_id !== pkgCheck.branch_id) {
+            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== pkgCheck.branch_id) {
                 throw new ForbiddenError('You can only delete packages from your branch');
             }
 

@@ -426,9 +426,13 @@ const GymDashboard = () => {
                         <img
                           src={
                             user.profile_photo_url
-                              ? `${import.meta.env.VITE_BASE_URL}${
-                                  user.profile_photo_url
-                                }`
+                              ? `${import.meta.env.VITE_API_BASE_URL.replace(
+                                  /\/api\/?$/,
+                                  ""
+                                )}${user.profile_photo_url?.replace(
+                                  /^\/api/,
+                                  ""
+                                )}`
                               : `https://ui-avatars.com/api/?name=${user.first_name}+${user.last_name}`
                           }
                           alt="user"

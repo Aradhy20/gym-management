@@ -1876,10 +1876,11 @@ const MasterLayout = ({ children }) => {
                   >
                     <img
                       src={
-                        user?.profilePhotoUrl
-                          ? `${import.meta.env.VITE_BASE_URL}${
-                              user.profilePhotoUrl
-                            }`
+                        user?.profile_photo_url
+                          ? `${import.meta.env.VITE_API_BASE_URL.replace(
+                              /\/api\/?$/,
+                              ""
+                            )}${user.profile_photo_url?.replace(/^\/api/, "")}`
                           : "assets/images/user.png"
                       }
                       alt="image_user"

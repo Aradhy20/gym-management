@@ -116,6 +116,19 @@ export const AuthProvider = ({ children }) => {
     updateUser,
     isAuthenticated: !!user,
     loading,
+    hasRole: (role) => user?.roles?.includes(role) || user?.role === role, // Backward compat
+    hasAnyRole: (roles) =>
+      roles.some((role) => user?.roles?.includes(role) || user?.role === role),
+    hasPerm: (perm) =>
+      user?.permissions?.includes(perm) ||
+      user?.roles?.includes("super_admin") ||
+      user?.role === "super_admin",
+    can: (action) =>
+      user?.permissions?.includes(action) ||
+      user?.roles?.includes("super_admin") ||
+      user?.role === "super_admin",
+    isAdmin:
+      user?.roles?.includes("super_admin") || user?.role === "super_admin",
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
