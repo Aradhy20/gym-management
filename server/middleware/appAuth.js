@@ -83,7 +83,10 @@ async function protectWithAppToken(req, res, next) {
     role_id: gymUser.role_id,            // FK
     roleName: gymUser.roles?.name || null, // from roles table
     home_branch_id: gymUser.home_branch_id,
+    home_branch_id: gymUser.home_branch_id,
     permissions: buildPermissions(gymUser),
+    first_name: gymUser.first_name,
+    last_name: gymUser.last_name,
   };
 
   return next();

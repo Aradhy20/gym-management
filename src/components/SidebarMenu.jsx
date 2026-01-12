@@ -81,6 +81,12 @@ const menuData = [
     permissions: [], // Public to authenticated users
   },
   {
+    label: "Reports",
+    to: "/reports",
+    icon: "solar:chart-square-bold",
+    permissions: ["data.access_all", "report.view"],
+  },
+  {
     label: "Members",
     icon: "solar:users-group-rounded-bold",
     children: [

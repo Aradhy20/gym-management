@@ -86,6 +86,7 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+
 // Health check route
 app.get('/health', (req, res) => {
     res.json({
@@ -110,6 +111,7 @@ app.use('/api/rbac', require('./routes/rbac.routes'));
 app.use('/api/validation', require('./routes/validation.routes'));
 app.use('/api/shifts', require('./routes/shift.routes'));
 app.use('/api/attendance', require('./routes/attendance.routes'));
+app.use('/api/reports', require('./routes/reportRoutes'));
 
 // Mount specific /api routes (Payment) LAST because it matches root /api
 app.use('/api', paymentRoutes);

@@ -152,10 +152,10 @@ const GymDashboard = () => {
         {/* Row 1 */}
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Active Members"
+            title="Total Active Members"
             value={stats?.members?.active || 0}
             percentage={`+${stats?.members?.newThisMonth || 0}`}
-            trendText="new this month"
+            trendText="Currently enrolled members"
             trend="up"
             icon="solar:users-group-rounded-bold"
             iconColor="bg-info"
@@ -163,9 +163,9 @@ const GymDashboard = () => {
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Today Plan Expiry"
+            title="Plans Expiring Today"
             value={stats?.extra?.todayExpiryCount || 0}
-            trendText="Expiring today"
+            trendText="Memberships ending today"
             trend="neutral"
             icon="solar:calendar-date-bold"
             iconColor="bg-warning"
@@ -173,9 +173,9 @@ const GymDashboard = () => {
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Today Collection"
+            title="Today's Revenue"
             value={formatCurrency(stats?.extra?.todayCollection || 0)}
-            trendText="Collected today"
+            trendText="Amount collected today"
             trend="up"
             icon="solar:wallet-bold"
             iconColor="bg-success"
@@ -183,9 +183,9 @@ const GymDashboard = () => {
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Week Collection"
+            title="This Week's Revenue"
             value={formatCurrency(stats?.extra?.weekCollection || 0)}
-            trendText="This week"
+            trendText="Total collected this week"
             trend="up"
             icon="solar:wad-of-money-bold"
             iconColor="bg-primary"
@@ -195,9 +195,9 @@ const GymDashboard = () => {
         {/* Row 2 */}
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Pending Balance"
+            title="Outstanding Dues"
             value={formatCurrency(stats?.extra?.pendingBalance || 0)}
-            trendText="Total pending"
+            trendText="Total unpaid amount"
             trend="down"
             icon="solar:bill-list-bold"
             iconColor="bg-danger"
@@ -205,9 +205,9 @@ const GymDashboard = () => {
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Today Renewal"
+            title="Renewals Due Today"
             value={stats?.extra?.todayExpiryCount || 0}
-            trendText="Due today"
+            trendText="Members requiring renewal today"
             trend="neutral"
             icon="solar:refresh-circle-bold"
             iconColor="bg-warning"
@@ -215,7 +215,7 @@ const GymDashboard = () => {
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Month Renewal"
+            title="Monthly Renewals"
             value={stats?.extra?.monthExpiryCount || 0}
             trendText="Due this month"
             trend="neutral"
@@ -225,9 +225,9 @@ const GymDashboard = () => {
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
           <StatsCard
-            title="Member Present"
+            title="Today's Check-Ins"
             value={stats?.extra?.memberPresentCount || 0}
-            trendText="Checked in today"
+            trendText="Present today"
             trend="up"
             icon="solar:user-check-bold"
             iconColor="bg-success"
@@ -420,30 +420,32 @@ const GymDashboard = () => {
                   stats.extra.upcomingBirthdays.map((user) => (
                     <li
                       key={user.id}
-                      className="list-group-item d-flex align-items-center gap-4 py-4 px-4 border-bottom-0"
+                      className="list-group-item d-flex align-items-center gap-3 px-24 py-16 border-bottom-0"
                     >
-                      <div className="w-48-px h-48-px rounded-circle overflow-hidden">
+                      <div className="flex-shrink-0 w-48-px h-48-px rounded-circle overflow-hidden">
                         <img
                           src={
-                            user.profile_photo_url ||
-                            `https://ui-avatars.com/api/?name=${user.first_name}+${user.last_name}`
+                            user.profile_photo_url
+                              ? `${import.meta.env.VITE_BASE_URL}${
+                                  user.profile_photo_url
+                                }`
+                              : `https://ui-avatars.com/api/?name=${user.first_name}+${user.last_name}`
                           }
                           alt="user"
                           className="w-100 h-100 object-fit-cover"
                         />
                       </div>
                       <div className="flex-grow-1">
-                        <h6 className="text-lg fw-semibold mb-1">
+                        <h6 className="text-md fw-semibold mb-1">
                           {user.first_name} {user.last_name}
                         </h6>
-                        <small className="text-secondary-light text-md">
+                        <small className="text-secondary-light text-sm">
                           Birthday: {formatDate(user.dob)}
                         </small>
                       </div>
                       <Icon
                         icon="solar:gift-bold"
-                        className="text-warning-500 text-3xl"
-                        width="32"
+                        className="text-warning-500 text-2xl"
                       />
                     </li>
                   ))

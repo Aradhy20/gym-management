@@ -37,7 +37,7 @@ class MemberController {
             let profilePhotoUrl = null;
             if (req.file) {
                 console.log('[MemberCreate] File received:', req.file.filename);
-                profilePhotoUrl = `/uploads/profile-pictures/${req.file.filename}`;
+                profilePhotoUrl = `/api/uploads/profile-pictures/${req.file.filename}`;
             } else {
                 console.log('[MemberCreate] No file received in req.file');
             }
@@ -141,13 +141,11 @@ class MemberController {
                         const updateData = { updated_at: new Date() };
 
                         if (u.email === email) {
-                            console.log(`[MemberCreate] Archiving email for inactive user ${u.id}: ${u.email}`);
                             updateData.email = `${u.email}_del_${timestamp}`;
                         }
 
                         // Set phone to null for inactive users to free it up
                         if (u.phone === phone) {
-                            console.log(`[MemberCreate] Nullifying phone for inactive user ${u.id}: ${u.phone}`);
                             updateData.phone = null;
                         }
 

@@ -20,6 +20,7 @@ import GymInvoice from "./pages/gym/GymInvoice";
 import Biometrics from "./pages/Biometrics";
 import Attendance from "./pages/Attendance";
 import Shifts from "./pages/Shifts";
+import Reports from "./pages/Reports";
 
 // RBAC Pages
 import RolesPage from "./pages/rbac/RolesPage";
@@ -51,6 +52,17 @@ function App() {
               <ProtectedRoute>
                 <GymLayout>
                   <Dashboard />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <Reports />
                 </GymLayout>
               </ProtectedRoute>
             }

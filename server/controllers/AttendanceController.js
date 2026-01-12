@@ -92,7 +92,7 @@ class AttendanceController {
                                 last_name: true,
                                 university_code: true,
                                 member_type: true,
-                                home_branch: { select: { name: true } }
+                                gym_branches: { select: { name: true } }
                             }
                         },
                         biometric_devices: {
@@ -115,7 +115,7 @@ class AttendanceController {
                 lastName: log.users?.last_name,
                 universityCode: log.users?.university_code,
                 memberType: log.users?.member_type,
-                branchName: log.users?.home_branch?.name,
+                branchName: log.users?.gym_branches?.name,
                 deviceName: log.biometric_devices?.device_name,
                 location: log.biometric_devices?.location,
             })), {

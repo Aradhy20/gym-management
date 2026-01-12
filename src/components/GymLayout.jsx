@@ -225,10 +225,9 @@ const GymLayout = ({ children }) => {
                         src={
                           user.profile_photo_url.startsWith("http")
                             ? user.profile_photo_url
-                            : `${import.meta.env.VITE_API_BASE_URL.replace(
-                                "/api",
-                                ""
-                              )}${user.profile_photo_url}`
+                            : `${import.meta.env.VITE_BASE_URL}${
+                                user.profile_photo_url
+                              }`
                         }
                         alt="User"
                         className="w-100 h-100 object-fit-cover rounded-circle"
