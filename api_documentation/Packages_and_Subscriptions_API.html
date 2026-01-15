@@ -201,8 +201,8 @@
     "id": 1,
     "name": "Standard Monthly",
     "description": "Access to gym floor",
-    "price": 1000,
-    "durationMonths": 1,
+    "basePrice": 1000,
+    "durationDays": 30,
     "branchId": 2,
     "branchName": "Main Campus Gym",
     "isActive": true,
@@ -417,7 +417,25 @@
       date.
     </p>
 
-    <h3 id="get-member-subscription">2.7 Get Member's Active Subscription</h3>
+    <h3 id="cancel-subscription">2.7 Cancel Subscription</h3>
+    <p>
+      <span class="badge delete">DELETE</span> <code>/subscriptions/:id</code>
+    </p>
+    <p>
+      Cancels a subscription (soft delete). <strong>Super Admin</strong> or
+      <strong>Branch Manager</strong> (home branch) only.
+    </p>
+    <strong>Response (200 OK):</strong>
+    <pre><code>{
+  "success": true,
+  "data": {
+    "id": 102,
+    "status": "cancelled"
+  },
+  "message": "Subscription cancelled successfully"
+}</code></pre>
+
+    <h3 id="get-member-subscription">2.8 Get Member's Active Subscription</h3>
     <p>
       <span class="badge get">GET</span>
       <code>/subscriptions/member/:memberId</code>

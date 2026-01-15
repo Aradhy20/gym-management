@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Branch API Documentation</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+        background-color: #f5f5f5;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #2c3e50;
+      }
+      h1 {
+        border-bottom: 3px solid #1976d2;
+        padding-bottom: 10px;
+      }
+      h2 {
+        margin-top: 40px;
+        border-bottom: 2px solid #e0e0e0;
+        padding-bottom: 8px;
+      }
+      code {
+        background-color: #f8f9fa;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+          Courier, monospace;
+        font-size: 0.9em;
+        color: #c7254e;
+      }
+      pre {
+        background-color: #282c34;
+        color: #abb2bf;
+        padding: 16px;
+        border-radius: 6px;
+        overflow-x: auto;
+        border: 1px solid #e9ecef;
+      }
+      pre code {
+        background-color: transparent;
+        padding: 0;
+        color: #abb2bf;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 2rem;
+        background-color: white;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dee2e6;
+      }
+      th {
+        background-color: #f8f9fa;
+        font-weight: 600;
+        color: #495057;
+      }
+      .endpoint {
+        background-color: white;
+        padding: 15px;
+        border-left: 4px solid #1976d2;
+        font-family: monospace;
+        margin-bottom: 20px;
+        border-radius: 4px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.35em 0.65em;
+        font-size: 0.75em;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        white-space: nowrap;
+        vertical-align: baseline;
+        border-radius: 0.25rem;
+        margin-right: 8px;
+      }
+      .badge-primary {
+        color: #fff;
+        background-color: #007bff;
+      }
+      .badge-success {
+        color: #fff;
+        background-color: #28a745;
+      }
+      .badge-warning {
+        color: #212529;
+        background-color: #ffc107;
+      }
+      .badge-danger {
+        color: #fff;
+        background-color: #dc3545;
+      }
+      .section {
+        background-color: white;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-radius: 6px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      hr {
+        border: none;
+        border-top: 2px solid #e0e0e0;
+        margin: 40px 0;
+      }
+      ul {
+        line-height: 1.8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Branch API Documentation</h1>
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/branches
+      </div>
+
+      <h2>Get All Branches</h2>
+
+      <h3>Description</h3>
+      <p>Fetch a list of gym branches.</p>
+      <ul>
+        <li><strong>Super Admin</strong>: Can see all branches.</li>
+        <li>
+          <strong>Other Users</strong>: Can see branches they have access to.
+        </li>
+      </ul>
+
+      <h3>Headers</h3>
+      <ul>
+        <li>
+          <code>Authorization</code>:
+          <code>Bearer &lt;token&gt;</code> (Required)
+        </li>
+      </ul>
+
+      <h3>Query Parameters</h3>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+            <th>Default</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>page</code></td>
+            <td>Number</td>
+            <td>No</td>
+            <td>Page number for pagination</td>
+            <td>1</td>
+          </tr>
+          <tr>
+            <td><code>limit</code></td>
+            <td>Number</td>
+            <td>No</td>
+            <td>Number of items per page</td>
+            <td>10</td>
+          </tr>
+          <tr>
+            <td><code>search</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Search by name or address</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Success Response (200 OK)</h3>
+
+      <pre><code>{
+  "success": true,
+  "message": "Branches fetched successfully",
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 5,
+    "totalPages": 1
+  },
+  "data": [
+    {
+      "id": 1,
+      "name": "Main Campus Gym",
+      "code": "MAI123",
+      "address": "123 University Road",
+      "phone": "1234567890",
+      "email": "gym@university.edu",
+      "managerName": "Manager Name",
+      "status": true,
+      "priority": 0
+    }
+  ]
+}</code></pre>
+
+      <h3>Error Responses</h3>
+      <ul>
+        <li>
+          <strong>401 Unauthorized</strong>
+          <ul>
+            <li>Missing or invalid authentication token.</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/branches/:id
+      </div>
+
+      <h2>Get Branch by ID</h2>
+
+      <h3>Description</h3>
+      <p>Fetch details of a single branch.</p>
+      <ul>
+        <li><strong>Super Admin</strong>: Can view any branch.</li>
+        <li><strong>Other Users</strong>: Can only view their home branch.</li>
+      </ul>
+
+      <h3>Headers</h3>
+      <ul>
+        <li>
+          <code>Authorization</code>:
+          <code>Bearer &lt;token&gt;</code> (Required)
+        </li>
+      </ul>
+
+      <h3>URL Parameters</h3>
+      <ul>
+        <li><code>id</code> (Number, Required): Branch ID</li>
+      </ul>
+
+      <h3>Success Response (200 OK)</h3>
+
+      <pre><code>{
+  "success": true,
+  "data": {
+    "id": 1,
+    "name": "Main Campus Gym",
+    "location": "123 University Road",
+    "contactNumber": "1234567890",
+    "email": "gym@university.edu",
+    "managerName": "Manager Name",
+    "capacity": null,
+    "facilities": null,
+    "operatingHours": null,
+    "isActive": true,
+    "createdAt": "2023-01-01T10:00:00.000Z",
+    "updatedAt": "2023-01-01T10:00:00.000Z",
+    "stats": {
+      "totalMembers": 150,
+      "totalPackages": 5
+    }
+  }
+}</code></pre>
+
+      <h3>Error Responses</h3>
+      <ul>
+        <li>
+          <strong>401 Unauthorized</strong>
+          <ul>
+            <li>Missing or invalid authentication token.</li>
+          </ul>
+        </li>
+        <li>
+          <strong>403 Forbidden</strong>
+          <ul>
+            <li>User calling for a branch other than their own.</li>
+          </ul>
+        </li>
+        <li>
+          <strong>404 Not Found</strong>
+          <ul>
+            <li>Branch not found.</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-success">POST</span> /api/branches
+      </div>
+
+      <h2>Create Branch</h2>
+
+      <h3>Description</h3>
+      <p>Create a new gym branch. <strong>Super Admin only</strong>.</p>
+
+      <h3>Headers</h3>
+      <ul>
+        <li>
+          <code>Authorization</code>:
+          <code>Bearer &lt;token&gt;</code> (Required)
+        </li>
+        <li><code>Content-Type</code>: <code>application/json</code></li>
+      </ul>
+
+      <h3>Request Body</h3>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>name</code></td>
+            <td>String</td>
+            <td>Yes</td>
+            <td>Branch name</td>
+          </tr>
+          <tr>
+            <td><code>address</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Branch address/location</td>
+          </tr>
+          <tr>
+            <td><code>phone</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Contact phone number</td>
+          </tr>
+          <tr>
+            <td><code>email</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Branch email address</td>
+          </tr>
+          <tr>
+            <td><code>managerName</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Name of the branch manager</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Example Request</h3>
+
+      <pre><code>{
+  "name": "Downtown Branch",
+  "address": "456 Main Street, Downtown",
+  "phone": "9876543210",
+  "email": "downtown@gym.com",
+  "managerName": "John Doe"
+}</code></pre>
+
+      <h3>Success Response (201 Created)</h3>
+
+      <pre><code>{
+  "success": true,
+  "message": "Branch created successfully",
+  "data": {
+    "id": 2,
+    "name": "Downtown Branch",
+    "location": "456 Main Street, Downtown",
+    "contactNumber": "9876543210",
+    "email": "downtown@gym.com",
+    "managerName": "John Doe",
+    "isActive": true,
+    "createdAt": "2026-01-13T06:15:00.000Z"
+  }
+}</code></pre>
+
+      <h3>Error Responses</h3>
+      <ul>
+        <li>
+          <strong>400 Bad Request</strong>
+          <ul>
+            <li>Name is required</li>
+            <li>Branch name already exists</li>
+          </ul>
+        </li>
+        <li>
+          <strong>401 Unauthorized</strong>
+          <ul>
+            <li>Missing or invalid authentication token</li>
+          </ul>
+        </li>
+        <li>
+          <strong>403 Forbidden</strong>
+          <ul>
+            <li>User is not a Super Admin</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-warning">PUT</span> /api/branches/:id
+      </div>
+
+      <h2>Update Branch</h2>
+
+      <h3>Description</h3>
+      <p>Update an existing gym branch. <strong>Super Admin only</strong>.</p>
+
+      <h3>Headers</h3>
+      <ul>
+        <li>
+          <code>Authorization</code>:
+          <code>Bearer &lt;token&gt;</code> (Required)
+        </li>
+        <li><code>Content-Type</code>: <code>application/json</code></li>
+      </ul>
+
+      <h3>URL Parameters</h3>
+      <ul>
+        <li><code>id</code> (Number, Required): Branch ID</li>
+      </ul>
+
+      <h3>Request Body</h3>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>name</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Branch name</td>
+          </tr>
+          <tr>
+            <td><code>address</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Branch address/location</td>
+          </tr>
+          <tr>
+            <td><code>phone</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Contact phone number</td>
+          </tr>
+          <tr>
+            <td><code>email</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Branch email address</td>
+          </tr>
+          <tr>
+            <td><code>managerName</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Name of the branch manager</td>
+          </tr>
+          <tr>
+            <td><code>isActive</code></td>
+            <td>Boolean</td>
+            <td>No</td>
+            <td>Branch active status</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Example Request</h3>
+
+      <pre><code>{
+  "name": "Downtown Branch - Updated",
+  "address": "456 Main Street, Suite 100",
+  "phone": "9876543210",
+  "email": "downtown@gym.com",
+  "managerName": "Jane Smith",
+  "isActive": true
+}</code></pre>
+
+      <h3>Success Response (200 OK)</h3>
+
+      <pre><code>{
+  "success": true,
+  "message": "Branch updated successfully",
+  "data": {
+    "id": 2,
+    "name": "Downtown Branch - Updated",
+    "location": "456 Main Street, Suite 100",
+    "contactNumber": "9876543210",
+    "email": "downtown@gym.com",
+    "managerName": "Jane Smith",
+    "isActive": true,
+    "updatedAt": "2026-01-13T06:20:00.000Z"
+  }
+}</code></pre>
+
+      <h3>Error Responses</h3>
+      <ul>
+        <li>
+          <strong>400 Bad Request</strong>
+          <ul>
+            <li>Invalid input data</li>
+          </ul>
+        </li>
+        <li>
+          <strong>401 Unauthorized</strong>
+          <ul>
+            <li>Missing or invalid authentication token</li>
+          </ul>
+        </li>
+        <li>
+          <strong>403 Forbidden</strong>
+          <ul>
+            <li>User is not a Super Admin</li>
+          </ul>
+        </li>
+        <li>
+          <strong>404 Not Found</strong>
+          <ul>
+            <li>Branch not found</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-danger">DELETE</span> /api/branches/:id
+      </div>
+
+      <h2>Delete Branch</h2>
+
+      <h3>Description</h3>
+      <p>
+        Deactivate a gym branch (soft delete).
+        <strong>Super Admin only</strong>.
+      </p>
+
+      <h3>Headers</h3>
+      <ul>
+        <li>
+          <code>Authorization</code>:
+          <code>Bearer &lt;token&gt;</code> (Required)
+        </li>
+      </ul>
+
+      <h3>URL Parameters</h3>
+      <ul>
+        <li><code>id</code> (Number, Required): Branch ID</li>
+      </ul>
+
+      <h3>Success Response (200 OK)</h3>
+
+      <pre><code>{
+  "success": true,
+  "message": "Branch deactivated successfully",
+  "data": {
+    "id": 2
+  }
+}</code></pre>
+
+      <h3>Error Responses</h3>
+      <ul>
+        <li>
+          <strong>400 Bad Request</strong>
+          <ul>
+            <li>Cannot delete branch with active members</li>
+          </ul>
+        </li>
+        <li>
+          <strong>401 Unauthorized</strong>
+          <ul>
+            <li>Missing or invalid authentication token</li>
+          </ul>
+        </li>
+        <li>
+          <strong>403 Forbidden</strong>
+          <ul>
+            <li>User is not a Super Admin</li>
+          </ul>
+        </li>
+        <li>
+          <strong>404 Not Found</strong>
+          <ul>
+            <li>Branch not found</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </body>
+</html>

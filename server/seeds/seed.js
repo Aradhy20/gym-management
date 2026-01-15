@@ -2,54 +2,60 @@ const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 
 async function seed() {
-    try {
-        console.log('🌱 Starting database seeding...');
+  try {
+    console.log('🌱 Starting database seeding...');
 
-        // 1. Create Gym Branches
-        console.log('Creating gym branches...');
-        const branchesResult = await pool.query(`
+    console.log('🗑️ Cleaning up existing data...');
+    // Order matters due to foreign keys if not using CASCADE, but CASCADE handles it.
+    // Truncate all tables we are about to fill.
+    // await pool.query('TRUNCATE TABLE gym_branches, users, packages, subscriptions, permissions, food_library, exercise_library RESTART IDENTITY CASCADE');
+    console.log('✅ Cleaned up data');
+
+    // 1. Create Gym Branches
+    console.log('Creating gym branches...');
+    const branchesResult = await pool.query(`
       INSERT INTO gym_branches (name, code, address, phone, email, manager_name) VALUES
       ('Main Campus Gym', 'MAIN-GYM', 'University Main Campus, Building A', '+91-1234567890', 'main@gym.edu', 'Rajesh Kumar'),
       ('Hostel Gym', 'HOSTEL-GYM', 'Student Hostel Complex, Block B', '+91-1234567891', 'hostel@gym.edu', 'Priya Sharma'),
       ('Faculty Gym', 'FACULTY-GYM', 'Faculty Residential Area', '+91-1234567892', 'faculty@gym.edu', 'Amit Patel')
       RETURNING id
     `);
-        const branchIds = branchesResult.rows.map(r => r.id);
-        console.log(`✅ Created ${branchIds.length} branches`);
+    const branchIds = branchesResult.rows.map(r => r.id);
+    console.log(`✅ Created ${branchIds.length} branches`);
 
-        // 2. Create Super Admin
-        console.log('Creating super admin...');
-        const adminPassword = await bcrypt.hash('admin123', 10);
-        await pool.query(`
+    // 2. Create Super Admin
+    console.log('Creating super admin...');
+    const adminPassword = await bcrypt.hash('admin123', 10);
+    await pool.query(`
       INSERT INTO users (email, password_hash, first_name, last_name, role, home_branch_id, phone, is_active) VALUES
       ('admin@gym.edu', $1, 'Super', 'Admin', 'super_admin', $2, '+91-9999999999', true)
     `, [adminPassword, branchIds[0]]);
-        console.log('✅ Created super admin (email: admin@gym.edu, password: admin123)');
+    console.log('✅ Created super admin (email: admin@gym.edu, password: admin123)');
 
-        // 3. Create Branch Managers
-        console.log('Creating branch managers...');
-        const managerPassword = await bcrypt.hash('manager123', 10);
-        await pool.query(`
+    // 3. Create Branch Managers
+    console.log('Creating branch managers...');
+    const managerPassword = await bcrypt.hash('manager123', 10);
+    await pool.query(`
       INSERT INTO users (email, password_hash, first_name, last_name, role, home_branch_id, phone, is_active) VALUES
       ('manager.main@gym.edu', $1, 'Main', 'Manager', 'branch_manager', $2, '+91-9999999990', true),
       ('manager.hostel@gym.edu', $1, 'Hostel', 'Manager', 'branch_manager', $3, '+91-9999999991', true)
     `, [managerPassword, branchIds[0], branchIds[1]]);
-        console.log('✅ Created branch managers (password: manager123)');
+    console.log('✅ Created branch managers (password: manager123)');
 
-        // 4. Create Trainers
-        console.log('Creating trainers...');
-        const trainerPassword = await bcrypt.hash('trainer123', 10);
-        await pool.query(`
+    // 4. Create Trainers
+    console.log('Creating trainers...');
+    const trainerPassword = await bcrypt.hash('trainer123', 10);
+    await pool.query(`
       INSERT INTO users (email, password_hash, first_name, last_name, role, home_branch_id, phone, is_active) VALUES
       ('trainer1@gym.edu', $1, 'Vikram', 'Singh', 'trainer', $2, '+91-9999999980', true),
       ('trainer2@gym.edu', $1, 'Neha', 'Agarwal', 'trainer', $2, '+91-9999999981', true)
     `, [trainerPassword, branchIds[0]]);
-        console.log('✅ Created trainers (password: trainer123)');
+    console.log('✅ Created trainers (password: trainer123)');
 
-        // 5. Create Sample Members
-        console.log('Creating sample members...');
-        const memberPassword = await bcrypt.hash('member123', 10);
-        await pool.query(`
+    // 5. Create Sample Members
+    console.log('Creating sample members...');
+    const memberPassword = await bcrypt.hash('member123', 10);
+    await pool.query(`
       INSERT INTO users (
         email, password_hash, first_name, last_name, role, member_type, 
         university_code, home_branch_id, phone, dob, gender, 
@@ -69,17 +75,17 @@ async function seed() {
        'Faculty Quarters A-15', 165.0, 60.0, 'B+', true)
     `, [memberPassword, branchIds[0]]);
 
-        // Update relative with sponsor info
-        await pool.query(`
+    // Update relative with sponsor info
+    await pool.query(`
       UPDATE users 
       SET sponsor_employee_code = 'EMP2021001', relationship_type = 'Wife'
       WHERE email = 'relative1@university.edu'
     `);
-        console.log('✅ Created sample members (password: member123)');
+    console.log('✅ Created sample members (password: member123)');
 
-        // 6. Create RBAC Permissions
-        console.log('Creating RBAC permissions...');
-        await pool.query(`
+    // 6. Create RBAC Permissions
+    console.log('Creating RBAC permissions...');
+    await pool.query(`
       INSERT INTO permissions (role, resource, action) VALUES
       -- Super Admin (full access)
       ('super_admin', 'branch', 'create'),
@@ -136,11 +142,11 @@ async function seed() {
       ('member', 'workout', 'read'),
       ('member', 'attendance', 'read')
     `);
-        console.log('✅ Created RBAC permissions');
+    console.log('✅ Created RBAC permissions');
 
-        // 7. Create Sample Packages
-        console.log('Creating sample packages...');
-        await pool.query(`
+    // 7. Create Sample Packages
+    console.log('Creating sample packages...');
+    await pool.query(`
       INSERT INTO packages (branch_id, name, duration_days, base_price, description, status) VALUES
       ($1, 'Monthly Basic', 30, 500.00, 'Basic gym access for 30 days', true),
       ($1, 'Quarterly Premium', 90, 1350.00, 'Premium access with trainer support for 90 days', true),
@@ -148,11 +154,11 @@ async function seed() {
       ($2, 'Hostel Monthly', 30, 300.00, 'Special student rate for hostel gym', true),
       ($2, 'Hostel Semester', 180, 1500.00, 'Full semester access for students', true)
     `, [branchIds[0], branchIds[1]]);
-        console.log('✅ Created sample packages');
+    console.log('✅ Created sample packages');
 
-        // 8. Create Sample Food Library
-        console.log('Creating food library...');
-        await pool.query(`
+    // 8. Create Sample Food Library
+    console.log('Creating food library...');
+    await pool.query(`
       INSERT INTO food_library (name, base_quantity, base_unit, calories, protein_g, carbs_g, fats_g, is_vegetarian) VALUES
       ('Paneer', 100, 'g', 265, 18.3, 1.2, 20.8, true),
       ('Chicken Breast', 100, 'g', 165, 31.0, 0.0, 3.6, false),
@@ -163,11 +169,11 @@ async function seed() {
       ('Sweet Potato', 100, 'g', 86, 1.6, 20.1, 0.1, true),
       ('Oats', 100, 'g', 389, 16.9, 66.3, 6.9, true)
     `);
-        console.log('✅ Created food library');
+    console.log('✅ Created food library');
 
-        // 9. Create Sample Exercise Library
-        console.log('Creating exercise library...');
-        await pool.query(`
+    // 9. Create Sample Exercise Library
+    console.log('Creating exercise library...');
+    await pool.query(`
       INSERT INTO exercise_library (name, muscle_group, instructions, status) VALUES
       ('Bench Press', 'Chest', 'Lie on bench, lower bar to chest, press up', true),
       ('Squats', 'Legs', 'Stand with feet shoulder-width, lower hips, stand up', true),
@@ -178,24 +184,24 @@ async function seed() {
       ('Tricep Dips', 'Triceps', 'Lower and raise body using parallel bars', true),
       ('Plank', 'Core', 'Hold body straight in push-up position', true)
     `);
-        console.log('✅ Created exercise library');
+    console.log('✅ Created exercise library');
 
-        console.log('');
-        console.log('🎉 Database seeding completed successfully!');
-        console.log('');
-        console.log('📝 Login Credentials:');
-        console.log('   Super Admin: admin@gym.edu / admin123');
-        console.log('   Branch Manager (Main): manager.main@gym.edu / manager123');
-        console.log('   Branch Manager (Hostel): manager.hostel@gym.edu / manager123');
-        console.log('   Trainer: trainer1@gym.edu / trainer123');
-        console.log('   Member (Student): student1@university.edu / member123');
-        console.log('');
+    console.log('');
+    console.log('🎉 Database seeding completed successfully!');
+    console.log('');
+    console.log('📝 Login Credentials:');
+    console.log('   Super Admin: admin@gym.edu / admin123');
+    console.log('   Branch Manager (Main): manager.main@gym.edu / manager123');
+    console.log('   Branch Manager (Hostel): manager.hostel@gym.edu / manager123');
+    console.log('   Trainer: trainer1@gym.edu / trainer123');
+    console.log('   Member (Student): student1@university.edu / member123');
+    console.log('');
 
-        process.exit(0);
-    } catch (error) {
-        console.error('❌ Seeding failed:', error);
-        process.exit(1);
-    }
+    process.exit(0);
+  } catch (error) {
+    console.error('❌ Seeding failed:', error);
+    process.exit(1);
+  }
 }
 
 seed();

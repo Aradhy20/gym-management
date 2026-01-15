@@ -220,7 +220,16 @@ class SubscriptionEnforcementService {
      */
     async checkSubscriptions() {
         try {
-            // 1. Update expired subscriptions
+            // 1. Activate upcoming subscriptions
+            await prisma.subscriptions.updateMany({
+                where: {
+                    status: 'upcoming',
+                    start_date: { lte: new Date() }
+                },
+                data: { status: 'active' }
+            });
+
+            // 2. Update expired subscriptions
             await prisma.subscriptions.updateMany({
                 where: {
                     end_date: { lt: new Date() },
@@ -231,7 +240,7 @@ class SubscriptionEnforcementService {
                 }
             });
 
-            // 2. Find expired users
+            // 3. Find expired users
             // Users who are members, active, and DO NOT have any active subscription
             const expiredUsers = await prisma.users.findMany({
                 where: {

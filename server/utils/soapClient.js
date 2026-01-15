@@ -10,7 +10,7 @@ class SoapClient {
    * @param {string} action - SOAPAction (e.g., "http://tempuri.org/UpdateEmployeeEx")
    * @param {string} body - The inner XML body (inside soap:Body)
    */
-  static async sendRequest(ip, port, action, body) {
+  static async sendRequest(ip, port, action, body, backupIp) {
     // Construct the full SOAP Envelope
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
@@ -19,31 +19,46 @@ class SoapClient {
   </soap:Body>
 </soap:Envelope>`;
 
-    let baseUrl = ip;
-    if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
-      baseUrl = `http://${baseUrl}`;
-    }
-    const url = `${baseUrl}:${port || 80}/iclock/WebAPIService.asmx`;
+    const makeRequest = async (targetIp) => {
+      let baseUrl = targetIp;
+      if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
+        baseUrl = `http://${baseUrl}`;
+      }
+      const url = `${baseUrl}:${port || 80}/iclock/WebAPIService.asmx`;
 
-    let status = 'pending';
-    let responseData = '';
-
-    try {
-      console.log('\n\n\n================================================================================');
-      console.log('🚀 SENDING SOAP REQUEST TO DEVICE');
-      console.log('================================================================================');
       console.log(`[SOAP] Sending to ${url} | Action: ${action}`);
-      console.log('--------------------------------------------------------------------------------');
-      console.log(xml);
-      console.log('--------------------------------------------------------------------------------\n\n\n');
-
-      const response = await axios.post(url, xml, {
+      return axios.post(url, xml, {
         headers: {
           'Content-Type': 'text/xml; charset=utf-8',
           'SOAPAction': action
         },
-        timeout: 30000 // 30s timeout
+        timeout: 15000 // Reduced timeout for failover (15s)
       });
+    };
+
+    let response;
+    let usedIp = ip;
+    let status = 'pending';
+    let responseData = '';
+    let errorMsg = '';
+
+    try {
+      console.log('\n================================================================================');
+      console.log('🚀 SENDING SOAP REQUEST');
+      console.log('================================================================================');
+
+      try {
+        response = await makeRequest(ip);
+      } catch (primaryErr) {
+        console.warn(`[SOAP] Primary IP ${ip} failed: ${primaryErr.message}`);
+        if (backupIp) {
+          console.log(`[SOAP] Attempting Backup IP ${backupIp}...`);
+          usedIp = backupIp;
+          response = await makeRequest(backupIp);
+        } else {
+          throw primaryErr;
+        }
+      }
 
       status = 'success';
       responseData = JSON.stringify(response.data);
@@ -54,14 +69,14 @@ class SoapClient {
       const serialMatch = body.match(/<SerialNumber>(.*?)<\/SerialNumber>/);
       const serialNumber = serialMatch ? serialMatch[1] : null;
 
-      // Async Log (don't block)
+      // Async Log
       prisma.device_sync_logs.create({
         data: {
           biometric_id: serialNumber,
           command_type: action.split('/').pop(),
-          endpoint: url,
+          endpoint: usedIp,
           request_xml: xml,
-          response_message: responseData.substring(0, 1000), // Truncate if needed
+          response_message: responseData.substring(0, 1000),
           status: status
         }
       }).catch(e => console.error('Log Error:', e));
@@ -75,9 +90,9 @@ class SoapClient {
       status = 'error';
       responseData = error.response ? JSON.stringify(error.response.data) : error.message;
 
-      console.error(`[SOAP ERROR] ${error.message} URL: ${url}`);
+      console.error(`[SOAP ERROR] All attempts failed. Last error: ${error.message}`);
 
-      // Extract Serial Number from XML Body (even on error)
+      // Extract Serial Number
       const serialMatch = body.match(/<SerialNumber>(.*?)<\/SerialNumber>/);
       const serialNumber = serialMatch ? serialMatch[1] : null;
 
@@ -85,7 +100,7 @@ class SoapClient {
         data: {
           biometric_id: serialNumber,
           command_type: action.split('/').pop(),
-          endpoint: url,
+          endpoint: usedIp, // The last attempted IP
           request_xml: xml,
           response_message: responseData.substring(0, 1000),
           status: status
@@ -93,12 +108,6 @@ class SoapClient {
       }).catch(e => console.error('Log Error:', e));
 
       if (error.response) {
-        console.error('[SOAP FAULT]', error.response.data);
-        try {
-          const fs = require('fs');
-          const path = require('path');
-          fs.writeFileSync(path.join(__dirname, '../last_soap_error.html'), error.response.data);
-        } catch (e) { }
         return { success: false, error: error.response.data };
       }
       return { success: false, error: error.message };

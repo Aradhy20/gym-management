@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<!-- saved from url=(0075)http://127.0.0.1:5500/api_documentation/Packages_and_Subscriptions_API.html -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Packages and Subscriptions API Documentation</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Helvetica, Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #2c3e50;
+        margin-top: 1.5em;
+      }
+      h1 {
+        border-bottom: 2px solid #eaeaea;
+        padding-bottom: 10px;
+      }
+      h2 {
+        border-bottom: 1px solid #eaeaea;
+        padding-bottom: 10px;
+      }
+      a {
+        color: #0366d6;
+        text-decoration: none;
+      }
+      code {
+        background-color: #f6f8fa;
+        padding: 0.2em 0.4em;
+        border-radius: 3px;
+        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo,
+          monospace;
+        font-size: 85%;
+      }
+      pre {
+        background-color: #f6f8fa;
+        padding: 16px;
+        border-radius: 6px;
+        overflow: auto;
+        line-height: 1.45;
+      }
+      pre code {
+        background-color: transparent;
+        padding: 0;
+        font-size: 100%;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-bottom: 16px;
+      }
+      th,
+      td {
+        padding: 8px 13px;
+        border: 1px solid #dfe2e5;
+      }
+      th {
+        background-color: #f6f8fa;
+        font-weight: 600;
+        text-align: left;
+      }
+      tr:nth-child(2n) {
+        background-color: #f8f8f8;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: bold;
+        color: white;
+      }
+      .get {
+        background-color: #61affe;
+      }
+      .post {
+        background-color: #49cc90;
+      }
+      .put {
+        background-color: #fca130;
+      }
+      .delete {
+        background-color: #f93e3e;
+      }
+      .toc {
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 5px;
+        border: 1px solid #e9ecef;
+      }
+      .toc ul {
+        padding-left: 20px;
+        margin: 0;
+      }
+      .toc li {
+        margin-bottom: 5px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Packages and Subscriptions API Documentation</h1>
+
+    <p>
+      This document outlines the API endpoints for managing Packages and
+      Subscriptions in the University Gym ERP system. All endpoints require a
+      valid Bearer Token (<code>Authorization: Bearer &lt;token&gt;</code>).
+    </p>
+
+    <div class="toc">
+      <h3>Table of Contents</h3>
+      <ul>
+        <li><a href="http://127.0.0.1:5500/api_documentation/Packages_and_Subscriptions_API.html#packages">1. Packages API</a></li>
+        <li><a href="http://127.0.0.1:5500/api_documentation/Packages_and_Subscriptions_API.html#subscriptions">2. Subscriptions API</a></li>
+      </ul>
+    </div>
+
+    <h2>Base URL</h2>
+    <ul>
+      <li>Development: <code>http://localhost:5000/api</code></li>
+      <li>Production: <code>https://gym.tmu.ac.in/api</code></li>
+    </ul>
+
+    <hr>
+
+    <h2 id="packages">1. Packages API</h2>
+    <p>Manage gym membership packages (plans).</p>
+
+    <h3 id="get-packages">1.1 Get All Packages (List)</h3>
+    <p><span class="badge get">GET</span> <code>/packages</code></p>
+    <p>Retrieves a paginated list of packages.</p>
+
+    <strong>Query Parameters:</strong>
+    <table>
+      <tbody><tr>
+        <th>Parameter</th>
+        <th>Type</th>
+        <th>Description</th>
+        <th>Default</th>
+      </tr>
+      <tr>
+        <td>page</td>
+        <td>integer</td>
+        <td>Page number</td>
+        <td>1</td>
+      </tr>
+      <tr>
+        <td>limit</td>
+        <td>integer</td>
+        <td>Items per page</td>
+        <td>10</td>
+      </tr>
+      <tr>
+        <td>search</td>
+        <td>string</td>
+        <td>Search by package name</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>branchId</td>
+        <td>integer</td>
+        <td>Filter by Branch ID (Super Admin only)</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
+
+    <strong>Response (200 OK):</strong>
+    <pre><code>{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "name": "Standard Monthly",
+      "description": "Access to gym floor",
+      "basePrice": 1000,
+      "durationDays": 30,
+      "branchId": 2,
+      "branchName": "Main Campus Gym",
+      "status": true,
+      "createdAt": "2024-01-01T10:00:00.000Z"
+    }
+  ],
+  "pagination": { ... }
+}</code></pre>
+
+    <h3 id="get-package">1.2 Get Package by ID</h3>
+    <p><span class="badge get">GET</span> <code>/packages/:id</code></p>
+    <p>Retrieves details of a specific package.</p>
+
+    <strong>Response (200 OK):</strong>
+    <pre><code>{
+  "success": true,
+  "data": {
+    "id": 1,
+    "name": "Standard Monthly",
+    "description": "Access to gym floor",
+    "basePrice": 1000,
+    "durationDays": 30,
+    "branchId": 2,
+    "branchName": "Main Campus Gym",
+    "isActive": true,
+    "stats": {
+      "totalSubscriptions": 150
+    }
+  }
+}</code></pre>
+
+    <h3 id="create-package">1.3 Create Package</h3>
+    <p><span class="badge post">POST</span> <code>/packages</code></p>
+    <p>Creates a new membership package.</p>
+
+    <strong>Request Body:</strong>
+    <table>
+      <tbody><tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Required</th>
+        <th>Description</th>
+      </tr>
+      <tr>
+        <td>name</td>
+        <td>string</td>
+        <td>Yes</td>
+        <td>Name of the package</td>
+      </tr>
+      <tr>
+        <td>description</td>
+        <td>string</td>
+        <td>No</td>
+        <td>Description/Features</td>
+      </tr>
+      <tr>
+        <td>basePrice</td>
+        <td>number</td>
+        <td>Yes</td>
+        <td>Price of the package</td>
+      </tr>
+      <tr>
+        <td>durationDays</td>
+        <td>integer</td>
+        <td>Yes</td>
+        <td>Duration in days</td>
+      </tr>
+      <tr>
+        <td>branchId</td>
+        <td>integer</td>
+        <td>No</td>
+        <td>Branch ID (User's branch default)</td>
+      </tr>
+      <tr>
+        <td>status</td>
+        <td>boolean</td>
+        <td>No</td>
+        <td>Active status (default: true)</td>
+      </tr>
+    </tbody></table>
+
+    <strong>Example Body:</strong>
+    <pre><code>{
+  "name": "Premium Yearly",
+  "description": "Full access + Trainer",
+  "basePrice": 12000,
+  "durationDays": 365
+}</code></pre>
+
+    <h3 id="update-package">1.4 Update Package</h3>
+    <p><span class="badge put">PUT</span> <code>/packages/:id</code></p>
+    <p>Updates an existing package.</p>
+
+    <hr>
+
+    <h2 id="subscriptions">2. Subscriptions API</h2>
+    <p>Manage member subscriptions and assignments.</p>
+
+    <h3 id="get-subscriptions">2.1 Get All Subscriptions</h3>
+    <p><span class="badge get">GET</span> <code>/subscriptions</code></p>
+    <p>Retrieves a list of subscriptions with filters.</p>
+
+    <strong>Query Parameters:</strong>
+    <table>
+      <tbody><tr>
+        <th>Parameter</th>
+        <th>Type</th>
+        <th>Description</th>
+      </tr>
+      <tr>
+        <td>status</td>
+        <td>string</td>
+        <td>Filter by status (active, expired, frozen)</td>
+      </tr>
+      <tr>
+        <td>memberId</td>
+        <td>integer</td>
+        <td>Filter by Member ID</td>
+      </tr>
+      <tr>
+        <td>packageId</td>
+        <td>integer</td>
+        <td>Filter by Package ID</td>
+      </tr>
+      <tr>
+        <td>branchId</td>
+        <td>integer</td>
+        <td>Filter by Branch</td>
+      </tr>
+    </tbody></table>
+
+    <strong>Response (200 OK):</strong>
+    <pre><code>{
+  "success": true,
+  "data": [
+    {
+      "id": 101,
+      "memberId": 50,
+      "memberName": "John Doe",
+      "packageName": "Standard Monthly",
+      "startDate": "2024-01-01",
+      "endDate": "2024-01-31",
+      "status": "active"
+    }
+  ]
+}</code></pre>
+
+    <h3 id="get-subscription">2.2 Get Subscription by ID</h3>
+    <p><span class="badge get">GET</span> <code>/subscriptions/:id</code></p>
+    <p>Retrieves detailed info about a subscription.</p>
+
+    <h3 id="create-subscription">2.3 Create Subscription (Assign Package)</h3>
+    <p><span class="badge post">POST</span> <code>/subscriptions</code></p>
+    <p>
+      Assigns a package to a member, creates an invoice, and records payment.
+    </p>
+
+    <strong>Request Body:</strong>
+    <table>
+      <tbody><tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Required</th>
+        <th>Description</th>
+      </tr>
+      <tr>
+        <td>memberId</td>
+        <td>integer</td>
+        <td>Yes</td>
+        <td>ID of the member</td>
+      </tr>
+      <tr>
+        <td>packageId</td>
+        <td>integer</td>
+        <td>Yes</td>
+        <td>ID of the package</td>
+      </tr>
+      <tr>
+        <td>startDate</td>
+        <td>date</td>
+        <td>No</td>
+        <td>Start date (YYYY-MM-DD)</td>
+      </tr>
+      <tr>
+        <td>paymentMethod</td>
+        <td>string</td>
+        <td>No</td>
+        <td>cash, card, upi (default: cash)</td>
+      </tr>
+      <tr>
+        <td>discountAmount</td>
+        <td>number</td>
+        <td>No</td>
+        <td>Discount applied</td>
+      </tr>
+      <tr>
+        <td>transactionRef</td>
+        <td>string</td>
+        <td>No</td>
+        <td>Reference ID for online payments</td>
+      </tr>
+    </tbody></table>
+
+    <strong>Response (201 Created):</strong>
+    <pre><code>{
+  "success": true,
+  "data": {
+    "subscription": { "id": 102, "status": "active", ... },
+    "invoice": { "id": 5001, "totalAmount": 1000, "status": "Paid" }
+  }
+}</code></pre>
+
+    <h3 id="freeze-subscription">2.4 Freeze Subscription</h3>
+    <p>
+      <span class="badge post">POST</span>
+      <code>/subscriptions/:id/freeze</code>
+    </p>
+    <p>Freezes an active subscription.</p>
+    <pre><code>{ "reason": "Medical emergency" }</code></pre>
+
+    <h3 id="unfreeze-subscription">2.5 Unfreeze Subscription</h3>
+    <p>
+      <span class="badge post">POST</span>
+      <code>/subscriptions/:id/unfreeze</code>
+    </p>
+    <p>Unfreezes a frozen subscription and extends the end date.</p>
+
+    <h3 id="renew-subscription">2.6 Renew Subscription</h3>
+    <p>
+      <span class="badge post">POST</span> <code>/subscriptions/:id/renew</code>
+    </p>
+    <p>
+      Renews a subscription by creating a new one starting after the current end
+      date.
+    </p>
+
+    <h3 id="cancel-subscription">2.7 Cancel Subscription</h3>
+    <p>
+      <span class="badge delete">DELETE</span> <code>/subscriptions/:id</code>
+    </p>
+    <p>
+      Cancels a subscription (soft delete). <strong>Super Admin</strong> or
+      <strong>Branch Manager</strong> (home branch) only.
+    </p>
+    <strong>Response (200 OK):</strong>
+    <pre><code>{
+  "success": true,
+  "data": {
+    "id": 102,
+    "status": "cancelled"
+  },
+  "message": "Subscription cancelled successfully"
+}</code></pre>
+
+    <h3 id="get-member-subscription">2.8 Get Member's Active Subscription</h3>
+    <p>
+      <span class="badge get">GET</span>
+      <code>/subscriptions/member/:memberId</code>
+    </p>
+    <p>Helper to quickly check if a member has a valid plan.</p>
+  <!-- Code injected by live-server -->
+<script>
+	// <![CDATA[  <-- For SVG support
+	if ('WebSocket' in window) {
+		(function () {
+			function refreshCSS() {
+				var sheets = [].slice.call(document.getElementsByTagName("link"));
+				var head = document.getElementsByTagName("head")[0];
+				for (var i = 0; i < sheets.length; ++i) {
+					var elem = sheets[i];
+					var parent = elem.parentElement || head;
+					parent.removeChild(elem);
+					var rel = elem.rel;
+					if (elem.href && typeof rel != "string" || rel.length == 0 || rel.toLowerCase() == "stylesheet") {
+						var url = elem.href.replace(/(&|\?)_cacheOverride=\d+/, '');
+						elem.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_cacheOverride=' + (new Date().valueOf());
+					}
+					parent.appendChild(elem);
+				}
+			}
+			var protocol = window.location.protocol === 'http:' ? 'ws://' : 'wss://';
+			var address = protocol + window.location.host + window.location.pathname + '/ws';
+			var socket = new WebSocket(address);
+			socket.onmessage = function (msg) {
+				if (msg.data == 'reload') window.location.reload();
+				else if (msg.data == 'refreshcss') refreshCSS();
+			};
+			if (sessionStorage && !sessionStorage.getItem('IsThisFirstTime_Log_From_LiveServer')) {
+				console.log('Live reload enabled.');
+				sessionStorage.setItem('IsThisFirstTime_Log_From_LiveServer', true);
+			}
+		})();
+	}
+	else {
+		console.error('Upgrade your browser. This Browser is NOT supported WebSocket for Live-Reloading.');
+	}
+	// ]]>
+</script>
+
+
+</body></html>

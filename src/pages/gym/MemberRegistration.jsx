@@ -2,10 +2,207 @@ import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import memberService from "../../api/memberService";
 import branchService from "../../api/branchService";
+import integrationService from "../../api/integrationService";
 import apiClient from "../../api/apiClient";
 import React, { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import ImageCropperModal from "../../components/ImageCropperModal";
+
+const countries = [
+  "India",
+  "Afghanistan",
+  "Albania",
+  "Algeria",
+  "Andorra",
+  "Angola",
+  "Antigua and Barbuda",
+  "Argentina",
+  "Armenia",
+  "Australia",
+  "Austria",
+  "Azerbaijan",
+  "Bahamas",
+  "Bahrain",
+  "Bangladesh",
+  "Barbados",
+  "Belarus",
+  "Belgium",
+  "Belize",
+  "Benin",
+  "Bhutan",
+  "Bolivia",
+  "Bosnia and Herzegovina",
+  "Botswana",
+  "Brazil",
+  "Brunei",
+  "Bulgaria",
+  "Burkina Faso",
+  "Burundi",
+  "Cabo Verde",
+  "Cambodia",
+  "Cameroon",
+  "Canada",
+  "Central African Republic",
+  "Chad",
+  "Chile",
+  "China",
+  "Colombia",
+  "Comoros",
+  "Congo (Congo-Brazzaville)",
+  "Costa Rica",
+  "Croatia",
+  "Cuba",
+  "Cyprus",
+  "Czechia (Czech Republic)",
+  "Democratic Republic of the Congo",
+  "Denmark",
+  "Djibouti",
+  "Dominica",
+  "Dominican Republic",
+  "Ecuador",
+  "Egypt",
+  "El Salvador",
+  "Equatorial Guinea",
+  "Eritrea",
+  "Estonia",
+  "Eswatini (fmr. 'Swaziland')",
+  "Ethiopia",
+  "Fiji",
+  "Finland",
+  "France",
+  "Gabon",
+  "Gambia",
+  "Georgia",
+  "Germany",
+  "Ghana",
+  "Greece",
+  "Grenada",
+  "Guatemala",
+  "Guinea",
+  "Guinea-Bissau",
+  "Guyana",
+  "Haiti",
+  "Holy See",
+  "Honduras",
+  "Hungary",
+  "Iceland",
+  "Indonesia",
+  "Iran",
+  "Iraq",
+  "Ireland",
+  "Israel",
+  "Italy",
+  "Jamaica",
+  "Japan",
+  "Jordan",
+  "Kazakhstan",
+  "Kenya",
+  "Kiribati",
+  "Kuwait",
+  "Kyrgyzstan",
+  "Laos",
+  "Latvia",
+  "Lebanon",
+  "Lesotho",
+  "Liberia",
+  "Libya",
+  "Liechtenstein",
+  "Lithuania",
+  "Luxembourg",
+  "Madagascar",
+  "Malawi",
+  "Malaysia",
+  "Maldives",
+  "Mali",
+  "Malta",
+  "Marshall Islands",
+  "Mauritania",
+  "Mauritius",
+  "Mexico",
+  "Micronesia",
+  "Moldova",
+  "Monaco",
+  "Mongolia",
+  "Montenegro",
+  "Morocco",
+  "Mozambique",
+  "Myanmar (formerly Burma)",
+  "Namibia",
+  "Nauru",
+  "Nepal",
+  "Netherlands",
+  "New Zealand",
+  "Nicaragua",
+  "Niger",
+  "Nigeria",
+  "North Korea",
+  "North Macedonia",
+  "Norway",
+  "Oman",
+  "Pakistan",
+  "Palau",
+  "Palestine State",
+  "Panama",
+  "Papua New Guinea",
+  "Paraguay",
+  "Peru",
+  "Philippines",
+  "Poland",
+  "Portugal",
+  "Qatar",
+  "Romania",
+  "Russia",
+  "Rwanda",
+  "Saint Kitts and Nevis",
+  "Saint Lucia",
+  "Saint Vincent and the Grenadines",
+  "Samoa",
+  "San Marino",
+  "Sao Tome and Principe",
+  "Saudi Arabia",
+  "Senegal",
+  "Serbia",
+  "Seychelles",
+  "Sierra Leone",
+  "Singapore",
+  "Slovakia",
+  "Slovenia",
+  "Solomon Islands",
+  "Somalia",
+  "South Africa",
+  "South Korea",
+  "South Sudan",
+  "Spain",
+  "Sri Lanka",
+  "Sudan",
+  "Suriname",
+  "Sweden",
+  "Switzerland",
+  "Syria",
+  "Tajikistan",
+  "Tanzania",
+  "Thailand",
+  "Timor-Leste",
+  "Togo",
+  "Tonga",
+  "Trinidad and Tobago",
+  "Tunisia",
+  "Turkey",
+  "Turkmenistan",
+  "Tuvalu",
+  "Uganda",
+  "Ukraine",
+  "United Arab Emirates",
+  "United States of America",
+  "Uruguay",
+  "Uzbekistan",
+  "Vanuatu",
+  "Venezuela",
+  "Vietnam",
+  "Yemen",
+  "Zambia",
+  "Zimbabwe",
+];
 
 const MemberRegistration = () => {
   const navigate = useNavigate();
@@ -39,6 +236,15 @@ const MemberRegistration = () => {
     medicalHistory: "",
     heightFt: "",
     heightIn: "",
+    // New Fields for Main App Sync
+    nationality: "",
+    programme: "",
+    batch: "",
+    currentYear: "",
+    admissionDate: "",
+    designation: "",
+    department: "",
+    dateOfJoining: "",
   });
 
   const [heightUnit, setHeightUnit] = useState("cm"); // 'cm' or 'ft'
@@ -47,6 +253,10 @@ const MemberRegistration = () => {
   const [photoPreview, setPhotoPreview] = useState(null);
   const [showCropper, setShowCropper] = useState(false);
   const [originalImage, setOriginalImage] = useState(null);
+
+  // Search & Lock State
+  const [isLocked, setIsLocked] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
 
   React.useEffect(() => {
     fetchBranches();
@@ -130,6 +340,10 @@ const MemberRegistration = () => {
       [name]: value,
     });
 
+    // If locked, prevent changing locked fields?
+    // Usually <input readOnly> handles it.
+    // But if we want to reset lock when Member Type changes:
+
     // Clear member-type specific fields when member type changes
     if (name === "memberType") {
       setFormData((prev) => ({
@@ -140,6 +354,10 @@ const MemberRegistration = () => {
         sponsorEmployeeCode: "",
         relationshipType: "",
       }));
+      // Reset lock when changing type
+      setIsLocked(false);
+      // Optional: clear standard fields if needed?
+      // setFormData({ ... })
     }
 
     setError("");
@@ -176,6 +394,136 @@ const MemberRegistration = () => {
     if (name === "phone") checkUserExistence("phone", value);
   };
 
+  const handleSearch = async (code, type) => {
+    setSearchLoading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await integrationService.searchUser(code, type);
+      if (response.success && response.data) {
+        const user = response.data;
+
+        // Helper to capitalize
+        const capitalize = (s) =>
+          s && typeof s === "string"
+            ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
+            : "";
+
+        // Helper to strip 91 prefix
+        const stripPrefix = (ph) =>
+          ph && typeof ph === "string" && ph.startsWith("91")
+            ? ph.slice(2)
+            : ph;
+
+        // Populate Form
+        setFormData((prev) => ({
+          ...prev,
+          firstName:
+            user.firstName ||
+            user.userDetails?.firstName ||
+            user.user?.first_name ||
+            prev.firstName,
+          lastName:
+            user.lastName ||
+            user.userDetails?.lastName ||
+            user.user?.last_name ||
+            prev.lastName,
+          // Check various email/phone paths
+          email:
+            user.email ||
+            user.userDetails?.email ||
+            user.user?.email ||
+            prev.email,
+          phone: stripPrefix(
+            user.phone ||
+              user.userDetails?.phone ||
+              user.user?.phone ||
+              prev.phone
+          ),
+
+          dob:
+            (
+              user.dateOfBirth ||
+              user.userDetails?.dateOfBirth ||
+              user.user?.dob ||
+              ""
+            ).split("T")[0] || prev.dob,
+
+          // Normalize Gender (male -> Male)
+          gender: capitalize(
+            user.gender ||
+              user.userDetails?.gender ||
+              user.user?.gender ||
+              prev.gender
+          ),
+
+          // Blood Group
+          bloodGroup:
+            (
+              user.bloodGroup ||
+              user.userDetails?.bloodGroup ||
+              ""
+            ).toUpperCase() || prev.bloodGroup,
+
+          // Extra Fields
+          nationality:
+            user.nationality ||
+            user.userDetails?.nationality ||
+            prev.nationality,
+          // Student
+          programme:
+            user.programme || user.userDetails?.programme || prev.programme,
+          batch: user.batch || user.userDetails?.batch || prev.batch,
+          currentYear: user.year || user.userDetails?.year || prev.currentYear,
+          admissionDate:
+            (user.admissionDate || user.userDetails?.admissionDate || "").split(
+              "T"
+            )[0] || prev.admissionDate,
+          // Employee
+          designation:
+            user.designation ||
+            user.userDetails?.designation ||
+            prev.designation,
+          department:
+            user.department || user.userDetails?.department || prev.department,
+          dateOfJoining:
+            (user.dateOfJoining || user.userDetails?.dateOfJoining || "").split(
+              "T"
+            )[0] || prev.dateOfJoining,
+
+          // Auto-fill password with DOB for Gym App validation
+          password:
+            user.dateOfBirth || user.userDetails?.dateOfBirth || user.user?.dob
+              ? (
+                  user.dateOfBirth ||
+                  user.userDetails?.dateOfBirth ||
+                  user.user?.dob
+                )
+                  .split("T")[0]
+                  .split("-")
+                  .reverse()
+                  .join("")
+              : prev.password,
+        }));
+
+        setIsLocked(true);
+        setSuccess("User details fetched from University System.");
+      }
+    } catch (err) {
+      // If 404, just unlock and let them type?
+      if (err.statusCode === 404) {
+        setError(
+          "User not found in University System. Please enter details manually."
+        );
+        setIsLocked(false);
+      } else {
+        setError(err.message || "Error searching user.");
+      }
+    } finally {
+      setSearchLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -195,7 +543,8 @@ const MemberRegistration = () => {
       setError("Email is required");
       return;
     }
-    if (!formData.password) {
+    if (!formData.password && !isLocked) {
+      // Password required only if not locked
       setError("Password is required");
       return;
     }
@@ -311,6 +660,78 @@ const MemberRegistration = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const isFormValid = () => {
+    const {
+      firstName,
+      email,
+      phone,
+      dob,
+      gender,
+      weightKg,
+      emergencyContactName,
+      emergencyContactPhone,
+      branchIds,
+      memberType,
+      universityCode,
+      employeeCode,
+      nationality,
+      programme,
+      batch,
+      currentYear,
+      admissionDate,
+      designation,
+      department,
+      dateOfJoining,
+      heightCm,
+      heightFt,
+      heightIn,
+    } = formData;
+
+    if (
+      !firstName ||
+      !email ||
+      !phone ||
+      !dob ||
+      !gender ||
+      !weightKg ||
+      !emergencyContactName ||
+      !emergencyContactPhone
+    )
+      return false;
+    if (!branchIds || branchIds.length === 0) return false;
+
+    // Height
+    if (heightUnit === "cm" && !heightCm) return false;
+    if (heightUnit === "ft" && (!heightFt || !heightIn)) return false;
+
+    // Password required if manual entry (not locked)
+    if (!isLocked && !formData.password) return false;
+
+    // Nationality - Required ONLY if Creating New User (not locked)
+    if (!isLocked && !nationality) return false;
+
+    // Type Specific
+    if (memberType === "Student") {
+      if (!universityCode) return false;
+      // Extra details required ONLY if creating new user
+      if (!isLocked) {
+        if (!programme || !batch || !currentYear || !admissionDate)
+          return false;
+      }
+    }
+    if (memberType === "Employee") {
+      if (!employeeCode) return false;
+      // Extra details required ONLY if creating new user
+      if (!isLocked) {
+        if (!designation || !department || !dateOfJoining) return false;
+      }
+    }
+
+    if (emailError || phoneError) return false;
+
+    return true;
   };
 
   return (
@@ -473,6 +894,178 @@ const MemberRegistration = () => {
               </div>
             </div>
 
+            {/* Dynamic Fields Based on Member Type */}
+            {formData.memberType === "Student" && (
+              <div className="row gy-3 mt-16">
+                <div className="col-12">
+                  <h6 className="text-md fw-semibold mb-12">Student Details</h6>
+                </div>
+                <div className="d-flex align-items-end gap-2">
+                  <div className="flex-grow-1">
+                    <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                      University Code <span className="text-danger-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="universityCode"
+                      className="form-control radius-8"
+                      placeholder="Enter university code"
+                      value={formData.universityCode}
+                      onChange={handleChange}
+                      required
+                      disabled={loading || isLocked}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ marginBottom: "2px" }} // Align roughly
+                    disabled={searchLoading || !formData.universityCode}
+                    onClick={() =>
+                      handleSearch(formData.universityCode, "student")
+                    }
+                  >
+                    {searchLoading ? "Searching..." : "Search"}
+                  </button>
+                </div>
+                {/* Student Extra Details */}
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Programme <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="programme"
+                    className="form-control radius-8"
+                    placeholder="e.g. B.Tech"
+                    value={formData.programme}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.programme)}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Batch <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="batch"
+                    className="form-control radius-8"
+                    placeholder="e.g. 2023-2027"
+                    value={formData.batch}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.batch)}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Current Year <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    name="currentYear"
+                    className="form-control radius-8"
+                    placeholder="e.g. 1"
+                    value={formData.currentYear}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.currentYear)}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Admission Date <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    name="admissionDate"
+                    className="form-control radius-8"
+                    value={formData.admissionDate}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.admissionDate)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {formData.memberType === "Employee" && (
+              <div className="row gy-3 mt-16">
+                <div className="col-12">
+                  <h6 className="text-md fw-semibold mb-12">
+                    Employee Details
+                  </h6>
+                </div>
+                <div className="d-flex align-items-end gap-2">
+                  <div className="flex-grow-1">
+                    <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                      Employee Code <span className="text-danger-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="employeeCode"
+                      className="form-control radius-8"
+                      value={formData.employeeCode}
+                      onChange={handleChange}
+                      required
+                      disabled={loading || isLocked}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ marginBottom: "2px" }}
+                    disabled={searchLoading || !formData.employeeCode}
+                    onClick={() =>
+                      handleSearch(formData.employeeCode, "employee")
+                    }
+                  >
+                    {searchLoading ? "Searching..." : "Search"}
+                  </button>
+                </div>
+                {/* Employee Extra Details */}
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Designation <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="designation"
+                    className="form-control radius-8"
+                    placeholder="e.g. Professor"
+                    value={formData.designation}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.designation)}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Department <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="department"
+                    className="form-control radius-8"
+                    placeholder="e.g. Computer Science"
+                    value={formData.department}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.department)}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                    Date of Joining <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    name="dateOfJoining"
+                    className="form-control radius-8"
+                    value={formData.dateOfJoining}
+                    onChange={handleChange}
+                    disabled={loading || (isLocked && !!formData.dateOfJoining)}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Basic Information */}
             <h6 className="text-md fw-semibold mb-12 mt-24">
               Basic Information
@@ -490,7 +1083,7 @@ const MemberRegistration = () => {
                   value={formData.firstName}
                   onChange={handleChange}
                   required
-                  disabled={loading}
+                  disabled={loading || (isLocked && !!formData.firstName)}
                 />
               </div>
               <div className="col-md-6">
@@ -504,7 +1097,7 @@ const MemberRegistration = () => {
                   placeholder="Enter last name"
                   value={formData.lastName}
                   onChange={handleChange}
-                  disabled={loading}
+                  disabled={loading || (isLocked && !!formData.lastName)}
                 />
               </div>
               <div className="col-md-6">
@@ -512,7 +1105,6 @@ const MemberRegistration = () => {
                   Email <span className="text-danger-600">*</span>
                 </label>
                 <input
-                  type="email"
                   name="email"
                   className={`form-control radius-8 ${
                     emailError ? "is-invalid" : ""
@@ -522,27 +1114,13 @@ const MemberRegistration = () => {
                   onChange={handleChange}
                   onBlur={handleBlur}
                   required
-                  disabled={loading}
+                  disabled={loading || isLocked}
                 />
                 {emailError && (
                   <div className="invalid-feedback">{emailError}</div>
                 )}
               </div>
-              <div className="col-md-6">
-                <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Password <span className="text-danger-600">*</span>
-                </label>
-                <input
-                  type="password"
-                  name="password"
-                  className="form-control radius-8"
-                  placeholder="Enter password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  required
-                  disabled={loading}
-                />
-              </div>
+              {/* Password Removed - Auto-generated from DOB */}
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
                   Phone <span className="text-danger-600">*</span>
@@ -558,7 +1136,7 @@ const MemberRegistration = () => {
                   onChange={handleChange}
                   onBlur={handleBlur}
                   required
-                  disabled={loading}
+                  disabled={loading || isLocked}
                 />
                 {phoneError && (
                   <div className="invalid-feedback">{phoneError}</div>
@@ -573,12 +1151,32 @@ const MemberRegistration = () => {
                   className="form-select radius-8"
                   value={formData.gender}
                   onChange={handleChange}
+                  disabled={loading || (isLocked && !!formData.gender)} // Locked if fetched
                   required
-                  disabled={loading}
                 >
+                  <option value="">Select Gender</option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
+                </select>
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                  Nationality <span className="text-danger-600">*</span>
+                </label>
+                <select
+                  name="nationality"
+                  className="form-select radius-8"
+                  value={formData.nationality}
+                  onChange={handleChange}
+                  disabled={loading || isLocked}
+                >
+                  <option value="">Select Nationality</option>
+                  {countries.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -638,53 +1236,6 @@ const MemberRegistration = () => {
             </div>
 
             {/* Dynamic Fields Based on Member Type */}
-            {formData.memberType === "Student" && (
-              <div className="row gy-3 mt-16">
-                <div className="col-12">
-                  <h6 className="text-md fw-semibold mb-12">Student Details</h6>
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                    University Code <span className="text-danger-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="universityCode"
-                    className="form-control radius-8"
-                    placeholder="Enter university code"
-                    value={formData.universityCode}
-                    onChange={handleChange}
-                    required
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-            )}
-
-            {formData.memberType === "Employee" && (
-              <div className="row gy-3 mt-16">
-                <div className="col-12">
-                  <h6 className="text-md fw-semibold mb-12">
-                    Employee Details
-                  </h6>
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                    Employee Code <span className="text-danger-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="employeeCode"
-                    className="form-control radius-8"
-                    placeholder="Enter employee code"
-                    value={formData.employeeCode}
-                    onChange={handleChange}
-                    required
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-            )}
 
             {formData.memberType === "Relative" && (
               <div className="row gy-3 mt-16">
@@ -747,7 +1298,7 @@ const MemberRegistration = () => {
                   value={formData.dob}
                   onChange={handleChange}
                   required
-                  disabled={loading}
+                  disabled={loading || (isLocked && !!formData.dob)}
                 />
               </div>
               <div className="col-md-6">
@@ -941,7 +1492,7 @@ const MemberRegistration = () => {
               <button
                 type="submit"
                 className="btn btn-primary border border-primary-600 text-md px-56 py-12 radius-8"
-                disabled={loading}
+                disabled={loading || !isFormValid()}
               >
                 {loading ? (
                   <>

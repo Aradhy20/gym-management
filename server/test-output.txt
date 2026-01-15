@@ -1,0 +1,133 @@
+
+> server@1.0.0 test
+> cross-env NODE_ENV=test jest __tests__/simple-login.test.js --verbose
+
+  console.log
+    [dotenv@17.2.3] injecting env (11) from .env.test -- tip: ≡ƒæÑ sync secrets across teammates & machines: https://dotenvx.com/ops
+
+      at _log (node_modules/dotenv/lib/main.js:142:11)
+
+  console.log
+    [dotenv@17.2.3] injecting env (0) from .env.development -- tip: ≡ƒöÉ prevent building .env in docker: https://dotenvx.com/prebuild
+
+      at _log (node_modules/dotenv/lib/main.js:142:11)
+
+  console.log
+    Loaded environment from C:\Projects\gym_management\file\server\.env.development
+
+      at Object.log (server.js:11:13)
+
+  console.log
+    [dotenv@17.2.3] injecting env (0) from .env -- tip: ≡ƒöÉ prevent building .env in docker: https://dotenvx.com/prebuild
+
+      at _log (node_modules/dotenv/lib/main.js:142:11)
+
+  console.log
+    Γ£à Subscription Enforcement Service initialized (02:00 AM daily)
+
+      at SubscriptionEnforcementService.log [as init] (services/SubscriptionEnforcementService.js:20:17)
+
+  console.log
+    ≡ƒöº Setting up test database...
+
+      at Object.log (tests/setup.js:18:13)
+
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "gym_erp_test", schema "public" at "localhost:5432"
+
+The database is already in sync with the Prisma schema.
+
+  console.log
+    Γ£à Test database ready
+
+      at Object.log (tests/setup.js:30:13)
+
+  console.log
+    APP_API_BASE_URL = https://app.tmu.ac.in/api
+
+      at log (controllers/AuthController.js:18:13)
+
+[0mPOST /api/auth/login [31m500[0m 13.864 ms - 56[0m
+  console.log
+    Response status: 500
+
+      at Object.log (__tests__/simple-login.test.js:14:17)
+
+  console.log
+    Response body: {
+      "success": false,
+      "message": "Login failed",
+      "errors": null
+    }
+
+      at Object.log (__tests__/simple-login.test.js:15:17)
+
+[0mPOST /api/auth/legacy/login [32m200[0m 87.043 ms - 728[0m
+  console.log
+    Legacy Response status: 200
+
+      at Object.log (__tests__/simple-login.test.js:51:17)
+
+  console.log
+    Legacy Response body: {
+      "success": true,
+      "message": "Login successful",
+      "data": {
+        "user": {
+          "id": 48,
+          "email": "simpletest@test.com",
+          "firstName": "Simple",
+          "lastName": "Test",
+          "roles": [],
+          "homeBranchId": null,
+          "branchName": null,
+          "memberType": null,
+          "permissions": [],
+          "profilePhotoUrl": null
+        },
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6NDgsImVtYWlsIjoic2ltcGxldGVzdEB0ZXN0LmNvbSIsInJvbGVzIjpbXSwiaG9tZV9icmFuY2hfaWQiOm51bGwsImlhdCI6MTc2ODI4MjQ2NiwiZXhwIjoxNzY4MzY4ODY2fQ.V2iE7k9QcuNUahlSSqWq9E2RHGtn6SathDCC9XoOq7E",
+        "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6NDgsImVtYWlsIjoic2ltcGxldGVzdEB0ZXN0LmNvbSIsInJvbGVzIjpbXSwiaG9tZV9icmFuY2hfaWQiOm51bGwsImlhdCI6MTc2ODI4MjQ2NiwiZXhwIjoxNzY4ODg3MjY2fQ.iuPDZHY8I59C-5DXl9uSxfk7SNGE9Cj2sxvZbpapu2Q"
+      }
+    }
+
+      at Object.log (__tests__/simple-login.test.js:52:17)
+
+  console.log
+    ≡ƒº╣ Cleaning up test database...
+
+      at Object.log (tests/setup.js:35:13)
+
+  console.log
+    Γ£à Cleanup complete
+
+      at Object.log (tests/setup.js:39:17)
+
+FAIL __tests__/simple-login.test.js
+  Simple Login Test
+    ├ù should test external API login with mock (36 ms)
+    ΓêÜ should test legacy login (207 ms)
+
+  ΓùÅ Simple Login Test ΓÇ║ should test external API login with mock
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 500
+
+      15 |         console.log('Response body:', JSON.stringify(response.body, null, 2));
+      16 |
+    > 17 |         expect(response.status).toBe(200);
+         |                                 ^
+      18 |         expect(response.body.success).toBe(true);
+      19 |         expect(response.body.data).toHaveProperty('token');
+      20 |     });
+
+      at Object.toBe (__tests__/simple-login.test.js:17:33)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 passed, 2 total
+Snapshots:   0 total
+Time:        2.415 s, estimated 3 s
+Ran all test suites matching __tests__/simple-login.test.js.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

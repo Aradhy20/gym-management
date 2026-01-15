@@ -110,18 +110,16 @@ class AuthController {
       const user = await prisma.users.findUnique({
         where: { email },
         include: {
-          include: {
-            user_roles: {
-              include: {
-                roles: {
-                  include: {
-                    role_permissions: { include: { permissions: true } }
-                  }
+          user_roles: {
+            include: {
+              roles: {
+                include: {
+                  role_permissions: { include: { permissions: true } }
                 }
               }
-            },
-            gym_branches: true
-          }
+            }
+          },
+          gym_branches: true
         }
       });
 

@@ -1,0 +1,219 @@
+const axios = require('axios');
+const { ValidationError } = require('../utils/errors');
+const { error } = require('../utils/response');
+
+class MainAppService {
+    constructor(authToken) {
+        this.baseUrl = process.env.APP_API_BASE_URL;
+        if (!this.baseUrl) {
+            console.warn('APP_API_BASE_URL is not set in environment variables');
+        }
+        this.authToken = authToken;
+    }
+
+    get _headers() {
+        return {
+            'Authorization': this.authToken, // Token should already include "Bearer " if extracted from req.headers.authorization
+            'Content-Type': 'application/json'
+        };
+    }
+
+    async getUserDetails(userId) {
+        try {
+            const response = await axios.get(`${this.baseUrl}/admin/user/details/${userId}`, {
+                headers: this._headers
+            });
+            return response.data;
+        } catch (error) {
+            console.error(`[MainAppService] Get Details Error for ${userId}:`, error.message);
+            return null;
+        }
+    }
+
+    /**
+     * Search for a student in Main App and fetch full details
+     * @param {Object} query - { email, phone }
+     * @returns {Promise<Object|null>} Student object if found, null otherwise
+     */
+    async findStudent(query) {
+        try {
+            const params = new URLSearchParams();
+            const searchTerm = query.code || query.email || query.phone;
+            if (!searchTerm) return null;
+
+            params.append('query', searchTerm);
+
+            const requestUrl = `${this.baseUrl}/search/students?${params.toString()}`;
+            console.log(`[MainAppService] Finding student: ${requestUrl}`);
+
+            const response = await axios.get(`${this.baseUrl}/search/students`, {
+                headers: this._headers,
+                params
+            });
+
+            console.log(`[MainAppService] Response status: ${response.status}, Results: ${response.data?.results?.length}`);
+
+            if (response.data && response.data.results && response.data.results.length > 0) {
+                // Find matching student by code (studentId) or approximate match
+                const match = response.data.results.find(s => {
+                    const code = query.code?.toLowerCase();
+                    const id = (s.student_id || s.studentId || s.userCode || '').toString().toLowerCase();
+                    const phone = (s.phone || s.user?.phone || '').toString();
+                    const email = (s.email || s.user?.email || '').toString().toLowerCase();
+
+                    if (code && id.includes(code)) return true;
+                    if (query.email && email === query.email.toLowerCase()) return true;
+                    if (query.phone && (phone === query.phone || phone === '91' + query.phone)) return true; // Handle 91 prefix difference?
+                    return false;
+                }) || response.data.results[0]; // Fallback to first result if API returned something? 
+                // CAUTION: Fallback to result[0] is dangerous if search term was "generic" or results are loose. 
+                // But Main App likely returns strict matches.
+                // If I search by Email, API returns 1 result. 
+                // If I search by "Samkit", API returns many.
+                // The loop above tries to find EXACT match.
+                // If loop fails, result[0] is used. Should we use result[0]?
+                // If API returns multiple "Samkit", finding "Samkit Modi" might be hard by just email?
+                // The query passed to API is `searchTerm` (one value).
+                // If I pass Email to API, result[0] is likely the user.
+                // So fallback is okay.
+
+                if (match && match.user_id) {
+                    // Fetch details
+                    const details = await this.getUserDetails(match.user_id);
+                    if (details) {
+                        return {
+                            ...match,
+                            ...details.details, // Spread details (firstName, dateOfBirth, gender)
+                            user: details.user, // User object (email, phone, type)
+                            // Normalize fields
+                            dob: details.details.dateOfBirth,
+                            gender: details.details.gender,
+                            studentId: details.details.studentId || match.student_id
+                        };
+                    }
+                    return match;
+                }
+            } else {
+                // Debug: Log but return null so Controller knows to create
+                console.log(`[MainAppService] 0 results found. URL: ${requestUrl}`);
+                return null;
+            }
+            return null;
+        } catch (error) {
+            console.error('[MainAppService] Find Student Error:', error.message);
+            // If it's our direct error, rethrow it
+            if (error.message.startsWith('API returned 0')) throw error;
+
+            if (error.response && [401, 403].includes(error.response.status)) {
+                throw new Error('Main App Authentication Failed');
+            }
+            // For other axios errors, throw with status
+            if (error.response) {
+                throw new Error(`API Error ${error.response.status}: ${JSON.stringify(error.response.data)}`);
+            }
+            throw error;
+        }
+    }
+
+    /**
+     * Search for an employee in Main App and fetch full details
+     * @param {Object} query - { email, phone }
+     * @returns {Promise<Object|null>} Employee object if found
+     */
+    async findEmployee(query) {
+        try {
+            const params = new URLSearchParams();
+            const searchTerm = query.code || query.email || query.phone;
+            if (!searchTerm) return null;
+
+            params.append('query', searchTerm);
+
+            console.log(`[MainAppService] Searching employee: ${this.baseUrl}/search/employees?${params.toString()}`);
+
+            const response = await axios.get(`${this.baseUrl}/search/employees`, {
+                headers: this._headers,
+                params
+            });
+
+            if (response.data && response.data.results && response.data.results.length > 0) {
+                // API keys (mapped): employee_id, user_id
+                const match = response.data.results.find(e =>
+                    (query.code && e.employee_id === query.code) ||
+                    (query.phone && e.phone === query.phone)
+                ) || response.data.results[0];
+
+                if (match && match.user_id) {
+                    const details = await this.getUserDetails(match.user_id);
+                    if (details) {
+                        return {
+                            ...match,
+                            ...details.details,
+                            user: details.user,
+                            dob: details.details.dateOfBirth,
+                            gender: details.details.gender,
+                            employeeId: details.details.employeeId
+                        };
+                    }
+                    return match;
+                }
+            }
+            return null;
+
+        } catch (error) {
+            console.error('[MainAppService] Find Employee Error:', error.message);
+            return null;
+        }
+    }
+
+    /**
+     * Create a student in Main App
+     * @param {Object} data 
+     */
+    async createStudent(data) {
+        try {
+            const response = await axios.post(`${this.baseUrl}/admin/students/create`, data, {
+                headers: this._headers
+            });
+            // Expect { ok: true, student: { id: "USER_UUID", ... } }
+            // Main App createStudent returns: { user: { id... }, student: ... } mapping?
+            // Snippet says:
+            // return res.status(201).json({ ok: true, student: { id: created.user.id, ... } });
+            // So response.data.student.id is the User UUID (auth_user_id).
+            return response.data;
+        } catch (error) {
+            console.error('[MainAppService] Create Student Error:', error.response?.data || error.message);
+            // If conflict (409), return the existing data if possible?
+            // Snippet 409: { ok: false, message: "User already exists...", conflict: {...} }
+            // It DOES NOT return the ID of the existing user. This is a problem.
+            // If they exist but `findStudent` failed (maybe slightly different email?), we can't get their ID.
+            if (error.response && error.response.status === 409) {
+                throw new Error('User already exists in Main App but could not be retrieved.');
+            }
+            const mainAppError = error.response?.data?.message || JSON.stringify(error.response?.data) || error.message;
+            throw new Error(`Main App Error: ${mainAppError}`);
+        }
+    }
+
+    /**
+     * Create an employee in Main App
+     * @param {Object} data 
+     */
+    async createEmployee(data) {
+        try {
+            const response = await axios.post(`${this.baseUrl}/admin/employees/create`, data, {
+                headers: this._headers
+            });
+            // Snippet: return res.status(201).json({ ok: true, employee: { id: user.id, ... } });
+            return response.data;
+        } catch (error) {
+            console.error('[MainAppService] Create Employee Error:', error.response?.data || error.message);
+            if (error.response && error.response.status === 409) {
+                throw new Error('Employee already exists in Main App but could not be retrieved.');
+            }
+            const mainAppError = error.response?.data?.message || JSON.stringify(error.response?.data) || error.message;
+            throw new Error(`Main App Error: ${mainAppError}`);
+        }
+    }
+}
+
+module.exports = MainAppService;

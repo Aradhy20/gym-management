@@ -5,6 +5,8 @@ import branchService from "../../api/branchService";
 import { useAuth } from "../../context/AuthContext";
 import employeeService from "../../api/employeeService";
 import { toast } from "react-toastify";
+import apiClient from "../../api/apiClient";
+import ImageCropperModal from "../../components/ImageCropperModal";
 
 const EmployeeProfile = () => {
   const { id } = useParams();
@@ -14,8 +16,13 @@ const EmployeeProfile = () => {
   const [branches, setBranches] = useState([]); // Available branches
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Cropper state
+  const [showCropper, setShowCropper] = useState(false);
+  const [originalImage, setOriginalImage] = useState(null);
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -24,6 +31,14 @@ const EmployeeProfile = () => {
     phone: "",
     role: "",
     homeBranchId: "",
+    dob: "",
+    gender: "",
+    address: "",
+    heightCm: "",
+    weightKg: "",
+    bloodGroup: "",
+    emergencyContactName: "",
+    emergencyContactPhone: "",
   });
 
   const roles = [
@@ -61,6 +76,14 @@ const EmployeeProfile = () => {
           role: response.data.role || "",
           homeBranchId: response.data.home_branch_id || "",
           branchIds: response.data.branch_ids || [],
+          dob: response.data.dob ? response.data.dob.split("T")[0] : "",
+          gender: response.data.gender || "",
+          address: response.data.address || "",
+          heightCm: response.data.height_cm || "",
+          weightKg: response.data.weight_kg || "",
+          bloodGroup: response.data.blood_group || "",
+          emergencyContactName: response.data.emergency_contact_name || "",
+          emergencyContactPhone: response.data.emergency_contact_phone || "",
         });
       } else {
         toast.error("Failed to fetch employee details");
@@ -101,6 +124,61 @@ const EmployeeProfile = () => {
     }
   };
 
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      setError("Please select an image file");
+      return;
+    }
+
+    // Validate file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError("File size must be less than 5MB");
+      return;
+    }
+
+    // Read file for cropper
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setOriginalImage(reader.result);
+      setShowCropper(true);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = null; // Reset input
+  };
+
+  const handleCropComplete = async (croppedBlob) => {
+    try {
+      setUploading(true);
+      setError("");
+
+      const formData = new FormData();
+      formData.append("photo", croppedBlob, "profile.jpg");
+
+      const response = await apiClient.post(
+        `/employees/${id}/upload-photo`,
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        }
+      );
+
+      if (response.data.success) {
+        setSuccess("Profile picture uploaded successfully");
+        fetchEmployeeDetails();
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to upload photo");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   if (loading) {
     return (
       <div
@@ -114,7 +192,51 @@ const EmployeeProfile = () => {
     );
   }
 
-  if (!employee) return null;
+  if (error) {
+    return (
+      <div className="card">
+        <div className="card-body text-center py-5">
+          <Icon
+            icon="solar:danger-circle-bold-duotone"
+            className="text-danger mb-3"
+            width="48"
+          />
+          <h4 className="text-danger mb-3">Error Loading Profile</h4>
+          <p className="text-secondary mb-4">{error}</p>
+          <button
+            className="btn btn-primary"
+            onClick={() => navigate("/employees")}
+          >
+            Back to Employees
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!employee) {
+    return (
+      <div className="card">
+        <div className="card-body text-center py-5">
+          <Icon
+            icon="solar:user-cross-bold-duotone"
+            className="text-secondary mb-3"
+            width="48"
+          />
+          <h4>Employee not found</h4>
+          <p className="text-secondary mb-4">
+            The employee you are looking for does not exist or has been removed.
+          </p>
+          <button
+            className="btn btn-primary"
+            onClick={() => navigate("/employees")}
+          >
+            Back to Employees
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="row">
@@ -124,18 +246,57 @@ const EmployeeProfile = () => {
           <div className="card-body p-24">
             <div className="text-center">
               <div className="position-relative d-inline-block mb-16">
-                <div
-                  className="rounded-circle bg-primary-600 d-flex align-items-center justify-content-center"
-                  style={{ width: "120px", height: "120px" }}
-                >
-                  <span
-                    className="text-white text-xxl fw-bold"
-                    style={{ fontSize: "2.5rem" }}
+                <div className="avatar-upload-wrapper">
+                  {employee.profile_photo_url ? (
+                    <img
+                      src={`${import.meta.env.VITE_API_BASE_URL.replace(
+                        /\/api\/?$/,
+                        ""
+                      )}${employee.profile_photo_url?.replace(/^\/api/, "")}`}
+                      alt={`${employee.first_name} ${employee.last_name}`}
+                      className="rounded-circle"
+                      style={{
+                        width: "120px",
+                        height: "120px",
+                        objectFit: "cover",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      className="rounded-circle bg-primary-600 d-flex align-items-center justify-content-center"
+                      style={{ width: "120px", height: "120px" }}
+                    >
+                      <span className="text-white text-xxl fw-bold">
+                        {employee.first_name?.charAt(0)}
+                        {employee.last_name?.charAt(0)}
+                      </span>
+                    </div>
+                  )}
+                  <label
+                    htmlFor="photo-upload"
+                    className="position-absolute bottom-0 end-0 bg-primary-600 rounded-circle d-flex align-items-center justify-content-center"
+                    style={{
+                      width: "32px",
+                      height: "32px",
+                      cursor: "pointer",
+                    }}
                   >
-                    {employee.first_name?.charAt(0)}
-                    {employee.last_name?.charAt(0)}
-                  </span>
+                    <Icon icon="solar:camera-bold" className="text-white" />
+                    <input
+                      type="file"
+                      id="photo-upload"
+                      className="d-none"
+                      accept="image/*"
+                      onChange={handlePhotoUpload}
+                      disabled={uploading}
+                    />
+                  </label>
                 </div>
+                {uploading && (
+                  <div className="mt-2">
+                    <small className="text-primary">Uploading...</small>
+                  </div>
+                )}
               </div>
 
               <h5 className="mb-4">
@@ -177,6 +338,17 @@ const EmployeeProfile = () => {
                     {new Date(employee.created_at).toLocaleDateString()}
                   </span>
                 </div>
+                {employee.address && (
+                  <div className="d-flex align-items-center justify-content-between mt-16 pt-16 border-top">
+                    <span className="text-secondary-light">Address:</span>
+                    <span
+                      className="fw-medium text-end"
+                      style={{ maxWidth: "200px" }}
+                    >
+                      {employee.address}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -396,6 +568,122 @@ const EmployeeProfile = () => {
                     )}
                   </div>
                 </div>
+                {/* Personal Information Section */}
+                <div className="col-12 mt-4 mb-2">
+                  <h6 className="text-md fw-semibold pb-2 border-bottom">
+                    Personal Information{" "}
+                    <small className="text-muted fw-normal">(Optional)</small>
+                  </h6>
+                </div>
+
+                <div className="col-md-6">
+                  <label className="form-label">Date of Birth</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    name="dob"
+                    value={formData.dob}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                <div className="col-md-6">
+                  <label className="form-label">Gender</label>
+                  <select
+                    className="form-select"
+                    name="gender"
+                    value={formData.gender}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  >
+                    <option value="">Select Gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div className="col-12">
+                  <label className="form-label">Address</label>
+                  <textarea
+                    className="form-control"
+                    name="address"
+                    rows="2"
+                    value={formData.address}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  ></textarea>
+                </div>
+
+                <div className="col-md-4">
+                  <label className="form-label">Height (cm)</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    name="heightCm"
+                    value={formData.heightCm}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                <div className="col-md-4">
+                  <label className="form-label">Weight (kg)</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    name="weightKg"
+                    value={formData.weightKg}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                <div className="col-md-4">
+                  <label className="form-label">Blood Group</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="bloodGroup"
+                    value={formData.bloodGroup}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                    placeholder="e.g. O+"
+                  />
+                </div>
+
+                {/* Emergency Contact */}
+                <div className="col-12 mt-4 mb-2">
+                  <h6 className="text-md fw-semibold pb-2 border-bottom">
+                    Emergency Contact{" "}
+                    <small className="text-muted fw-normal">(Optional)</small>
+                  </h6>
+                </div>
+
+                <div className="col-md-6">
+                  <label className="form-label">Contact Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="emergencyContactName"
+                    value={formData.emergencyContactName}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                <div className="col-md-6">
+                  <label className="form-label">Contact Phone</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="emergencyContactPhone"
+                    value={formData.emergencyContactPhone}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
               </div>
 
               {editing && (
@@ -419,6 +707,13 @@ const EmployeeProfile = () => {
           </div>
         </div>
       </div>
+      {/* Image Cropper Modal */}
+      <ImageCropperModal
+        show={showCropper}
+        image={originalImage}
+        onClose={() => setShowCropper(false)}
+        onCropComplete={handleCropComplete}
+      />
     </div>
   );
 };

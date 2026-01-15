@@ -277,6 +277,19 @@ const MemberProfile = () => {
 
               <div className="mt-24 pt-24 border-top">
                 <div className="d-flex align-items-center justify-content-between mb-16">
+                  <span className="text-secondary-light">
+                    {member.memberType === "Student"
+                      ? "University Code"
+                      : member.memberType === "Employee"
+                      ? "Employee Code"
+                      : "User Code"}
+                    :
+                  </span>
+                  <span className="fw-medium">
+                    {member.universityCode || "N/A"}
+                  </span>
+                </div>
+                <div className="d-flex align-items-center justify-content-between mb-16">
                   <span className="text-secondary-light">Email:</span>
                   <span className="fw-medium">{member.email}</span>
                 </div>

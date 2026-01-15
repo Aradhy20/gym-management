@@ -40,9 +40,8 @@ const PackageList = () => {
 
   useEffect(() => {
     fetchPackages();
-    if (user?.role === "super_admin") {
-      fetchBranches();
-    }
+    // Fetch branches for everyone (BranchController filters by access)
+    fetchBranches();
   }, [page, limit, search, branchFilter, statusFilter]);
 
   const fetchPackages = async () => {
@@ -202,22 +201,21 @@ const PackageList = () => {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            {user?.role === "super_admin" && (
-              <div className="col-md-3">
-                <select
-                  className="form-select"
-                  value={branchFilter}
-                  onChange={(e) => setBranchFilter(e.target.value)}
-                >
-                  <option value="">All Branches</option>
-                  {branches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Branch Filter - Visible to everyone */}
+            <div className="col-md-3">
+              <select
+                className="form-select"
+                value={branchFilter}
+                onChange={(e) => setBranchFilter(e.target.value)}
+              >
+                <option value="">All Branches</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="col-md-3">
               <select
                 className="form-select"
@@ -382,24 +380,24 @@ const PackageList = () => {
                       />
                     </div>
                   </div>
-                  {user?.role === "super_admin" && (
-                    <div className="mb-3">
-                      <label className="form-label">Branch</label>
-                      <select
-                        className="form-select"
-                        name="branchId"
-                        value={formData.branchId}
-                        onChange={handleInputChange}
-                      >
-                        <option value="">Select Branch</option>
-                        {branches.map((branch) => (
-                          <option key={branch.id} value={branch.id}>
-                            {branch.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  {/* Branch Selection - Visible to everyone */}
+                  <div className="mb-3">
+                    <label className="form-label">Branch *</label>
+                    <select
+                      className="form-select"
+                      name="branchId"
+                      value={formData.branchId}
+                      onChange={handleInputChange}
+                      required
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="mb-3">
                     <label className="form-label">Description</label>
                     <textarea
@@ -504,24 +502,25 @@ const PackageList = () => {
                       />
                     </div>
                   </div>
-                  {user?.role === "super_admin" && (
-                    <div className="mb-3">
-                      <label className="form-label">Branch</label>
-                      <select
-                        className="form-select"
-                        name="branchId"
-                        value={formData.branchId}
-                        onChange={handleInputChange}
-                      >
-                        <option value="">Select Branch</option>
-                        {branches.map((branch) => (
-                          <option key={branch.id} value={branch.id}>
-                            {branch.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  {/* Branch Selection (Edit) - Visible to everyone */}
+                  <div className="mb-3">
+                    <label className="form-label">Branch *</label>
+                    <select
+                      className="form-select"
+                      name="branchId"
+                      value={formData.branchId}
+                      onChange={handleInputChange}
+                      required
+                      disabled={!!formData.id} // Optional: disable branch change on edit if preferred
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="mb-3">
                     <label className="form-label">Description</label>
                     <textarea

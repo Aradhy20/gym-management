@@ -26,8 +26,10 @@ model biometric_devices {
   branch_id           Int?
   device_name         String                @db.VarChar(100)
   device_type         String?               @db.VarChar(50)
+  direction           device_direction?     @default(BOTH)
   location            String?               @db.VarChar(100)
   ip_address          String?               @db.VarChar(50)
+  backup_ip_address   String?               @db.VarChar(50)
   port                Int?                  @default(4370)
   username            String?               @db.VarChar(100)
   password            String?               @db.VarChar(100)
@@ -470,6 +472,7 @@ enum sub_status {
   frozen
   expired
   cancelled
+  upcoming
 }
 
 enum unit_type {
@@ -484,6 +487,12 @@ enum user_role {
   branch_manager
   trainer
   member
+}
+
+enum device_direction {
+  IN
+  OUT
+  BOTH
 }
 
 model user_roles {

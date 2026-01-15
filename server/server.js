@@ -112,6 +112,7 @@ app.use('/api/validation', require('./routes/validation.routes'));
 app.use('/api/shifts', require('./routes/shift.routes'));
 app.use('/api/attendance', require('./routes/attendance.routes'));
 app.use('/api/reports', require('./routes/reportRoutes'));
+app.use('/api/integrations', require('./routes/integration.routes'));
 
 // Mount specific /api routes (Payment) LAST because it matches root /api
 app.use('/api', paymentRoutes);
@@ -151,18 +152,21 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
-    console.log('');
-    console.log('==============================================');
-    console.log('  🏋️ University Gym ERP - Backend Server');
-    console.log('==============================================');
-    console.log(`  🚀 Server running on port ${PORT}`);
-    console.log(`  🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`  🔗 Health check: http://localhost:${PORT}/health`);
-    console.log(`  📡 API base: http://localhost:${PORT}/api`);
-    console.log('==============================================');
-    console.log('');
-});
+// Start server only if not in test mode
+if (process.env.NODE_ENV !== 'test') {
+    app.listen(PORT, () => {
+        console.log('');
+        console.log('==============================================');
+        console.log('  🏋️ University Gym ERP - Backend Server');
+        console.log('==============================================');
+        console.log(`  🚀 Server running on port ${PORT}`);
+        console.log(`  🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+        console.log(`  🔗 Health check: http://localhost:${PORT}/health`);
+        console.log(`  📡 API base: http://localhost:${PORT}/api`);
+        console.log('==============================================');
+        console.log('');
+    });
+}
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {

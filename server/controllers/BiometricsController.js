@@ -116,11 +116,12 @@ class BiometricsController {
                 createdAt: dev.created_at,
                 serialNumber: dev.serial_number,
                 ipAddress: dev.ip_address,
+                backupIpAddress: dev.backup_ip_address,
                 port: dev.port,
+                direction: dev.direction,
                 username: dev.username,
-                // password: dev.password // Security risk, but original sent it. 
-                // We won't send it. Just empty string or omitted.
-                // If frontend needs it for editing, that's bad design, but usually it's placeholder.
+                username: dev.username,
+                password: dev.password
             })));
 
         } catch (err) {
@@ -135,7 +136,7 @@ class BiometricsController {
      */
     static async registerDevice(req, res) {
         try {
-            const { deviceName, deviceType, location, branchId, serialNumber, ipAddress, port, username, password } = req.body;
+            const { deviceName, deviceType, location, branchId, serialNumber, ipAddress, backupIpAddress, port, username, password, direction } = req.body;
 
             if (!deviceName || !deviceType) {
                 throw new ValidationError('Device name and type are required');
@@ -150,13 +151,13 @@ class BiometricsController {
                 throw new ValidationError('Branch ID is required for Admins with global access');
             }
 
-            // Check existing in branch
-            const existing = await prisma.biometric_devices.findFirst({
-                where: { branch_id: parseInt(targetBranchId) }
-            });
-            if (existing) {
-                throw new ValidationError('This branch already has a registered biometric device');
-            }
+            // Removed single device restriction
+            // const existing = await prisma.biometric_devices.findFirst({
+            //     where: { branch_id: parseInt(targetBranchId) }
+            // });
+            // if (existing) {
+            //     throw new ValidationError('This branch already has a registered biometric device');
+            // }
 
             // Create device + relation
             const device = await prisma.$transaction(async (tx) => {
@@ -164,14 +165,19 @@ class BiometricsController {
                     data: {
                         device_name: deviceName,
                         device_type: deviceType,
+                        direction: direction || 'BOTH',
                         location: location,
                         branch_id: parseInt(targetBranchId),
                         is_active: true,
                         serial_number: serialNumber,
                         ip_address: ipAddress,
+                        backup_ip_address: backupIpAddress,
                         port: parseInt(port) || 4370,
                         username: username,
-                        password: password
+                        port: parseInt(port) || 4370,
+                        username: username,
+                        password: password,
+                        is_active: req.body.isActive === undefined ? true : Boolean(req.body.isActive)
                     }
                 });
 
@@ -210,7 +216,7 @@ class BiometricsController {
     static async updateDevice(req, res) {
         try {
             const { id } = req.params;
-            const { deviceName, deviceType, location, branchId, serialNumber, ipAddress, port, username, password } = req.body;
+            const { deviceName, deviceType, location, branchId, serialNumber, ipAddress, backupIpAddress, port, username, password, direction, isActive } = req.body;
 
             const existing = await prisma.biometric_devices.findUnique({ where: { id: parseInt(id) } });
             if (!existing) throw new NotFoundError('Device not found');
@@ -225,13 +231,18 @@ class BiometricsController {
                 data: {
                     device_name: deviceName,
                     device_type: deviceType,
+                    direction: direction || undefined,
                     location: location,
                     branch_id: branchId ? parseInt(branchId) : undefined,
                     serial_number: serialNumber,
                     ip_address: ipAddress,
+                    backup_ip_address: backupIpAddress || undefined,
                     port: port ? parseInt(port) : undefined,
                     username: username,
                     password: password,
+                    username: username,
+                    password: password,
+                    is_active: req.body.isActive === undefined ? undefined : Boolean(req.body.isActive),
                     updated_at: new Date()
                 }
             });
@@ -613,7 +624,7 @@ class BiometricsController {
 
                     const deviceSpecificUser = { ...soapUser, groupId: resolvedGroupId };
                     const xml = SoapClient.createAddEmployeeBody(deviceSpecificUser, dev);
-                    const result = await SoapClient.sendRequest(dev.ip_address, dev.port, 'http://tempuri.org/AddEmployeeByCompanyShortName', xml);
+                    const result = await SoapClient.sendRequest(dev.ip_address, dev.port, 'http://tempuri.org/AddEmployeeByCompanyShortName', xml, dev.backup_ip_address);
                     results.push({ device: dev.device_name, success: true, msg: result.message, groupId: resolvedGroupId });
                 } catch (e) {
                     results.push({ device: dev.device_name, success: false, error: e.message });

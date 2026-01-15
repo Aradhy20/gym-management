@@ -170,8 +170,8 @@ class BranchController {
         try {
             const {
                 name,
-                location,
-                contactNumber,
+                address,
+                phone,
                 email,
                 managerName,
                 // capacity,
@@ -222,8 +222,8 @@ class BranchController {
                 data: {
                     name,
                     code: code, // Schema requires code
-                    address: location, // Mapping location to address
-                    phone: contactNumber,
+                    address,
+                    phone,
                     email,
                     manager_name: managerName,
                     status: true
@@ -261,8 +261,8 @@ class BranchController {
             const branchId = parseInt(id);
             const {
                 name,
-                location,
-                contactNumber,
+                address,
+                phone,
                 email,
                 managerName,
                 isActive,
@@ -272,8 +272,8 @@ class BranchController {
                 where: { id: branchId },
                 data: {
                     name,
-                    address: location,
-                    phone: contactNumber,
+                    address,
+                    phone,
                     email,
                     manager_name: managerName,
                     status: isActive

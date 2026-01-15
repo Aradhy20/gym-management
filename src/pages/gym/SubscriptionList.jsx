@@ -56,6 +56,7 @@ const SubscriptionList = () => {
   const [renewForm, setRenewForm] = useState({
     paymentMethod: "cash",
     discountAmount: 0,
+    taxes: [],
   });
 
   const [freezeForm, setFreezeForm] = useState({
@@ -73,15 +74,18 @@ const SubscriptionList = () => {
   useEffect(() => {
     // Fetch packages and branches on mount
     fetchPackages();
-    if (user?.role === "super_admin") {
-      fetchBranches();
-    }
+    // Fetch branches for everyone (BranchController filters by access)
+    fetchBranches();
   }, [user]);
 
   useEffect(() => {
     if (showAssignModal) {
-      // Initialize branch for non-admin
-      if (user?.role !== "super_admin" && user?.home_branch_id) {
+      // Initialize branch if not set - but let them change it if they have access
+      if (
+        !user?.roles?.includes("super_admin") &&
+        user?.home_branch_id &&
+        !assignForm.branchId
+      ) {
         setAssignForm((prev) => ({ ...prev, branchId: user.home_branch_id }));
       }
 
@@ -100,7 +104,7 @@ const SubscriptionList = () => {
       fetchModalData(assignForm.branchId);
     } else if (
       showAssignModal &&
-      user?.role === "super_admin" &&
+      user?.roles?.includes("super_admin") &&
       !assignForm.branchId
     ) {
       // Reset if branch is cleared
@@ -303,7 +307,9 @@ const SubscriptionList = () => {
 
   const resetAssignForm = () => {
     setAssignForm({
-      branchId: user?.role !== "super_admin" ? user.home_branch_id : "",
+      branchId: !user?.roles?.includes("super_admin")
+        ? user.home_branch_id
+        : "",
       memberId: "",
       packageId: "",
       startDate: new Date().toISOString().split("T")[0],
@@ -318,6 +324,7 @@ const SubscriptionList = () => {
     setRenewForm({
       paymentMethod: "cash",
       discountAmount: 0,
+      taxes: [],
     });
   };
 
@@ -370,6 +377,12 @@ const SubscriptionList = () => {
       case "expired":
         return (
           <span className="badge bg-danger-100 text-danger-600">Expired</span>
+        );
+      case "upcoming":
+        return (
+          <span className="badge bg-primary-100 text-primary-600">
+            Upcoming
+          </span>
         );
       case "frozen":
         return <span className="badge bg-info-100 text-info-600">Frozen</span>;
@@ -440,6 +453,7 @@ const SubscriptionList = () => {
               >
                 <option value="">All Status</option>
                 <option value="active">Active</option>
+                <option value="upcoming">Upcoming</option>
                 <option value="expired">Expired</option>
                 <option value="frozen">Frozen</option>
                 <option value="cancelled">Cancelled</option>
@@ -466,27 +480,25 @@ const SubscriptionList = () => {
               </select>
             </div>
 
-            {/* Branch Filter - Only for super_admin */}
-            {user?.role === "super_admin" && (
-              <div className="col-md-3">
-                <label className="form-label">Branch</label>
-                <select
-                  className="form-select"
-                  value={branchFilter}
-                  onChange={(e) => {
-                    setBranchFilter(e.target.value);
-                    setPage(1); // Reset to first page when changing filter
-                  }}
-                >
-                  <option value="">All Branches</option>
-                  {branches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Branch Filter - Only for super_admin TO Visible to everyone */}
+            <div className="col-md-3">
+              <label className="form-label">Branch</label>
+              <select
+                className="form-select"
+                value={branchFilter}
+                onChange={(e) => {
+                  setBranchFilter(e.target.value);
+                  setPage(1); // Reset to first page when changing filter
+                }}
+              >
+                <option value="">All Branches</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </div>
@@ -704,32 +716,30 @@ const SubscriptionList = () => {
               </div>
               <form onSubmit={handleAssign}>
                 <div className="modal-body">
-                  {/* Branch Selection for Super Admin */}
-                  {user?.role === "super_admin" && (
-                    <div className="mb-3">
-                      <label className="form-label">Branch *</label>
-                      <select
-                        className="form-select"
-                        value={assignForm.branchId}
-                        onChange={(e) =>
-                          setAssignForm({
-                            ...assignForm,
-                            branchId: e.target.value,
-                            memberId: "", // Reset dependent fields
-                            packageId: "",
-                          })
-                        }
-                        required
-                      >
-                        <option value="">Select Branch</option>
-                        {branches.map((branch) => (
-                          <option key={branch.id} value={branch.id}>
-                            {branch.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  {/* Branch Selection for Everyone */}
+                  <div className="mb-3">
+                    <label className="form-label">Branch *</label>
+                    <select
+                      className="form-select"
+                      value={assignForm.branchId}
+                      onChange={(e) =>
+                        setAssignForm({
+                          ...assignForm,
+                          branchId: e.target.value,
+                          memberId: "", // Reset dependent fields
+                          packageId: "",
+                        })
+                      }
+                      required
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="mb-3">
                     <label className="form-label">Member *</label>
                     <select
@@ -1092,11 +1102,131 @@ const SubscriptionList = () => {
                     />
                   </div>
                   <div className="mb-3">
-                    <strong>Final Amount:</strong>{" "}
-                    {formatCurrency(
-                      (selectedSubscription?.price || 0) -
-                        renewForm.discountAmount
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <label className="form-label mb-0">Taxes</label>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary"
+                        onClick={() =>
+                          setRenewForm({
+                            ...renewForm,
+                            taxes: [
+                              ...renewForm.taxes,
+                              { type: "", percentage: "" },
+                            ],
+                          })
+                        }
+                      >
+                        + Add Tax
+                      </button>
+                    </div>
+
+                    {renewForm.taxes.map((tax, index) => (
+                      <div key={index} className="row g-2 mb-2 align-items-end">
+                        <div className="col-5">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Tax Type (e.g. GST)"
+                            value={tax.type}
+                            onChange={(e) => {
+                              const newTaxes = [...renewForm.taxes];
+                              newTaxes[index].type = e.target.value;
+                              setRenewForm({ ...renewForm, taxes: newTaxes });
+                            }}
+                          />
+                        </div>
+                        <div className="col-5">
+                          <div className="input-group input-group-sm">
+                            <input
+                              type="number"
+                              className="form-control"
+                              placeholder="%"
+                              value={tax.percentage}
+                              onChange={(e) => {
+                                const newTaxes = [...renewForm.taxes];
+                                newTaxes[index].percentage = e.target.value;
+                                setRenewForm({
+                                  ...renewForm,
+                                  taxes: newTaxes,
+                                });
+                              }}
+                            />
+                            <span className="input-group-text">%</span>
+                          </div>
+                        </div>
+                        <div className="col-2">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger w-100"
+                            onClick={() => {
+                              const newTaxes = renewForm.taxes.filter(
+                                (_, i) => i !== index
+                              );
+                              setRenewForm({ ...renewForm, taxes: newTaxes });
+                            }}
+                          >
+                            <Icon icon="solar:trash-bin-trash-bold" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="alert alert-info mb-0">
+                    <div className="d-flex justify-content-between mb-1">
+                      <span>Package Price:</span>
+                      <strong>
+                        {formatCurrency(selectedSubscription?.price || 0)}
+                      </strong>
+                    </div>
+                    {renewForm.taxes.map((tax, i) => {
+                      const basePrice = selectedSubscription?.price || 0;
+                      const taxAmount =
+                        (basePrice * (parseFloat(tax.percentage) || 0)) / 100;
+                      if (taxAmount <= 0) return null;
+                      return (
+                        <div
+                          key={i}
+                          className="d-flex justify-content-between mb-1 text-secondary"
+                        >
+                          <span>
+                            {tax.type || "Tax"} ({tax.percentage}%):
+                          </span>
+                          <span>+{formatCurrency(taxAmount)}</span>
+                        </div>
+                      );
+                    })}
+                    {renewForm.discountAmount > 0 && (
+                      <div className="d-flex justify-content-between mb-1 text-success">
+                        <span>Discount:</span>
+                        <strong>
+                          - {formatCurrency(renewForm.discountAmount)}
+                        </strong>
+                      </div>
                     )}
+                    <hr className="my-2" />
+                    <div className="d-flex justify-content-between">
+                      <span className="fw-bold">Total Amount:</span>
+                      <strong className="text-primary fs-5">
+                        {formatCurrency(
+                          (() => {
+                            const basePrice = selectedSubscription?.price || 0;
+                            const totalTax = renewForm.taxes.reduce(
+                              (acc, tax) =>
+                                acc +
+                                (basePrice *
+                                  (parseFloat(tax.percentage) || 0)) /
+                                  100,
+                              0
+                            );
+                            return (
+                              basePrice + totalTax - renewForm.discountAmount
+                            );
+                          })()
+                        )}
+                      </strong>
+                    </div>
                   </div>
                 </div>
                 <div className="modal-footer">

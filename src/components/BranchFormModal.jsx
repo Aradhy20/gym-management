@@ -6,8 +6,8 @@ import branchService from "../api/branchService";
 const BranchFormModal = ({ show, onClose, onSuccess, branch }) => {
   const [formData, setFormData] = useState({
     name: "",
-    location: "",
-    contactNumber: "",
+    address: "",
+    phone: "",
     email: "",
     managerName: "",
     isActive: true,

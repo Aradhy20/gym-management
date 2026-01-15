@@ -18,9 +18,12 @@ const Biometrics = () => {
     branchId: "",
     serialNumber: "",
     ipAddress: "",
+    backupIpAddress: "",
     port: "4370",
     username: "admin",
     password: "",
+    direction: "BOTH",
+    isActive: true,
   });
   const [isEditing, setIsEditing] = useState(false);
   const [editDeviceId, setEditDeviceId] = useState(null);
@@ -133,9 +136,12 @@ const Biometrics = () => {
           branchId: "",
           serialNumber: "",
           ipAddress: "",
+          backupIpAddress: "",
           port: "4370",
           username: "admin",
           password: "",
+          direction: "BOTH",
+          isActive: true,
         });
         fetchDevices();
       }
@@ -158,9 +164,12 @@ const Biometrics = () => {
       branchId: device.branchId,
       serialNumber: device.serialNumber || "",
       ipAddress: device.ipAddress || "",
+      backupIpAddress: device.backupIpAddress || "",
       port: device.port || "4370",
       username: device.username || "admin",
-      password: "", // Password usually not sent back, leave empty or handle appropriately
+      password: device.password || "",
+      direction: device.direction || "BOTH",
+      isActive: device.isActive,
     });
     setShowRegisterModal(true);
   };
@@ -212,9 +221,12 @@ const Biometrics = () => {
                 branchId: "",
                 serialNumber: "",
                 ipAddress: "",
+                backupIpAddress: "",
                 port: "4370",
                 username: "admin",
                 password: "",
+                direction: "BOTH",
+                isActive: true,
               });
               setShowRegisterModal(true);
             }}
@@ -238,6 +250,7 @@ const Biometrics = () => {
                   <th scope="col">Type</th>
                   <th scope="col">Location</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Direction</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -273,6 +286,11 @@ const Biometrics = () => {
                           } px-24 py-4 rounded-pill fw-medium text-sm`}
                         >
                           {dev.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="badge bg-info-focus text-info-main px-24 py-4 rounded-pill fw-medium text-sm">
+                          {dev.direction}
                         </span>
                       </td>
                       <td>
@@ -359,21 +377,39 @@ const Biometrics = () => {
                       required
                     />
                   </div>
-                  <div className="mb-3">
-                    <label className="form-label">Type</label>
-                    <select
-                      className="form-select"
-                      value={deviceForm.deviceType}
-                      onChange={(e) =>
-                        setDeviceForm({
-                          ...deviceForm,
-                          deviceType: e.target.value,
-                        })
-                      }
-                    >
-                      <option value="Face">Face (AiFace)</option>
-                      <option value="Fingerprint">Fingerprint</option>
-                    </select>
+                  <div className="row">
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Type</label>
+                      <select
+                        className="form-select"
+                        value={deviceForm.deviceType}
+                        onChange={(e) =>
+                          setDeviceForm({
+                            ...deviceForm,
+                            deviceType: e.target.value,
+                          })
+                        }
+                      >
+                        <option value="Face">Face (AiFace)</option>
+                        <option value="Fingerprint">Fingerprint</option>
+                      </select>
+                    </div>
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Status</label>
+                      <select
+                        className="form-select"
+                        value={deviceForm.isActive}
+                        onChange={(e) =>
+                          setDeviceForm({
+                            ...deviceForm,
+                            isActive: e.target.value === "true",
+                          })
+                        }
+                      >
+                        <option value={true}>Active</option>
+                        <option value={false}>Inactive</option>
+                      </select>
+                    </div>
                   </div>
                   <div className="mb-3">
                     <label className="form-label">Location</label>
@@ -421,6 +457,40 @@ const Biometrics = () => {
                       />
                     </div>
                     <div className="col-md-4 mb-3">
+                      <label className="form-label">Backup IP (Optional)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={deviceForm.backupIpAddress}
+                        onChange={(e) =>
+                          setDeviceForm({
+                            ...deviceForm,
+                            backupIpAddress: e.target.value,
+                          })
+                        }
+                        placeholder="192.168.1.202"
+                      />
+                    </div>
+                  </div>
+                  <div className="row">
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Direction</label>
+                      <select
+                        className="form-select"
+                        value={deviceForm.direction}
+                        onChange={(e) =>
+                          setDeviceForm({
+                            ...deviceForm,
+                            direction: e.target.value,
+                          })
+                        }
+                      >
+                        <option value="IN">IN</option>
+                        <option value="OUT">OUT</option>
+                        <option value="BOTH">BOTH</option>
+                      </select>
+                    </div>
+                    <div className="col-md-4 mb-3">
                       <label className="form-label">Port</label>
                       <input
                         type="number"
@@ -454,7 +524,7 @@ const Biometrics = () => {
                     <div className="col-md-6 mb-3">
                       <label className="form-label">Device Password</label>
                       <input
-                        type="password"
+                        type="text"
                         className="form-control"
                         value={deviceForm.password}
                         onChange={(e) =>

@@ -3,6 +3,7 @@ const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError } = require('../utils/errors');
 const bcrypt = require('bcryptjs');
 const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+const MainAppService = require('../services/MainAppService');
 
 class EmployeeController {
     /**
@@ -121,7 +122,10 @@ class EmployeeController {
                 password,
                 role,
                 homeBranchId,
-                isActive = true
+                isActive = true,
+                // Optional fields
+                dob, gender, address, heightCm, weightKg, bloodGroup,
+                emergencyContactName, emergencyContactPhone
             } = req.body;
 
             // 1. Validation
@@ -160,11 +164,80 @@ class EmployeeController {
 
             const passwordHash = await bcrypt.hash(password, 10);
 
+            // ---------------------------------------------------------
+            // Main App Integration (Employees)
+            // ---------------------------------------------------------
+            let authUserId = null;
+
+            try {
+                const mainAppService = new MainAppService(req.headers.authorization);
+
+                // 1. Check if user exists in Main App (Employees)
+                // Note: MainAppService.findEmployee tries to search by phone/email if possible
+                let mainAppUser = await mainAppService.findEmployee({ email, phone }); // Using phone as query
+
+                // Fallback: Check if they exist as a Student? 
+                // "check our main app backend if they are already registered or not"
+                // If they are a student there, should we link them? 
+                // Probably yes, auth_user_id is unique per human.
+                if (!mainAppUser) {
+                    const studentCheck = await mainAppService.findStudent({ email, phone });
+                    if (studentCheck) {
+                        mainAppUser = studentCheck;
+                        console.log(`[EmployeeCreate] User exists as Student in Main App: ${mainAppUser.user_id}`);
+                    }
+                }
+
+                if (mainAppUser) {
+                    // Main App returns different structure maybe? 
+                    // SearchEmployees return: { user_id, employee_id, ... }
+                    console.log(`[EmployeeCreate] Employee found in Main App: ${mainAppUser.user_id}`);
+                    authUserId = mainAppUser.user_id;
+                } else {
+                    // 2. If not found, create in Main App
+                    // Main App `createEmployee` requires: email, phone, userCode, dateOfBirth, firstName, designation...
+                    // We don't have `userCode` in req.body usually?
+                    // We'll generate one or use email prefix?
+                    // "userCode" is usually the Employee ID.
+                    // Gym App doesn't ask for Employee ID, it generates usually? 
+                    // Use a temporary one or derive from name.
+                    const derivedUserCode = `EMP-${Date.now()}`;
+
+                    console.log('[EmployeeCreate] User not found in Main App, creating...');
+
+                    const mainAppData = {
+                        email,
+                        phone,
+                        userCode: derivedUserCode,
+                        firstName,
+                        lastName,
+                        dateOfBirth: dob || new Date().toISOString(), // Required
+                        gender,
+                        password: password,
+                        // Employee specific
+                        designation: 'Trainer', // Default?
+                        department: 'Gym',
+                        nationality: 'India'
+                    };
+
+                    const created = await mainAppService.createEmployee(mainAppData);
+                    // Expect: { ok: true, employee: { id: "USER_UUID", ... } }
+                    if (created && created.employee && created.employee.id) {
+                        authUserId = created.employee.id;
+                        console.log(`[EmployeeCreate] Created in Main App. Auth ID: ${authUserId}`);
+                    }
+                }
+            } catch (mainAppErr) {
+                console.error('[EmployeeCreate] Main App Sync Failed:', mainAppErr.message);
+                return error(res, `Main App Integration Failed: ${mainAppErr.message}`, 500);
+            }
+
             // 2. Create User
             // Transaction to create user + branch access
             const newUser = await prisma.$transaction(async (tx) => {
                 const user = await tx.users.create({
                     data: {
+                        auth_user_id: authUserId,
                         first_name: firstName,
                         last_name: lastName,
                         email,
@@ -173,8 +246,18 @@ class EmployeeController {
                         // role: role, // Removed
                         // role_id: roleRec.id, // Removed
                         home_branch_id: parseInt(homeBranchId) || null,
-                        is_active: isActive,
+                        is_active: isActive === 'true' || isActive === true,
                         member_type: 'Employee',
+                        profile_photo_url: req.file ? `/uploads/profile-pictures/${req.file.filename}` : null,
+                        // Optional fields
+                        dob: dob ? new Date(dob) : null,
+                        gender: gender || null,
+                        address: address || null,
+                        height_cm: heightCm ? parseFloat(heightCm) : null,
+                        weight_kg: weightKg ? parseFloat(weightKg) : null,
+                        blood_group: bloodGroup || null,
+                        emergency_contact_name: emergencyContactName || null,
+                        emergency_contact_phone: emergencyContactPhone || null,
                         user_roles: {
                             create: { role_id: roleRec.id }
                         }
@@ -223,19 +306,18 @@ class EmployeeController {
             const user = await prisma.users.findUnique({
                 where: { id: parseInt(id) },
                 include: {
-                    user_roles: { include: { role: true } },
+                    user_roles: { include: { roles: true } },
                     gym_branches: true,
                     user_branch_access: true
                 }
             });
 
-            const userRoles = user.user_roles.map(ur => ur.role.name);
-            if (!user || userRoles.includes('member') || (userRoles.includes('super_admin') && !req.user.roles.includes('super_admin'))) {
-                // Should restrict seeing super admin? Or maybe just ensure found and valid role
-                if (!user) throw new NotFoundError('Employee not found');
-            }
-            if (userRoles.includes('member')) {
-                throw new NotFoundError('Employee not found'); // Hide members
+            if (!user) throw new NotFoundError('Employee not found');
+
+            const userRoles = user.user_roles.map(ur => ur.roles.name);
+            if (userRoles.includes('member') || (userRoles.includes('super_admin') && !req.user.roles.includes('super_admin'))) {
+                // Hide members and restrict super admin view
+                throw new NotFoundError('Employee not found');
             }
 
             return success(res, {
@@ -251,7 +333,16 @@ class EmployeeController {
                 branch_name: user.gym_branches?.name,
                 is_active: user.is_active,
                 created_at: user.created_at,
-                branch_ids: user.user_branch_access.map(a => a.branch_id)
+                branch_ids: user.user_branch_access.map(a => a.branch_id),
+                // Optional fields
+                dob: user.dob,
+                gender: user.gender,
+                address: user.address,
+                height_cm: user.height_cm,
+                weight_kg: user.weight_kg,
+                blood_group: user.blood_group,
+                emergency_contact_name: user.emergency_contact_name,
+                emergency_contact_phone: user.emergency_contact_phone
             }, 'Employee details retrieved successfully');
 
         } catch (err) {
@@ -277,7 +368,10 @@ class EmployeeController {
                 homeBranchId,
                 isActive,
                 branchIds, // Array of branch IDs
-                password
+                password,
+                // Optional fields
+                dob, gender, address, heightCm, weightKg, bloodGroup,
+                emergencyContactName, emergencyContactPhone
             } = req.body;
 
             const userCheck = await prisma.users.findUnique({ where: { id: parseInt(id) } });
@@ -289,7 +383,38 @@ class EmployeeController {
             if (email) data.email = email;
             if (phone) data.phone = phone;
             if (homeBranchId) data.home_branch_id = parseInt(homeBranchId);
-            if (isActive !== undefined) data.is_active = isActive;
+            if (isActive !== undefined) data.is_active = (isActive === 'true' || isActive === true);
+
+            // Optional fields updates
+            if (dob !== undefined) data.dob = dob ? new Date(dob) : null;
+            if (gender !== undefined) data.gender = gender || null;
+            if (address !== undefined) data.address = address || null;
+            if (heightCm !== undefined) data.height_cm = heightCm ? parseFloat(heightCm) : null;
+            if (weightKg !== undefined) data.weight_kg = weightKg ? parseFloat(weightKg) : null;
+            if (bloodGroup !== undefined) data.blood_group = bloodGroup || null;
+            if (emergencyContactName !== undefined) data.emergency_contact_name = emergencyContactName || null;
+            if (emergencyContactPhone !== undefined) data.emergency_contact_phone = emergencyContactPhone || null;
+
+            // Handle branching logic for FormData (branchIds might be a string or array)
+            let finalBranchIds = [];
+            if (branchIds) {
+                if (typeof branchIds === 'string') {
+                    try {
+                        // Try parsing as JSON (e.g. "[1,2]")
+                        finalBranchIds = JSON.parse(branchIds).map(Number);
+                    } catch (e) {
+                        // If it fails, maybe it's a single value "1", wrap in array
+                        finalBranchIds = [parseInt(branchIds)];
+                    }
+                } else if (Array.isArray(branchIds)) {
+                    finalBranchIds = branchIds.map(Number);
+                }
+            }
+
+            // Handle Profile Photo
+            if (req.file) {
+                data.profile_photo_url = `/uploads/profile-pictures/${req.file.filename}`;
+            }
 
             if (role) {
                 if (role === 'member') throw new ValidationError('Cannot degrade employee to member via this API');
@@ -320,11 +445,11 @@ class EmployeeController {
                     });
                 }
 
-                if (Array.isArray(branchIds)) {
+                if (finalBranchIds.length > 0 || (branchIds && branchIds.length === 0)) { // Update if array provided (empty or not)
                     await tx.user_branch_access.deleteMany({ where: { user_id: u.id } });
-                    if (branchIds.length > 0) {
+                    if (finalBranchIds.length > 0) {
                         await tx.user_branch_access.createMany({
-                            data: branchIds.map(bid => ({ user_id: u.id, branch_id: parseInt(bid) }))
+                            data: finalBranchIds.map(bid => ({ user_id: u.id, branch_id: parseInt(bid) }))
                         });
                     }
                 } else if (homeBranchId) {
@@ -424,6 +549,50 @@ class EmployeeController {
             }
         } catch (e) {
             console.error('Auto-biometric hook error:', e);
+        }
+    }
+
+    /**
+     * Upload profile picture
+     * POST /api/employees/:id/upload-photo
+     */
+    static async uploadProfilePicture(req, res) {
+        try {
+            const { id } = req.params;
+            const employeeId = parseInt(id);
+
+            // Check if file was uploaded
+            if (!req.file) {
+                throw new ValidationError('No file uploaded');
+            }
+
+            // Check existence
+            const user = await prisma.users.findUnique({ where: { id: employeeId } });
+            if (!user) throw new NotFoundError('Employee not found');
+
+            // Generate URL
+            const photoUrl = `/uploads/profile-pictures/${req.file.filename}`;
+
+            // Update database
+            const updatedUser = await prisma.users.update({
+                where: { id: employeeId },
+                data: {
+                    profile_photo_url: photoUrl,
+                    updated_at: new Date()
+                }
+            });
+
+            return success(res, {
+                id: updatedUser.id,
+                profilePhotoUrl: updatedUser.profile_photo_url,
+            }, 'Profile picture uploaded successfully');
+
+        } catch (err) {
+            console.error('Upload profile picture error:', err);
+            if (err instanceof ValidationError || err instanceof NotFoundError) {
+                return error(res, err.message, err.statusCode);
+            }
+            return error(res, 'Failed to upload profile picture');
         }
     }
 }

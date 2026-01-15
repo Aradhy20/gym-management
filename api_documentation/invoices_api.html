@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Invoices API Documentation</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+        background-color: #f5f5f5;
+      }
+      h1,
+      h2,
+      h3 {
+        color: #2c3e50;
+      }
+      h1 {
+        border-bottom: 3px solid #1976d2;
+        padding-bottom: 10px;
+      }
+      h2 {
+        margin-top: 40px;
+        border-bottom: 2px solid #e0e0e0;
+        padding-bottom: 8px;
+      }
+      code {
+        background-color: #f8f9fa;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+          Courier, monospace;
+        font-size: 0.9em;
+        color: #c7254e;
+      }
+      pre {
+        background-color: #282c34;
+        color: #abb2bf;
+        padding: 16px;
+        border-radius: 6px;
+        overflow-x: auto;
+        border: 1px solid #e9ecef;
+      }
+      pre code {
+        background-color: transparent;
+        padding: 0;
+        color: #abb2bf;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 2rem;
+        background-color: white;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dee2e6;
+      }
+      th {
+        background-color: #f8f9fa;
+        font-weight: 600;
+        color: #495057;
+      }
+      .endpoint {
+        background-color: white;
+        padding: 15px;
+        border-left: 4px solid #1976d2;
+        font-family: monospace;
+        margin-bottom: 20px;
+        border-radius: 4px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.35em 0.65em;
+        font-size: 0.75em;
+        font-weight: 700;
+        line-height: 1;
+        text-align: center;
+        white-space: nowrap;
+        vertical-align: baseline;
+        border-radius: 0.25rem;
+        margin-right: 8px;
+      }
+      .badge-primary {
+        color: #fff;
+        background-color: #007bff;
+      }
+      .badge-success {
+        color: #fff;
+        background-color: #28a745;
+      }
+      .badge-warning {
+        color: #212529;
+        background-color: #ffc107;
+      }
+      .section {
+        background-color: white;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-radius: 6px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      hr {
+        border: none;
+        border-top: 2px solid #e0e0e0;
+        margin: 40px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Invoices and Payments API Documentation</h1>
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/invoices
+      </div>
+
+      <h2>Get All Invoices</h2>
+
+      <h3>Description</h3>
+      <p>Fetch a paginated list of invoices with advanced filtering.</p>
+      <ul>
+        <li><strong>Super Admin</strong>: Can filter by branch.</li>
+        <li>
+          <strong>Branch Manager</strong>: Views invoices for their branch.
+        </li>
+        <li><strong>Member</strong>: Views only their own invoices.</li>
+      </ul>
+
+      <h3>Headers</h3>
+      <ul>
+        <li>
+          <code>Authorization</code>:
+          <code>Bearer &lt;token&gt;</code> (Required)
+        </li>
+      </ul>
+
+      <h3>Query Parameters</h3>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+            <th>Default</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>page</code></td>
+            <td>Number</td>
+            <td>No</td>
+            <td>Page number</td>
+            <td>1</td>
+          </tr>
+          <tr>
+            <td><code>limit</code></td>
+            <td>Number</td>
+            <td>No</td>
+            <td>Items per page</td>
+            <td>10</td>
+          </tr>
+          <tr>
+            <td><code>status</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Filter by status (e.g., Unpaid, Paid)</td>
+            <td>All</td>
+          </tr>
+          <tr>
+            <td><code>search</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Search by Invoice No. or Member Name</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td><code>startDate</code></td>
+            <td>Date</td>
+            <td>No</td>
+            <td>Filter from date (YYYY-MM-DD)</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td><code>endDate</code></td>
+            <td>Date</td>
+            <td>No</td>
+            <td>Filter to date (YYYY-MM-DD)</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td><code>branchId</code></td>
+            <td>Number</td>
+            <td>No</td>
+            <td>Filter by Branch (Super Admin only)</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td><code>sortBy</code></td>
+            <td>String</td>
+            <td>No</td>
+            <td>Sort order: <code>newest</code> or <code>oldest</code></td>
+            <td>newest</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Success Response (200 OK)</h3>
+
+      <pre><code>{
+  "success": true,
+  "data": [
+    {
+      "id": 105,
+      "invoiceNumber": "INV-1-171562300",
+      "memberName": "John Doe",
+      "email": "john@example.com",
+      "branchName": "Main Branch",
+      "totalAmount": 5000,
+      "paidAmount": 2000,
+      "dueAmount": 3000,
+      "status": "Unpaid",
+      "generatedAt": "2024-05-15T10:00:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 50,
+    "totalPages": 5,
+    "hasNextPage": true,
+    "hasPreviousPage": false
+  }
+}</code></pre>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/invoices/:id
+      </div>
+
+      <h2>Get Invoice Details</h2>
+
+      <h3>Description</h3>
+      <p>Fetch full details of a specific invoice including payments.</p>
+
+      <h3>URL Parameters</h3>
+      <ul>
+        <li><code>id</code> (Number, Required): Invoice ID</li>
+      </ul>
+
+      <h3>Success Response (200 OK)</h3>
+
+      <pre><code>{
+  "success": true,
+  "data": {
+    "id": 105,
+    "invoiceNumber": "INV-1-171562300",
+    "subscriptionId": 25,
+    "generatedAt": "2024-05-15T10:00:00.000Z",
+    "status": "Unpaid",
+    "member": {
+      "id": 50,
+      "name": "John Doe",
+      "email": "john@example.com",
+      "phone": "9876543210",
+      "address": "123 Main St"
+    },
+    "subscription": {
+      "id": 25,
+      "startDate": "2024-05-01",
+      "endDate": "2024-06-01",
+      "status": "active"
+    },
+    "package": {
+      "name": "Monthly Gold",
+      "basePrice": 5000,
+      "durationDays": 30
+    },
+    "branch": {
+      "name": "Main Branch",
+      "address": "City Center",
+      "phone": "011-22334455",
+      "email": "gym@branch1.com"
+    },
+    "amounts": {
+      "subtotal": 5000,
+      "taxAmount": 0,
+      "discountAmount": 0,
+      "totalAmount": 5000,
+      "paidAmount": 2000,
+      "dueAmount": 3000,
+      "taxes": []
+    },
+    "payments": [
+      {
+        "id": 88,
+        "amount": 2000,
+        "method": "cash",
+        "transactionRef": null,
+        "paidAt": "2024-05-16T12:30:00.000Z"
+      }
+    ]
+  }
+}</code></pre>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/invoices/:id/download
+      </div>
+
+      <h2>Download Invoice PDF</h2>
+
+      <h3>Description</h3>
+      <p>Download a PDF version of the invoice.</p>
+      <ul>
+        <li>
+          <strong>Auth</strong>: Same access rules as Get Invoice Details.
+        </li>
+      </ul>
+
+      <h3>Successful Response</h3>
+      <p>Returns a <code>application/pdf</code> file stream.</p>
+      <p><strong>Example Header:</strong></p>
+      <pre><code>Content-Type: application/pdf
+Content-Disposition: attachment; filename="invoice-INV-1-171562300.pdf"</code></pre>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-success">POST</span> /api/invoices/generate
+      </div>
+
+      <h2>Generate Invoice</h2>
+
+      <h3>Description</h3>
+      <p>
+        Manually generate an invoice for a subscription if one does not exist.
+      </p>
+      <ul>
+        <li><strong>Auth</strong>: Admin or Branch Manager.</li>
+      </ul>
+
+      <h3>Request Body</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>subscriptionId</code></td>
+            <td>Number</td>
+            <td>Yes</td>
+            <td>ID of the subscription</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Example Request</h3>
+      <pre><code>{
+  "subscriptionId": 25
+}</code></pre>
+
+      <h3>Success Response (201 Created)</h3>
+      <pre><code>{
+  "success": true,
+  "message": "Invoice generated successfully",
+  "data": {
+    "id": 106,
+    "invoiceNumber": "INV-1-171562999",
+    "amount": 5000,
+    "status": "Unpaid",
+    "createdAt": "2024-05-15T10:05:00.000Z"
+  }
+}</code></pre>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/payments
+      </div>
+
+      <h2>Get Payment History</h2>
+
+      <h3>Description</h3>
+      <p>Fetch history of all payments made.</p>
+      <ul>
+        <li>
+          <strong>Auth</strong>: Scoped by role (Member -> own, Super Admin ->
+          all).
+        </li>
+      </ul>
+
+      <h3>Query Parameters</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Type</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>page</code></td>
+            <td>Number</td>
+            <td>Page number</td>
+          </tr>
+          <tr>
+            <td><code>limit</code></td>
+            <td>Number</td>
+            <td>Items per page</td>
+          </tr>
+          <tr>
+            <td><code>branchId</code></td>
+            <td>Number</td>
+            <td>Filter by Branch</td>
+          </tr>
+          <tr>
+            <td><code>memberId</code></td>
+            <td>Number</td>
+            <td>Filter by Member</td>
+          </tr>
+          <tr>
+            <td><code>startDate</code></td>
+            <td>Date</td>
+            <td>Filter from date</td>
+          </tr>
+          <tr>
+            <td><code>endDate</code></td>
+            <td>Date</td>
+            <td>Filter to date</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Response</h3>
+      <pre><code>{
+  "success": true,
+  "data": [
+    {
+      "id": 88,
+      "memberId": 50,
+      "memberName": "John Doe",
+      "amount": 2000,
+      "paymentMethod": "cash",
+      "transactionId": null,
+      "paymentDate": "2024-05-16T12:30:00.000Z"
+    }
+  ],
+  "pagination": { ... }
+}</code></pre>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-success">POST</span> /api/payments
+      </div>
+
+      <h2>Record Payment</h2>
+
+      <h3>Description</h3>
+      <p>Manually record a payment for a subscription/invoice.</p>
+
+      <h3>Request Body</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>memberId</td>
+            <td>Number</td>
+            <td>Yes</td>
+            <td>Member ID</td>
+          </tr>
+          <tr>
+            <td>subscriptionId</td>
+            <td>Number</td>
+            <td>Yes</td>
+            <td>Subscription ID</td>
+          </tr>
+          <tr>
+            <td>amount</td>
+            <td>Number</td>
+            <td>Yes</td>
+            <td>Amount Paid</td>
+          </tr>
+          <tr>
+            <td>paymentMethod</td>
+            <td>String</td>
+            <td>Yes</td>
+            <td>cash, card, upi</td>
+          </tr>
+          <tr>
+            <td>transactionId</td>
+            <td>String</td>
+            <td>No</td>
+            <td>Reference ID</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/reports/revenue
+      </div>
+
+      <h2>Revenue Report</h2>
+
+      <h3>Description</h3>
+      <p>Get revenue aggregated by payment method.</p>
+
+      <h3>Query Parameters</h3>
+      <ul>
+        <li>
+          <code>branchId</code>, <code>startDate</code>, <code>endDate</code>
+        </li>
+      </ul>
+
+      <h3>Response</h3>
+      <pre><code>{
+  "success": true,
+  "data": {
+    "totalRevenue": 15000,
+    "totalPayments": 10,
+    "byPaymentMethod": {
+      "cash": { "count": 5, "revenue": 5000 },
+      "upi": { "count": 5, "revenue": 10000 }
+    }
+  }
+}</code></pre>
+    </div>
+
+    <hr />
+
+    <div class="section">
+      <div class="endpoint">
+        <span class="badge badge-primary">GET</span> /api/payments/stats
+      </div>
+
+      <h2>Earnings Stats</h2>
+
+      <h3>Description</h3>
+      <p>Get quick earnings breakdown (Today, Week, Month).</p>
+
+      <h3>Query Parameters</h3>
+      <ul>
+        <li><code>branchId</code></li>
+      </ul>
+
+      <h3>Response</h3>
+      <pre><code>{
+  "success": true,
+  "data": {
+    "today": 5000,
+    "week": 25000,
+    "month": 100000,
+    "total": 500000
+  }
+}</code></pre>
+    </div>
+  </body>
+</html>

@@ -8,14 +8,24 @@
     "dev": "nodemon server.js",
     "seed": "node seeds/seed.js",
     "db:fix-seq": "node scripts/fix_sequences.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test:setup": "node scripts/setup-test-db.js",
+    "test": "cross-env NODE_ENV=test jest",
+    "test:watch": "cross-env NODE_ENV=test jest --watch",
+    "test:coverage": "cross-env NODE_ENV=test jest --coverage",
+    "test:ci": "cross-env NODE_ENV=test jest --ci --coverage --maxWorkers=2",
+    "restore": "node restore_backup_custom.js",
+    "backup": "echo 'Run: pg_dump -U postgres -d gym_db > db_backup.sql'"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@babel/preset-env": "^7.28.6",
+    "@babel/preset-react": "^7.28.5",
+    "@babel/register": "^7.28.6",
     "@prisma/client": "5.22.0",
+    "@react-pdf/renderer": "^4.3.2",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
@@ -26,12 +36,19 @@
     "morgan": "^1.10.1",
     "multer": "^2.0.2",
     "node-cron": "^4.2.1",
+    "react": "^19.2.3",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/supertest": "^6.0.3",
     "axios": "^1.13.2",
+    "cross-env": "^10.1.0",
+    "jest": "^30.2.0",
     "nodemon": "^3.1.11",
-    "prisma": "5.22.0"
+    "pg": "^8.16.3",
+    "prisma": "5.22.0",
+    "supertest": "^7.2.2"
   },
   "prisma": {
     "seed": "node prisma/generated_seed.js"

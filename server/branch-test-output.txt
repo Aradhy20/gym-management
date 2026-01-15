@@ -1,0 +1,377 @@
+
+> server@1.0.0 test
+> cross-env NODE_ENV=test jest __tests__/branches-new.test.js
+
+  console.log
+    [dotenv@17.2.3] injecting env (11) from .env.test -- tip: ≡ƒùé∩╕Å backup and recover secrets: https://dotenvx.com/ops
+
+      at _log (node_modules/dotenv/lib/main.js:142:11)
+
+  console.log
+    [dotenv@17.2.3] injecting env (0) from .env.development -- tip: ≡ƒöæ add access controls to secrets: https://dotenvx.com/ops
+
+      at _log (node_modules/dotenv/lib/main.js:142:11)
+
+  console.log
+    Loaded environment from C:\Projects\gym_management\file\server\.env.development
+
+      at Object.log (server.js:11:13)
+
+  console.log
+    [dotenv@17.2.3] injecting env (0) from .env -- tip: Γ£à audit secrets and track compliance: https://dotenvx.com/ops
+
+      at _log (node_modules/dotenv/lib/main.js:142:11)
+
+  console.log
+    Γ£à Subscription Enforcement Service initialized (02:00 AM daily)
+
+      at SubscriptionEnforcementService.log [as init] (services/SubscriptionEnforcementService.js:20:17)
+
+  console.log
+    ≡ƒöº Setting up test database...
+
+      at Object.log (tests/setup.js:21:13)
+
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "gym_erp_test", schema "public" at "localhost:5432"
+
+The database is already in sync with the Prisma schema.
+
+ΓöîΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÉ
+Γöé  Update available 5.22.0 -> 7.2.0                       Γöé
+Γöé                                                         Γöé
+Γöé  This is a major update - please follow the guide at    Γöé
+Γöé  https://pris.ly/d/major-version-upgrade                Γöé
+Γöé                                                         Γöé
+Γöé  Run the following to update                            Γöé
+Γöé    npm i --save-dev prisma@latest                       Γöé
+Γöé    npm i @prisma/client@latest                          Γöé
+ΓööΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÿ
+  console.log
+    Γ£à Test database ready
+
+      at Object.log (tests/setup.js:33:13)
+
+  console.log
+    ≡ƒº╣ Cleaning up test database...
+
+      at Object.log (tests/setup.js:38:13)
+
+  console.log
+    Γ£à Cleanup complete
+
+      at Object.log (tests/setup.js:42:17)
+
+FAIL __tests__/branches-new.test.js
+  Branch API
+    GET /api/branches
+      ├ù should return list of branches
+      ├ù should filter branches by status
+    GET /api/branches/:id
+      ├ù should return branch by ID (1 ms)
+      ├ù should return 404 for non-existent branch
+    POST /api/branches
+      ├ù should create a new branch
+      ├ù should reject duplicate branch code
+      ├ù should validate required fields
+    PUT /api/branches/:id
+      ├ù should update branch
+    DELETE /api/branches/:id
+      ├ù should delete (deactivate) branch
+    Authorization
+      ├ù should reject requests without token
+      ├ù should reject requests with invalid token
+
+  ΓùÅ Branch API ΓÇ║ GET /api/branches ΓÇ║ should return list of branches
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ GET /api/branches ΓÇ║ should filter branches by status
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ GET /api/branches/:id ΓÇ║ should return branch by ID
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ GET /api/branches/:id ΓÇ║ should return 404 for non-existent branch
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ POST /api/branches ΓÇ║ should create a new branch
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ POST /api/branches ΓÇ║ should reject duplicate branch code
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ POST /api/branches ΓÇ║ should validate required fields
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ PUT /api/branches/:id ΓÇ║ should update branch
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ DELETE /api/branches/:id ΓÇ║ should delete (deactivate) branch
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ Authorization ΓÇ║ should reject requests without token
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+  ΓùÅ Branch API ΓÇ║ Authorization ΓÇ║ should reject requests with invalid token
+
+    PrismaClientKnownRequestError: 
+    Invalid `prisma.users.create()` invocation in
+    C:\Projects\gym_management\file\server\__tests__\branches-new.test.js:53:39
+
+      50 
+      51 // Create test user with auth_user_id
+      52 const hashedPassword = await bcrypt.hash('Test@123', 10);
+    ΓåÆ 53 testUser = await prisma.users.create(
+    Inconsistent column data: Error creating UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `T` at 1
+
+      51 |         // Create test user with auth_user_id
+      52 |         const hashedPassword = await bcrypt.hash('Test@123', 10);
+    > 53 |         testUser = await prisma.users.create({
+         |                    ^
+      54 |             data: {
+      55 |                 auth_user_id: authUserId,  // Important: this links to app user
+      56 |                 email: 'admin@branch.test',
+
+      at $n.handleRequestError (node_modules/@prisma/client/runtime/library.js:121:7315)
+      at $n.handleAndLogRequestError (node_modules/@prisma/client/runtime/library.js:121:6623)
+      at $n.request (node_modules/@prisma/client/runtime/library.js:121:6307)
+      at l (node_modules/@prisma/client/runtime/library.js:130:9633)
+      at Object.<anonymous> (__tests__/branches-new.test.js:53:20)
+
+Test Suites: 1 failed, 1 total
+Tests:       11 failed, 11 total
+Snapshots:   0 total
+Time:        2.385 s, estimated 3 s
+Ran all test suites matching __tests__/branches-new.test.js.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

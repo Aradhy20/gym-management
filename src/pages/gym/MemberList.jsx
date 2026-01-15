@@ -230,6 +230,7 @@ const MemberList = () => {
                       </div>
                     </th>
                     <th scope="col">Member</th>
+                    <th scope="col">Code</th>
                     <th scope="col">Type</th>
                     <th scope="col">Contact</th>
                     <th scope="col">Branch</th>
@@ -309,6 +310,11 @@ const MemberList = () => {
                             </span>
                           </div>
                         </div>
+                      </td>
+                      <td>
+                        <span className="text-md mb-0 fw-normal text-secondary-light">
+                          {member.universityCode || "N/A"}
+                        </span>
                       </td>
                       <td>
                         <span className="badge text-sm fw-semibold text-primary-600 bg-primary-100 px-20 py-9 radius-4">

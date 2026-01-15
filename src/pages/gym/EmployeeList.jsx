@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { toast } from "react-toastify";
 import branchService from "../../api/branchService";
 import apiClient from "../../api/apiClient";
+import integrationService from "../../api/integrationService";
 
 const EmployeeList = () => {
   const navigate = useNavigate();
@@ -30,7 +31,11 @@ const EmployeeList = () => {
     password: "",
     role: "staff",
     homeBranchId: "",
+    employeeCode: "", // Added for lookup
   });
+  const [isLocked, setIsLocked] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [file, setFile] = useState(null);
 
   useEffect(() => {
     fetchEmployees();
@@ -111,7 +116,15 @@ const EmployeeList = () => {
       return;
     }
     try {
-      const response = await employeeService.create(createForm);
+      const formData = new FormData();
+      Object.keys(createForm).forEach((key) => {
+        formData.append(key, createForm[key]);
+      });
+      if (file) {
+        formData.append("photo", file);
+      }
+
+      const response = await employeeService.create(formData);
       if (response.success) {
         toast.success("Employee created successfully");
         setShowCreateModal(false);
@@ -123,13 +136,51 @@ const EmployeeList = () => {
           password: "",
           role: "staff",
           homeBranchId: "",
+          employeeCode: "",
         });
+        setIsLocked(false);
+        setFile(null);
         setEmailError("");
         setPhoneError("");
         fetchEmployees();
       }
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to create employee");
+    }
+  };
+
+  const handleSearch = async () => {
+    if (!createForm.employeeCode) return;
+    setSearchLoading(true);
+    try {
+      const response = await integrationService.searchUser(
+        createForm.employeeCode,
+        "employee"
+      );
+      if (response.success && response.data) {
+        const user = response.data;
+        setCreateForm((prev) => ({
+          ...prev,
+          firstName: user.firstName || prev.firstName,
+          lastName: user.lastName || prev.lastName,
+          email: user.email || prev.email,
+          phone: user.phone || user.user?.phone || prev.phone,
+          // Password usually not returned or needed if we rely on auth_user_id logic?
+          // But we still need password for local creation if we want them to login?
+          // Main App integration logic in backend (EmployeeController) creates them if not found.
+          // But here they ARE found.
+          // If found, backend uses auth_user_id. Password might be ignored?
+          // No, we still create a local user. we need a password.
+          // We can leave it blank and ask user to set it??? Or ask admin to set it?
+        }));
+        setIsLocked(true);
+        toast.success("Employee details fetched");
+      }
+    } catch (err) {
+      toast.error(err.message || "Employee not found");
+      setIsLocked(false);
+    } finally {
+      setSearchLoading(false);
     }
   };
 
@@ -332,6 +383,29 @@ const EmployeeList = () => {
               <form onSubmit={handleCreate}>
                 <div className="modal-body">
                   <div className="row g-3">
+                    <div className="col-12">
+                      <label className="form-label">
+                        Employee Code (for lookup)
+                      </label>
+                      <div className="d-flex gap-2">
+                        <input
+                          type="text"
+                          className="form-control"
+                          name="employeeCode"
+                          value={createForm.employeeCode}
+                          onChange={handleInputChange}
+                          placeholder="Enter ID to search in Main App"
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={searchLoading || !createForm.employeeCode}
+                          onClick={handleSearch}
+                        >
+                          {searchLoading ? "Searching..." : "Search"}
+                        </button>
+                      </div>
+                    </div>
                     <div className="col-md-6">
                       <label className="form-label">First Name *</label>
                       <input
@@ -341,6 +415,7 @@ const EmployeeList = () => {
                         value={createForm.firstName}
                         onChange={handleInputChange}
                         required
+                        disabled={isLocked}
                       />
                     </div>
                     <div className="col-md-6">
@@ -351,6 +426,7 @@ const EmployeeList = () => {
                         name="lastName"
                         value={createForm.lastName}
                         onChange={handleInputChange}
+                        disabled={isLocked}
                       />
                     </div>
                     <div className="col-md-6">
@@ -367,7 +443,9 @@ const EmployeeList = () => {
                         required
                       />
                       {emailError && (
-                        <div className="invalid-feedback">{emailError}</div>
+                        <div className="invalid-feedback d-block">
+                          {emailError}
+                        </div>
                       )}
                     </div>
                     <div className="col-md-6">
@@ -383,7 +461,9 @@ const EmployeeList = () => {
                         onBlur={handleBlur}
                       />
                       {phoneError && (
-                        <div className="invalid-feedback">{phoneError}</div>
+                        <div className="invalid-feedback d-block">
+                          {phoneError}
+                        </div>
                       )}
                     </div>
                     <div className="col-md-6">
@@ -430,6 +510,15 @@ const EmployeeList = () => {
                         </select>
                       </div>
                     )}
+                    <div className="col-12">
+                      <label className="form-label">Profile Photo</label>
+                      <input
+                        type="file"
+                        className="form-control"
+                        accept="image/*"
+                        onChange={(e) => setFile(e.target.files[0])}
+                      />
+                    </div>
                   </div>
                 </div>
                 <div className="modal-footer">
@@ -440,7 +529,11 @@ const EmployeeList = () => {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="btn btn-primary">
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={emailError || phoneError}
+                  >
                     Create Employee
                   </button>
                 </div>

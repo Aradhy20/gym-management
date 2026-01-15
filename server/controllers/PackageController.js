@@ -9,7 +9,7 @@ class PackageController {
      */
     static async getAll(req, res) {
         try {
-            const { page = 1, limit = 10, search = '', branchId = '' } = req.query;
+            const { page = 1, limit = 10, search = '', branchId = '', status = '' } = req.query;
             const skip = (page - 1) * limit;
 
             const where = {};
@@ -24,6 +24,11 @@ class PackageController {
             // Search filter
             if (search) {
                 where.name = { contains: search, mode: 'insensitive' };
+            }
+
+            // Status filter
+            if (status !== '') {
+                where.status = status === 'true';
             }
 
             const [packages, total] = await Promise.all([
@@ -95,8 +100,8 @@ class PackageController {
                 id: pkg.id,
                 name: pkg.name,
                 description: pkg.description,
-                price: parseFloat(pkg.base_price),
-                durationMonths: Math.round(pkg.duration_days / 30), // Approx logic? Raw query had `duration_months`. schema has `duration_days`.
+                basePrice: parseFloat(pkg.base_price),
+                durationDays: pkg.duration_days, // Approx logic? Raw query had `duration_months`. schema has `duration_days`.
                 // Raw query: `p.duration_months`... wait.
                 // Schema: `duration_days Int`.
                 // Raw query line 96: `p.duration_months`.
@@ -158,8 +163,40 @@ class PackageController {
 
             // Determine branch ID
             let targetBranchId = branchId;
+
+            if (!targetBranchId) {
+                throw new ValidationError('Branch selection is required');
+            }
+
+            // Validate Branch Access for Non-Super Admins
             if (!req.user.roles.includes('super_admin')) {
-                targetBranchId = req.user.home_branch_id;
+                // Check if targetBranchId matches home_branch_id OR is in user_branch_access
+                const hasAccess = (
+                    parseInt(targetBranchId) === req.user.home_branch_id ||
+                    (req.user.user_branch_access && req.user.user_branch_access.some(a => a.branch_id === parseInt(targetBranchId)))
+                );
+
+                if (!hasAccess) {
+                    // Double check by fetching DB if needed, but req.user should be populated with access by middleware/login
+                    // Assuming req.user is populated correctly. If not, we might need a DB check.
+                    // Let's rely on what we have or do a DB check if critical.
+                    // Safest is to trust req.user if it's fully populated. 
+                    // AuthController.login populates it. AuthMiddleware usually just decodes token.
+                    // If AuthMiddleware only decodes token, it might NOT have user_branch_access.
+                    // Token has `home_branch_id` but maybe not full access list.
+                    // Let's check permissions.
+                    // If unsure, safe to do a DB lookup.
+                    const accessCheck = await prisma.user_branch_access.findFirst({
+                        where: {
+                            user_id: req.user.id,
+                            branch_id: parseInt(targetBranchId)
+                        }
+                    });
+
+                    if (!accessCheck && parseInt(targetBranchId) !== req.user.home_branch_id) {
+                        throw new ForbiddenError('You do not have access to create packages for this branch');
+                    }
+                }
             }
 
             const pkg = await prisma.packages.create({
@@ -207,6 +244,7 @@ class PackageController {
                 basePrice,
                 durationDays,
                 status,
+                branchId,
             } = req.body;
 
             // Check if package exists
@@ -221,6 +259,33 @@ class PackageController {
             // Permission check
             if (!req.user.roles.includes('super_admin') && pkgCheck.branch_id && req.user.home_branch_id !== pkgCheck.branch_id) {
                 throw new ForbiddenError('You can only update packages from your branch');
+            }
+
+            // Handle Branch Update and Access Check
+            let finalBranchId = undefined;
+            if (branchId) {
+                const newBranchId = parseInt(branchId);
+
+                // If changing branch, validate access
+                if (newBranchId !== pkgCheck.branch_id) {
+                    if (!req.user.roles.includes('super_admin')) {
+                        const hasAccess = (
+                            newBranchId === req.user.home_branch_id ||
+                            (req.user.user_branch_access && req.user.user_branch_access.some(a => a.branch_id === newBranchId))
+                        );
+
+                        if (!hasAccess) {
+                            // Double check DB if strictness needed, but sticking to consistency with create
+                            const accessCheck = await prisma.user_branch_access.findFirst({
+                                where: { user_id: req.user.id, branch_id: newBranchId }
+                            });
+                            if (!accessCheck && newBranchId !== req.user.home_branch_id) {
+                                throw new ForbiddenError('You do not have access to transfer packages to this branch');
+                            }
+                        }
+                    }
+                    finalBranchId = newBranchId;
+                }
             }
 
             // Validate
@@ -238,7 +303,8 @@ class PackageController {
                     description,
                     base_price: basePrice !== undefined ? parseFloat(basePrice) : undefined,
                     duration_days: durationDays !== undefined ? parseInt(durationDays) : undefined,
-                    status
+                    status,
+                    branch_id: finalBranchId
                 }
             });
 

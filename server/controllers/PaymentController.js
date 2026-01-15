@@ -709,6 +709,104 @@ class PaymentController {
             return error(res, 'Failed to fetch earnings stats');
         }
     }
+    /**
+     * Download Invoice PDF
+     * GET /api/invoices/:id/download
+     */
+    static async downloadInvoicePdf(req, res) {
+        try {
+            const { id } = req.params;
+            const invoiceId = parseInt(id);
+
+            // Fetch invoice data (Logic similar to getInvoice)
+            const invoice = await prisma.invoices.findUnique({
+                where: { id: invoiceId },
+                include: {
+                    users: {
+                        select: {
+                            id: true,
+                            first_name: true,
+                            last_name: true,
+                            email: true,
+                            phone: true,
+                            address: true
+                        }
+                    },
+                    subscriptions: {
+                        include: {
+                            packages: {
+                                include: { gym_branches: true }
+                            }
+                        }
+                    },
+                    payments: true
+                }
+            });
+
+            if (!invoice) {
+                throw new NotFoundError('Invoice not found');
+            }
+
+            const branchId = invoice.subscriptions.packages.branch_id;
+
+            // Permission check
+            if (!req.user.roles.includes('super_admin') &&
+                req.user.home_branch_id !== branchId &&
+                req.user.id !== invoice.user_id) {
+                throw new ForbiddenError('Access denied');
+            }
+
+            // Prepare data object matching the structure expected by GymInvoicePDF
+            // Note: The template expects specific structure: invoice.member, invoice.branch, etc.
+            const invoiceData = {
+                id: invoice.id,
+                invoiceNumber: invoice.invoice_number,
+                generatedAt: invoice.generated_at,
+                status: invoice.status,
+                member: {
+                    name: `${invoice.users.first_name} ${invoice.users.last_name}`,
+                    email: invoice.users.email,
+                    phone: invoice.users.phone,
+                    address: invoice.users.address
+                },
+                branch: {
+                    name: invoice.subscriptions.packages.gym_branches.name,
+                    address: invoice.subscriptions.packages.gym_branches.address || ''
+                },
+                subscription: {
+                    startDate: invoice.subscriptions.start_date,
+                    endDate: invoice.subscriptions.end_date
+                },
+                package: {
+                    name: invoice.subscriptions.packages.name,
+                    basePrice: parseFloat(invoice.subscriptions.packages.base_price),
+                    durationDays: invoice.subscriptions.packages.duration_days
+                },
+                amounts: {
+                    subtotal: parseFloat(invoice.subtotal),
+                    taxAmount: parseFloat(invoice.tax_amount),
+                    discountAmount: parseFloat(invoice.discount_amount),
+                    totalAmount: parseFloat(invoice.total_amount),
+                    taxes: invoice.taxes || []
+                }
+            };
+
+            const InvoicePdfService = require('../services/InvoicePdfService');
+            const stream = await InvoicePdfService.generateInvoicePdf(invoiceData);
+
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', `attachment; filename="invoice-${invoice.invoice_number}.pdf"`);
+
+            stream.pipe(res);
+
+        } catch (err) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Download Invoice PDF error:', err);
+            return error(res, 'Failed to generate PDF');
+        }
+    }
 }
 
 module.exports = PaymentController;

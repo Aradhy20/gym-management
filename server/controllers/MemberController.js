@@ -2,6 +2,7 @@ const prisma = require('../config/prismaClient');
 const bcrypt = require('bcryptjs');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError } = require('../utils/errors');
+const MainAppService = require('../services/MainAppService');
 
 class MemberController {
     /**
@@ -10,7 +11,7 @@ class MemberController {
      */
     static async create(req, res) {
         try {
-            const {
+            let {
                 email,
                 password,
                 firstName,
@@ -18,6 +19,7 @@ class MemberController {
                 phone,
                 memberType,
                 universityCode,
+                employeeCode,
                 sponsorEmployeeCode,
                 relationshipType,
                 dob,
@@ -31,6 +33,15 @@ class MemberController {
                 medicalHistory,
                 heightFt,
                 heightIn,
+                // Main App Fields
+                nationality,
+                programme,
+                batch,
+                currentYear,
+                admissionDate,
+                designation,
+                department,
+                dateOfJoining,
             } = req.body;
 
             // Handle Profile Photo
@@ -162,8 +173,130 @@ class MemberController {
                 }
             }
 
+
             // Hash password
             const passwordHash = await bcrypt.hash(password, 10);
+
+            // ---------------------------------------------------------
+            // Main App Integration
+            // ---------------------------------------------------------
+            let authUserId = null; // This will store the UUID from Main App
+
+            // Only attempt Main App sync for Students (and potentially others if logic expands)
+            // User requested: "if they are not we have to register them for both"
+            // The constraint: "app users table id which is uuid in out users table auth_user_id"
+
+            // Note: 'Relative' members might not be in Main App? 
+            // The prompt says: "in register member/employee, not relative we need to also check our main app backend"
+            if (memberType !== 'Relative') {
+                try {
+                    const mainAppService = new MainAppService(req.headers.authorization);
+
+                    // 1. Check if user exists in Main App
+                    console.log(`[MemberCreate] Syncing with Main App. Code: ${universityCode}, Email: ${email}, Phone: ${phone}`);
+
+                    let mainAppUser = await mainAppService.findStudent({ email, phone, code: universityCode });
+                    console.log(`[MemberCreate] Find Result:`, mainAppUser ? `Found User ${mainAppUser.user_id}` : 'Not Found');
+
+                    if (mainAppUser) {
+                        console.log(`[MemberCreate] User found in Main App: ${mainAppUser.user_id}`);
+                        authUserId = mainAppUser.user_id; // Main App returns { user_id: "uuid", ... }
+
+                        // Enforce Read-Only values from Main App
+                        if (mainAppUser.userDetails) {
+                            firstName = mainAppUser.userDetails.firstName || firstName;
+                            lastName = mainAppUser.userDetails.lastName || lastName;
+                            email = mainAppUser.email || email; // Main App root has email/phone
+                            phone = mainAppUser.phone || phone;
+                            gender = mainAppUser.userDetails.gender || gender;
+                            // DOB format from Main App might be ISO string? MemberController expects string?
+                            // Prisma expects Date object or ISO string.
+                            // MainAppService usually keeps it as string/Date from API.
+                            if (mainAppUser.userDetails.dob) {
+                                dob = mainAppUser.userDetails.dob;
+                            }
+                            // Also update extra fields if available?
+                            if (memberType === 'Student') {
+                                programme = mainAppUser.userDetails.programme || programme;
+                                batch = mainAppUser.userDetails.batch || batch;
+                                admissionDate = mainAppUser.userDetails.admissionDate || admissionDate;
+                                // currentYear mapping?
+                                if (mainAppUser.userDetails.year) currentYear = mainAppUser.userDetails.year;
+                            } else if (memberType === 'Employee') {
+                                designation = mainAppUser.userDetails.designation || designation;
+                                department = mainAppUser.userDetails.department || department;
+                                dateOfJoining = mainAppUser.userDetails.dateOfJoining || dateOfJoining;
+                            }
+                            if (mainAppUser.userDetails.nationality) nationality = mainAppUser.userDetails.nationality;
+                        }
+                    } else {
+                        // 2. If not found, create in Main App
+                        // Only for Students currently supported by provided Main App snippet?
+                        // Main App `createStudent` requires: email, phone, userCode, dateOfBirth, firstName
+                        if (memberType === 'Student') {
+                            console.log('[MemberCreate] User not found in Main App, creating...');
+
+                            const mainAppData = {
+                                email,
+                                phone: (phone && !phone.startsWith('91')) ? `91${phone}` : phone,
+                                userCode: universityCode || `TEMP-${Date.now()}`, // Fallback if missing
+                                studentId: universityCode, // Optional
+                                firstName,
+                                lastName,
+                                dateOfBirth: dob, // Main App expects format? Usually ISO or flexible.
+                                gender,
+                                nationality: nationality || 'India', // Default to India if not provided, or required?
+                                programme,
+                                batch,
+                                year: currentYear, // Map currentYear to year
+                                admissionDate,
+                                password: password // Pass raw password so they can login
+                            };
+
+                            const created = await mainAppService.createStudent(mainAppData);
+                            // Expect: { ok: true, student: { id: "USER_UUID", ... } }
+                            if (created && created.student && created.student.id) {
+                                authUserId = created.student.id;
+                                console.log(`[MemberCreate] Student Created in Main App. Auth ID: ${authUserId}`);
+                            }
+                        } else if (memberType === 'Employee') {
+                            console.log('[MemberCreate] Employee not found in Main App, creating...');
+
+                            const mainAppData = {
+                                email,
+                                phone: (phone && !phone.startsWith('91')) ? `91${phone}` : phone,
+                                userCode: employeeCode || `EMP-${Date.now()}`,
+                                firstName,
+                                lastName,
+                                dateOfBirth: dob,
+                                gender,
+                                nationality: nationality || 'India',
+                                designation,
+                                department,
+                                dateOfJoining,
+                                password: password
+                            };
+
+                            const created = await mainAppService.createEmployee(mainAppData);
+                            // Expect: { ok: true, employee: { id: "USER_UUID", ... } }
+                            if (created && created.employee && created.employee.id) {
+                                authUserId = created.employee.id;
+                                console.log(`[MemberCreate] Employee Created in Main App. Auth ID: ${authUserId}`);
+                            }
+                        } else {
+                            console.warn('[MemberCreate] Member is Relative/Other, skipping Main App creation.');
+                        }
+                    }
+
+                } catch (mainAppErr) {
+                    console.error('[MemberCreate] Main App Sync Failed:', mainAppErr.message);
+                    // Decide: Block registration or allow without auth_user_id?
+                    // User requirement: "we need to also check... and register them"
+                    // If this fails, we probably should Fail the request to maintain consistency.
+                    return error(res, `Main App Integration Failed: ${mainAppErr.message}`, 500);
+                }
+            }
+
 
             // Handle Multi-Branch Logic
             let branchIds = req.body.branchIds || [];
@@ -203,6 +336,7 @@ class MemberController {
             const member = await prisma.$transaction(async (tx) => {
                 const newUser = await tx.users.create({
                     data: {
+                        auth_user_id: authUserId,
                         email,
                         password_hash: passwordHash,
                         first_name: firstName,
@@ -211,7 +345,7 @@ class MemberController {
                         // role: removed
                         // role_id: removed
                         member_type: memberType,
-                        university_code: universityCode || null,
+                        university_code: universityCode || employeeCode || null,
                         sponsor_employee_code: sponsorEmployeeCode || null,
                         relationship_type: relationshipType || null,
                         home_branch_id: homeBranchId,
@@ -306,14 +440,14 @@ class MemberController {
             }
 
             // Search filter
-            // Search filter
             if (search) {
                 const searchTerms = search.trim().split(/\s+/);
                 where.AND = searchTerms.map(term => ({
                     OR: [
                         { first_name: { contains: term, mode: 'insensitive' } },
                         { last_name: { contains: term, mode: 'insensitive' } },
-                        { email: { contains: term, mode: 'insensitive' } }
+                        { email: { contains: term, mode: 'insensitive' } },
+                        { phone: { contains: term, mode: 'insensitive' } }
                     ]
                 }));
             }

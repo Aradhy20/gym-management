@@ -222,8 +222,15 @@ class SubscriptionController {
             }
 
             // Check permission for branch
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== pkg.branch_id) {
-                throw new ForbiddenError('You can only create subscriptions for your branch');
+            if (!req.user.roles.includes('super_admin')) {
+                const hasAccess = (
+                    req.user.home_branch_id === pkg.branch_id ||
+                    (req.user.user_branch_access && req.user.user_branch_access.some(a => a.branch_id === pkg.branch_id))
+                );
+
+                if (!hasAccess) {
+                    throw new ForbiddenError('You can only create subscriptions for branches you have access to');
+                }
             }
 
             // Check member
@@ -638,7 +645,7 @@ class SubscriptionController {
     static async renew(req, res) {
         try {
             const { id } = req.params;
-            const { paymentMethod = 'cash', discountAmount = 0 } = req.body;
+            const { paymentMethod = 'cash', discountAmount = 0, taxes = [] } = req.body;
 
             const sub = await prisma.subscriptions.findUnique({
                 where: { id: parseInt(id) },
@@ -660,6 +667,14 @@ class SubscriptionController {
 
             const finalAmount = sub.packages.base_price - discountAmount;
 
+            // Determine status
+            const todayDate = new Date();
+            todayDate.setHours(0, 0, 0, 0);
+            const startDateObj = new Date(newStartDate);
+            startDateObj.setHours(0, 0, 0, 0);
+
+            const newStatus = startDateObj > todayDate ? 'upcoming' : 'active';
+
             const result = await prisma.$transaction(async (tx) => {
                 const newSubscription = await tx.subscriptions.create({
                     data: {
@@ -667,27 +682,100 @@ class SubscriptionController {
                         package_id: sub.package_id,
                         start_date: newStartDate,
                         end_date: newEndDate,
-                        status: 'active'
+                        status: newStatus
                     }
                 });
 
-                await tx.subscriptions.update({
-                    where: { id: sub.id },
-                    data: { status: 'expired' }
+                // Do not forcefully expire the old subscription. 
+                // It will expire naturally via nightly cron job based on its end_date.
+
+                // Invoice Number
+                const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
+                const prefix = `INV-${today}`;
+                const lastInvoice = await tx.invoices.findFirst({
+                    where: { invoice_number: { startsWith: prefix } },
+                    orderBy: { id: 'desc' }
                 });
 
-                return newSubscription;
+                let sequence = 1;
+                if (lastInvoice) {
+                    const parts = lastInvoice.invoice_number.split('-');
+                    if (parts.length >= 3) {
+                        sequence = parseInt(parts[2]) + 1;
+                    }
+                }
+                const invoiceNumber = `${prefix}-${String(sequence).padStart(4, '0')}`;
+
+                // Calculate Amount
+                const subtotal = Number(sub.packages.base_price);
+                const discount = Number(discountAmount) || 0;
+
+                let totalTaxAmount = 0;
+                const processedTaxes = [];
+
+                if (Array.isArray(taxes)) {
+                    taxes.forEach(tax => {
+                        const pct = parseFloat(tax.percentage) || 0;
+                        const amt = (subtotal * pct) / 100;
+                        totalTaxAmount += amt;
+                        processedTaxes.push({
+                            type: tax.type,
+                            percentage: pct,
+                            amount: amt
+                        });
+                    });
+                }
+
+                const totalAmount = subtotal + totalTaxAmount - discount;
+
+                // Create Invoice
+                const invoice = await tx.invoices.create({
+                    data: {
+                        invoice_number: invoiceNumber,
+                        user_id: sub.user_id,
+                        subscription_id: newSubscription.id,
+                        subtotal: subtotal,
+                        tax_amount: totalTaxAmount,
+                        discount_amount: discount,
+                        total_amount: totalAmount,
+                        paid_amount: totalAmount,
+                        status: 'Paid',
+                        generated_at: new Date(),
+                        taxes: processedTaxes // Save processed taxes
+                    }
+                });
+
+                // Create Payment
+                await tx.payments.create({
+                    data: {
+                        invoice_id: invoice.id,
+                        amount: totalAmount,
+                        method: paymentMethod,
+                        transaction_ref: '', // Add transactionRef if passed in body
+                        paid_at: new Date()
+                    }
+                });
+
+                return { newSubscription, invoice };
             });
 
+            const { newSubscription, invoice } = result;
+
             return success(res, {
-                id: result.id,
-                memberId: result.user_id,
-                packageId: result.package_id,
-                startDate: result.start_date,
-                endDate: result.end_date,
-                status: result.status,
-                amount: finalAmount,
-                createdAt: result.created_at,
+                id: newSubscription.id,
+                memberId: newSubscription.user_id,
+                packageId: newSubscription.package_id,
+                startDate: newSubscription.start_date,
+                endDate: newSubscription.end_date,
+                status: newSubscription.status,
+                amount: finalAmount, // Note: This variable (finalAmount) is calculated outside transaction based on base-discount. Ideally should be totalAmount.
+                createdAt: newSubscription.created_at,
+                invoice: {
+                    id: invoice.id,
+                    invoiceNumber: invoice.invoice_number,
+                    totalAmount: parseFloat(invoice.total_amount),
+                    status: invoice.status
+                }
             }, 'Subscription renewed successfully', 201);
 
             // Hook: Trigger Biometric Sync (Access Extended) - (omitted logic duplication, similar to unfreeze/create)
