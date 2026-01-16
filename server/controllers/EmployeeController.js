@@ -36,7 +36,7 @@ class EmployeeController {
 
             // Scoped Access
             if (!req.user.roles.includes('super_admin')) {
-                where.home_branch_id = req.user.home_branch_id;
+                where.user_branch_access = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             } else if (req.query.branchId) {
                 // Allow super_admin to filter by branch
                 where.home_branch_id = parseInt(req.query.branchId);
@@ -74,7 +74,8 @@ class EmployeeController {
                     orderBy,
                     include: {
                         user_roles: { include: { roles: true } },
-                        gym_branches: true
+                        user_branch_access: { include: { gym_branches: true } },
+                        user_branches: { include: { gym_branches: true } }
                     }
                 }),
                 prisma.users.count({ where })
@@ -88,8 +89,9 @@ class EmployeeController {
                 phone: u.phone,
                 roles: u.user_roles.map(ur => ur.roles.name),
                 role: u.user_roles[0]?.roles?.name, // Legacy support
-                home_branch_id: u.home_branch_id,
-                branch_name: u.gym_branches?.name,
+                // Derive Home Branch
+                home_branch_id: u.user_branches?.[0]?.branch_id || u.user_branch_access?.[0]?.branch_id || null,
+                branch_name: u.user_branches?.[0]?.gym_branches?.name || u.user_branch_access?.[0]?.gym_branches?.name || 'N/A',
                 profile_photo_url: u.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 is_active: u.is_active,
                 created_at: u.created_at
@@ -114,7 +116,9 @@ class EmployeeController {
      */
     static async create(req, res) {
         try {
-            const {
+            console.log('[EmployeeController] Create Body:', req.body);
+            console.log('[EmployeeController] Create File:', req.file);
+            let {
                 firstName,
                 lastName,
                 email,
@@ -128,8 +132,22 @@ class EmployeeController {
                 emergencyContactName, emergencyContactPhone
             } = req.body;
 
+            // Sanitize Phone: Remove '91' prefix if length is 12
+            if (phone && phone.length === 12 && phone.startsWith('91')) {
+                phone = phone.substring(2);
+            }
+
+            // Auto-generate password from DOB if missing
+            let finalPassword = password;
+            if (!finalPassword && dob) {
+                const d = new Date(dob);
+                if (!isNaN(d.getTime())) {
+                    finalPassword = `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
+                }
+            }
+
             // 1. Validation
-            if (!firstName || !email || !password || !role) {
+            if (!firstName || !email || !finalPassword || !role) {
                 throw new ValidationError('First Name, Email, Password and Role are required');
             }
 
@@ -162,7 +180,7 @@ class EmployeeController {
             const roleRec = await prisma.roles.findUnique({ where: { name: role } });
             if (!roleRec) throw new ValidationError(`Invalid role: ${role}`);
 
-            const passwordHash = await bcrypt.hash(password, 10);
+            const passwordHash = await bcrypt.hash(finalPassword, 10);
 
             // ---------------------------------------------------------
             // Main App Integration (Employees)
@@ -211,13 +229,17 @@ class EmployeeController {
                         userCode: derivedUserCode,
                         firstName,
                         lastName,
-                        dateOfBirth: dob || new Date().toISOString(), // Required
-                        gender,
-                        password: password,
-                        // Employee specific
-                        designation: 'Trainer', // Default?
-                        department: 'Gym',
-                        nationality: 'India'
+                        dateOfBirth: dob ? new Date(dob).toISOString() : new Date().toISOString(),
+                        gender: gender || 'Other',
+                        password: finalPassword,
+                        // Employee specific - Dynamic
+                        designation: req.body.designation || 'Trainer',
+                        department: req.body.department || 'Gym',
+                        nationality: req.body.nationality || 'India',
+                        religion: req.body.religion || '',
+                        address: req.body.address || '',
+                        bloodGroup: req.body.bloodGroup || '',
+                        joiningDate: req.body.dateOfJoining ? new Date(req.body.dateOfJoining).toISOString() : new Date().toISOString()
                     };
 
                     const created = await mainAppService.createEmployee(mainAppData);
@@ -245,7 +267,7 @@ class EmployeeController {
                         password_hash: passwordHash,
                         // role: role, // Removed
                         // role_id: roleRec.id, // Removed
-                        home_branch_id: parseInt(homeBranchId) || null,
+                        // home_branch_id: parseInt(homeBranchId) || null, // REMOVED: Not in schema
                         is_active: isActive === 'true' || isActive === true,
                         member_type: 'Employee',
                         profile_photo_url: req.file ? `/uploads/profile-pictures/${req.file.filename}` : null,
@@ -272,6 +294,17 @@ class EmployeeController {
                         }
                     });
                 }
+
+                // Auto-generate numeric ID for Bio-metric
+                // Format: 4 + 5-digit padded user ID (e.g., id 10 -> 400010)
+                const paddedId = String(user.id).padStart(5, '0');
+                const bioMetricId = `4${paddedId}`;
+
+                await tx.users.update({
+                    where: { id: user.id },
+                    data: { university_code: bioMetricId }
+                });
+                user.university_code = bioMetricId;
 
                 return user;
             });
@@ -307,8 +340,8 @@ class EmployeeController {
                 where: { id: parseInt(id) },
                 include: {
                     user_roles: { include: { roles: true } },
-                    gym_branches: true,
-                    user_branch_access: true
+                    user_branch_access: { include: { gym_branches: true } },
+                    user_branches: { include: { gym_branches: true } }
                 }
             });
 
@@ -329,8 +362,9 @@ class EmployeeController {
                 roles: userRoles,
                 role: userRoles[0], // Legacy
                 // role_id: user.role_id, // Removed
-                home_branch_id: user.home_branch_id,
-                branch_name: user.gym_branches?.name,
+                // role_id: user.role_id, // Removed
+                home_branch_id: user.user_branches?.[0]?.branch_id || user.user_branch_access?.[0]?.branch_id || null,
+                branch_name: user.user_branches?.[0]?.gym_branches?.name || user.user_branch_access?.[0]?.gym_branches?.name || 'N/A',
                 is_active: user.is_active,
                 created_at: user.created_at,
                 branch_ids: user.user_branch_access.map(a => a.branch_id),
@@ -382,7 +416,7 @@ class EmployeeController {
             if (lastName) data.last_name = lastName;
             if (email) data.email = email;
             if (phone) data.phone = phone;
-            if (homeBranchId) data.home_branch_id = parseInt(homeBranchId);
+            // if (homeBranchId) data.home_branch_id = parseInt(homeBranchId); // Removed
             if (isActive !== undefined) data.is_active = (isActive === 'true' || isActive === true);
 
             // Optional fields updates
@@ -392,6 +426,7 @@ class EmployeeController {
             if (heightCm !== undefined) data.height_cm = heightCm ? parseFloat(heightCm) : null;
             if (weightKg !== undefined) data.weight_kg = weightKg ? parseFloat(weightKg) : null;
             if (bloodGroup !== undefined) data.blood_group = bloodGroup || null;
+            if (emergencyContactName !== undefined) data.emergency_contact_name = emergencyContactName || null;
             if (emergencyContactName !== undefined) data.emergency_contact_name = emergencyContactName || null;
             if (emergencyContactPhone !== undefined) data.emergency_contact_phone = emergencyContactPhone || null;
 
@@ -453,19 +488,34 @@ class EmployeeController {
                         });
                     }
                 } else if (homeBranchId) {
+                    const hBid = parseInt(homeBranchId);
                     // Ensure home branch exists in access
-                    // Upsert? createMany skipDuplicates?
-                    // Prisma createMany skipDuplicates works.
                     await tx.user_branch_access.upsert({
                         where: {
                             user_id_branch_id: {
                                 user_id: u.id,
-                                branch_id: parseInt(homeBranchId)
+                                branch_id: hBid
                             }
                         },
-                        create: { user_id: u.id, branch_id: parseInt(homeBranchId) },
+                        create: { user_id: u.id, branch_id: hBid },
                         update: {}
                     });
+
+                    // If user is a branch_manager, ensure user_branches is updated too?
+                    // Let's check their role.
+                    // We can re-fetch or use `req.newRoleRec` or existing role.
+                    // For simplicity, if they are branch manager, update their managed branch.
+                    const userRoles = await tx.user_roles.findMany({ where: { user_id: u.id }, include: { roles: true } });
+                    const isManager = userRoles.some(ur => ur.roles.name === 'branch_manager');
+
+                    if (isManager) {
+                        // Clear previous managed branches? Maybe? Usually 1 manager -> 1 branch
+                        // Strict rule: Manager manages this home branch.
+                        await tx.user_branches.deleteMany({ where: { user_id: u.id } });
+                        await tx.user_branches.create({
+                            data: { user_id: u.id, branch_id: hBid }
+                        });
+                    }
                 }
                 return u;
             });

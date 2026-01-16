@@ -19,7 +19,7 @@ class PaymentController {
             if (req.user.roles.includes('member')) {
                 where.invoices = { user_id: req.user.id };
             } else if (!req.user.roles.includes('super_admin')) {
-                where.branch_id = req.user.home_branch_id;
+                where.branch_id = { in: req.user.branch_ids || [] };
             } else if (branchId) {
                 where.branch_id = parseInt(branchId);
             }
@@ -193,7 +193,7 @@ class PaymentController {
                 throw new ValidationError('Subscription not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -314,7 +314,7 @@ class PaymentController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -419,7 +419,7 @@ class PaymentController {
                 }
             } else if (req.user.permissions?.includes('branch.read') || req.user.roles.includes('branch_manager')) {
                 // Filter by manager's branch
-                where.users = { home_branch_id: req.user.home_branch_id };
+                where.users = { user_branch_access: { some: { branch_id: { in: req.user.branch_ids || [] } } } };
             } else {
                 // Fallback for other roles (trainers?) - restrict to self or handle appropriately
                 where.user_id = req.user.id;
@@ -518,7 +518,7 @@ class PaymentController {
             // Permissions
             const hasSuperAccess = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             const hasBranchAccess = (req.user.permissions?.includes('branch.read') || req.user.roles.includes('branch_manager'))
-                && req.user.home_branch_id === inv.users.home_branch_id;
+                && req.user.branch_ids.includes(inv.subscriptions.packages.branch_id);
             const isOwner = req.user.id === inv.user_id;
 
             if (!hasSuperAccess && !hasBranchAccess && !isOwner) {
@@ -596,7 +596,7 @@ class PaymentController {
 
             if (!req.user.roles.includes('super_admin')) {
                 where.invoices = {
-                    subscriptions: { packages: { branch_id: req.user.home_branch_id } }
+                    subscriptions: { packages: { branch_id: { in: req.user.branch_ids || [] } } }
                 };
                 // Payments linked to invoices -> subscription -> package -> branch
             } else if (branchId) {
@@ -670,7 +670,7 @@ class PaymentController {
             if (!req.user.roles.includes('super_admin')) {
                 // Filter by branch via invoice -> subscription -> package -> branch
                 where.invoices = {
-                    subscriptions: { packages: { branch_id: req.user.home_branch_id } }
+                    subscriptions: { packages: { branch_id: { in: req.user.branch_ids || [] } } }
                 };
             } else if (req.query.branchId) {
                 where.invoices = {
@@ -751,7 +751,7 @@ class PaymentController {
 
             // Permission check
             if (!req.user.roles.includes('super_admin') &&
-                req.user.home_branch_id !== branchId &&
+                !req.user.branch_ids.includes(branchId) &&
                 req.user.id !== invoice.user_id) {
                 throw new ForbiddenError('Access denied');
             }

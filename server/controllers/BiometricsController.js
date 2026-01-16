@@ -25,7 +25,12 @@ class BiometricsController {
 
             // Permission check
             const canAccessAll = req.user.permissions?.includes('data.access_all');
-            if (!req.user.roles.includes('super_admin') && !canAccessAll && req.user.home_branch_id !== device.branch_id) {
+            // Note: device.branch_id no longer exists, check via branch_devices
+            const deviceBranch = await prisma.branch_devices.findFirst({
+                where: { device_id: device.id },
+                select: { branch_id: true }
+            });
+            if (!req.user.roles.includes('super_admin') && !canAccessAll && deviceBranch && !req.user.branch_ids.includes(deviceBranch.branch_id)) {
                 // If device has no branch_id, only super admin access?
                 throw new ForbiddenError('Access denied');
             }
@@ -98,12 +103,18 @@ class BiometricsController {
 
             const where = {};
             if (!canAccessAll) {
-                where.branch_id = req.user.home_branch_id;
+                where.branch_devices = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             }
 
             const devices = await prisma.biometric_devices.findMany({
                 where,
-                orderBy: { created_at: 'desc' }
+                orderBy: { created_at: 'desc' },
+                include: {
+                    branch_devices: {
+                        where: { is_primary: true },
+                        take: 1
+                    }
+                }
             });
 
             return success(res, devices.map(dev => ({
@@ -111,7 +122,7 @@ class BiometricsController {
                 deviceName: dev.device_name,
                 deviceType: dev.device_type,
                 location: dev.location,
-                branchId: dev.branch_id,
+                branchId: dev.branch_devices?.[0]?.branch_id || null,
                 isActive: dev.is_active,
                 createdAt: dev.created_at,
                 serialNumber: dev.serial_number,
@@ -119,7 +130,6 @@ class BiometricsController {
                 backupIpAddress: dev.backup_ip_address,
                 port: dev.port,
                 direction: dev.direction,
-                username: dev.username,
                 username: dev.username,
                 password: dev.password
             })));
@@ -146,7 +156,7 @@ class BiometricsController {
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             if (!canAccessAll) {
-                targetBranchId = req.user.home_branch_id;
+                targetBranchId = req.user.branch_ids[0] || null;
             } else if (!branchId) {
                 throw new ValidationError('Branch ID is required for Admins with global access');
             }
@@ -167,13 +177,11 @@ class BiometricsController {
                         device_type: deviceType,
                         direction: direction || 'BOTH',
                         location: location,
-                        branch_id: parseInt(targetBranchId),
+                        // branch_id removed, using relation
                         is_active: true,
                         serial_number: serialNumber,
                         ip_address: ipAddress,
                         backup_ip_address: backupIpAddress,
-                        port: parseInt(port) || 4370,
-                        username: username,
                         port: parseInt(port) || 4370,
                         username: username,
                         password: password,
@@ -196,7 +204,6 @@ class BiometricsController {
                 deviceName: device.device_name,
                 deviceType: device.device_type,
                 location: device.location,
-                branchId: device.branch_id,
                 isActive: device.is_active,
                 createdAt: device.created_at,
                 serialNumber: device.serial_number
@@ -222,7 +229,8 @@ class BiometricsController {
             if (!existing) throw new NotFoundError('Device not found');
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
-            if (!canAccessAll && req.user.home_branch_id !== existing.branch_id) {
+            const deviceBranch = await prisma.branch_devices.findFirst({ where: { device_id: parseInt(id) } });
+            if (!canAccessAll && deviceBranch && req.user.home_branch_id !== deviceBranch.branch_id) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -233,19 +241,32 @@ class BiometricsController {
                     device_type: deviceType,
                     direction: direction || undefined,
                     location: location,
-                    branch_id: branchId ? parseInt(branchId) : undefined,
+                    // branch_id removed
                     serial_number: serialNumber,
                     ip_address: ipAddress,
                     backup_ip_address: backupIpAddress || undefined,
                     port: port ? parseInt(port) : undefined,
                     username: username,
                     password: password,
-                    username: username,
-                    password: password,
                     is_active: req.body.isActive === undefined ? undefined : Boolean(req.body.isActive),
                     updated_at: new Date()
                 }
             });
+
+            // Update Branch Relation if branchId provided
+            if (branchId) {
+                // For simplicity, assuming primary branch update. 
+                // Complex case: if we support multiple branches per device, this logic needs to be different.
+                // Assuming currently 1 primary branch per device in UI logic.
+                await prisma.branch_devices.deleteMany({ where: { device_id: parseInt(id) } });
+                await prisma.branch_devices.create({
+                    data: {
+                        branch_id: parseInt(branchId),
+                        device_id: parseInt(id),
+                        is_primary: true
+                    }
+                });
+            }
 
             return success(res, {
                 id: updatedDevice.id,
@@ -281,7 +302,12 @@ class BiometricsController {
             if (!device) throw new NotFoundError('Device not found');
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
-            if (!canAccessAll && req.user.home_branch_id !== device.branch_id) {
+            // Check device branch access via branch_devices
+            const deviceBranch = await prisma.branch_devices.findFirst({
+                where: { device_id: device.id },
+                select: { branch_id: true }
+            });
+            if (!canAccessAll && deviceBranch && !req.user.branch_ids.includes(deviceBranch.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -324,7 +350,11 @@ class BiometricsController {
             if (!user) throw new NotFoundError('User not found');
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
-            if (!canAccessAll && req.user.home_branch_id !== user.home_branch_id) {
+            // Check user branch access
+            const userBranchAccess = await prisma.user_branch_access.findFirst({
+                where: { user_id: user.id, branch_id: { in: req.user.branch_ids || [] } }
+            });
+            if (!canAccessAll && !userBranchAccess) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -368,7 +398,11 @@ class BiometricsController {
             if (!user) throw new NotFoundError('User not found');
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
-            if (!canAccessAll && req.user.home_branch_id !== user.home_branch_id) {
+            // Check user branch access
+            const userBranchAccess = await prisma.user_branch_access.findFirst({
+                where: { user_id: user.id, branch_id: { in: req.user.branch_ids || [] } }
+            });
+            if (!canAccessAll && !userBranchAccess) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -425,7 +459,7 @@ class BiometricsController {
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll) {
-                where.biometric_devices = { branch_id: req.user.home_branch_id };
+                where.biometric_devices = { branch_devices: { some: { branch_id: { in: req.user.branch_ids || [] } } } };
             } else if (branchId) {
                 where.biometric_devices = { branch_id: parseInt(branchId) };
             }
@@ -530,7 +564,7 @@ class BiometricsController {
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
             if (!canAccessAll) {
-                where.biometric_devices = { branch_id: req.user.home_branch_id };
+                where.biometric_devices = { branch_devices: { some: { branch_id: { in: req.user.branch_ids || [] } } } };
             } else if (branchId) {
                 where.biometric_devices = { branch_id: parseInt(branchId) };
             }
@@ -583,8 +617,32 @@ class BiometricsController {
             });
             if (sub) expiryTo = sub.end_date.toISOString().split('T')[0];
 
+            // Determine Biometric ID (Clean Alphanumeric)
+            let biometricId = user.biometric_id;
+
+            if (!biometricId) {
+                // Generate from existing codes by stripping non-alphanumeric
+                const rawCode = user.university_code || user.sponsor_employee_code || user.id.toString();
+                biometricId = rawCode.replace(/[^a-zA-Z0-9]/g, '');
+
+                // Ensure it's not empty?
+                if (!biometricId) biometricId = user.id.toString();
+
+                // Persist it
+                try {
+                    await prisma.users.update({
+                        where: { id: user.id },
+                        data: { biometric_id: biometricId }
+                    });
+                } catch (err) {
+                    console.error('Failed to save biometric_id:', err);
+                    // If unique constraint fails (rare/collision), fallback to original ID?
+                    // But for now proceed with calculated one.
+                }
+            }
+
             const soapUser = {
-                employeeCode: user.university_code || (user.sponsor_employee_code ? `${user.sponsor_employee_code}-${user.id}` : user.id.toString()),
+                employeeCode: biometricId,
                 name: `${user.first_name} ${user.last_name}`,
                 expiryFrom: new Date().toISOString().split('T')[0],
                 expiryTo: expiryTo,
@@ -611,10 +669,13 @@ class BiometricsController {
             for (const dev of devices) {
                 try {
                     // Resolve Group
-                    const group = await prisma.device_shift_groups.findFirst({
-                        where: { device_id: dev.id, shift_id: user.shift_id }
-                    });
-                    const resolvedGroupId = group ? group.group_id : 1;
+                    let resolvedGroupId = 1;
+                    if (user.shift_id) {
+                        const group = await prisma.device_shift_groups.findFirst({
+                            where: { device_id: dev.id, shift_id: user.shift_id }
+                        });
+                        if (group) resolvedGroupId = group.group_id;
+                    }
 
                     await prisma.device_membership.upsert({
                         where: { user_id_device_id: { user_id: user.id, device_id: dev.id } },
@@ -623,8 +684,8 @@ class BiometricsController {
                     });
 
                     const deviceSpecificUser = { ...soapUser, groupId: resolvedGroupId };
-                    const xml = SoapClient.createAddEmployeeBody(deviceSpecificUser, dev);
-                    const result = await SoapClient.sendRequest(dev.ip_address, dev.port, 'http://tempuri.org/AddEmployeeByCompanyShortName', xml, dev.backup_ip_address);
+                    const xml = SoapClient.createUpdateEmployeeExBody(deviceSpecificUser, dev);
+                    const result = await SoapClient.sendRequest(dev.ip_address, dev.port, 'http://tempuri.org/UpdateEmployeeEx', xml, dev.backup_ip_address);
                     results.push({ device: dev.device_name, success: true, msg: result.message, groupId: resolvedGroupId });
                 } catch (e) {
                     results.push({ device: dev.device_name, success: false, error: e.message });

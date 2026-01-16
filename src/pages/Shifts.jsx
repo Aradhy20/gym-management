@@ -2,13 +2,15 @@ import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import axios from "axios";
 import { toast } from "react-hot-toast";
-import { useAuth } from "../context/AuthContext"; // Assuming context exists
+import { useAuth } from "../context/AuthContext";
+import branchService from "../api/branchService";
 
 const Shifts = () => {
   const [shifts, setShifts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [branches, setBranches] = useState([]);
   const [formData, setFormData] = useState({
     name: "",
     startTime: "",
@@ -42,8 +44,20 @@ const Shifts = () => {
     }
   };
 
+  const fetchBranches = async () => {
+    try {
+      const res = await branchService.getAll();
+      if (res.success) {
+        setBranches(res.data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch branches");
+    }
+  };
+
   useEffect(() => {
     fetchShifts();
+    fetchBranches();
   }, []);
 
   const handleSubmit = async (e) => {
@@ -85,7 +99,27 @@ const Shifts = () => {
   };
 
   const handleEdit = (shift) => {
-    setFormData(shift);
+    // Helper to extract HH:mm from ISO string (2023-01-01T09:00:00.000Z -> 09:00)
+    const formatTime = (isoString) => {
+      if (!isoString) return "";
+      // If it's already HH:mm, return it
+      if (isoString.includes(":") && !isoString.includes("T"))
+        return isoString.substring(0, 5);
+      if (!isoString.includes("T")) return "";
+      return isoString.split("T")[1].substring(0, 5);
+    };
+
+    const startTimeFormatted = formatTime(shift.start_time);
+    const endTimeFormatted = formatTime(shift.end_time);
+
+    setFormData({
+      ...shift,
+      branchId: shift.branch_id,
+      startTime: startTimeFormatted,
+      endTime: endTimeFormatted,
+      start_time: startTimeFormatted, // Overwrite raw ISO with HH:mm
+      end_time: endTimeFormatted, // Overwrite raw ISO with HH:mm
+    });
     setIsEditing(true);
     setShowModal(true);
   };
@@ -255,6 +289,24 @@ const Shifts = () => {
                       }
                       required
                     />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label">Branch</label>
+                    <select
+                      className="form-select"
+                      value={formData.branchId}
+                      onChange={(e) =>
+                        setFormData({ ...formData, branchId: e.target.value })
+                      }
+                      required
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="row">
                     <div className="col-md-6 mb-3">

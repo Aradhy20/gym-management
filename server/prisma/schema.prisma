@@ -23,7 +23,6 @@ model attendance_logs {
 
 model biometric_devices {
   id                  Int                   @id @default(autoincrement())
-  branch_id           Int?
   device_name         String                @db.VarChar(100)
   device_type         String?               @db.VarChar(50)
   direction           device_direction?     @default(BOTH)
@@ -39,7 +38,6 @@ model biometric_devices {
   serial_number       String?               @db.VarChar(100)
   last_sync_time      DateTime?             @db.Timestamptz(6)
   attendance_logs     attendance_logs[]
-  gym_branches        gym_branches?         @relation(fields: [branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   branch_devices      branch_devices[]
   device_membership   device_membership[]
   device_shift_groups device_shift_groups[]
@@ -169,13 +167,11 @@ model gym_branches {
   priority           Int?                 @default(0)
   created_at         DateTime?            @default(now()) @db.Timestamptz(6)
   updated_at         DateTime?            @default(now()) @db.Timestamptz(6)
-  biometric_devices  biometric_devices[]
   branch_devices     branch_devices[]
   packages           packages[]
   shifts             shifts[]
   user_branch_access user_branch_access[]
   user_branches      user_branches[]
-  users              users[]
 }
 
 model invoices {
@@ -369,10 +365,10 @@ model users {
   first_name                                                               String                       @db.VarChar(50)
   last_name                                                                String?                      @db.VarChar(50)
   phone                                                                    String?                      @db.VarChar(20)
-  home_branch_id                                                           Int?
   member_type                                                              member_type?
   university_code                                                          String?                      @db.VarChar(50)
   sponsor_employee_code                                                    String?                      @db.VarChar(50)
+  biometric_id                                                             String?                      @unique @db.VarChar(50)
   relationship_type                                                        String?                      @db.VarChar(100)
   dob                                                                      DateTime?                    @db.Date
   gender                                                                   gender_type?
@@ -387,6 +383,7 @@ model users {
   is_active                                                                Boolean?                     @default(true)
   created_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
   updated_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
+
   shift_id                                                                 Int?
   attendance_logs                                                          attendance_logs[]
   device_membership                                                        device_membership[]
@@ -398,14 +395,12 @@ model users {
   member_workout_assignments_member_workout_assignments_user_idTousers     member_workout_assignments[] @relation("member_workout_assignments_user_idTousers")
   subscriptions                                                            subscriptions[]
   user_branch_access                                                       user_branch_access[]
-  user_branches_user_branches_assigned_byTousers                           user_branches[]              @relation("user_branches_assigned_byTousers")
-  user_branches_user_branches_user_idTousers                               user_branches[]              @relation("user_branches_user_idTousers")
+  user_branches_assigned_by                                                user_branches[]              @relation("user_branches_assigned_byTousers")
+  user_branches                                                            user_branches[]              @relation("user_branches_user_idTousers")
   user_roles                                                               user_roles[]
-  gym_branches                                                             gym_branches?                @relation(fields: [home_branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   shifts                                                                   shifts?                      @relation(fields: [shift_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   workout_plans                                                            workout_plans[]
 
-  @@index([home_branch_id], map: "idx_users_branch")
   @@index([email], map: "idx_users_email")
   @@index([member_type], map: "idx_users_member_type")
 }

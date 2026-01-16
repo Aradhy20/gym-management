@@ -20,11 +20,10 @@ class SoapClient {
 </soap:Envelope>`;
 
     const makeRequest = async (targetIp) => {
-      let baseUrl = targetIp;
-      if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
-        baseUrl = `http://${baseUrl}`;
-      }
-      const url = `${baseUrl}:${port || 80}/iclock/WebAPIService.asmx`;
+      // Sanitize IP: Remove protocol and trailing slashes
+      let cleanIp = targetIp.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+      const url = `http://${cleanIp}:${port || 80}/iclock/webservice.asmx`;
 
       console.log(`[SOAP] Sending to ${url} | Action: ${action}`);
       return axios.post(url, xml, {
@@ -60,10 +59,26 @@ class SoapClient {
         }
       }
 
-      status = 'success';
-      responseData = JSON.stringify(response.data);
+      // Check if response is HTML (Login page interception)
+      if (typeof response.data === 'string' && (response.data.trim().startsWith('<!DOCTYPE html') || response.data.trim().startsWith('<html'))) {
+        throw new Error(`Device returned HTML Login Page instead of SOAP XML. Check Device IP/Auth configuration. (Endpoint: ${usedIp})`);
+      }
 
-      const result = await parseStringPromise(response.data);
+      status = 'success';
+      // Sanitize response: Escape ampersands that aren't already part of an entity
+      const cleanXml = response.data.replace(/&(?!(amp;|lt;|gt;|quot;|apos;|#\d+;))/g, "&amp;");
+
+      responseData = cleanXml; // Store clean XML in logs if needed, or origin? Storing origin might be better for debug, but clean for parsing.
+      // Let's store the raw response in logs for truth, but use clean for parsing.
+      // Actually, responseData used for logging below uses raw JSON stringify of response usually? 
+      // The original code was: responseData = JSON.stringify(response.data);
+      // But response.data is string. 
+      // Let's keep responseData as the raw string for debug logging.
+      responseData = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+
+      console.log('[DEBUG] Raw SOAP Response:', responseData);
+
+      const result = await parseStringPromise(cleanXml);
 
       // Extract Serial Number from XML Body
       const serialMatch = body.match(/<SerialNumber>(.*?)<\/SerialNumber>/);
@@ -91,6 +106,10 @@ class SoapClient {
       responseData = error.response ? JSON.stringify(error.response.data) : error.message;
 
       console.error(`[SOAP ERROR] All attempts failed. Last error: ${error.message}`);
+      // Also log the actual response data if available to see parsing errors
+      if (error.response && error.response.data) {
+        console.error(`[SOAP ERROR RESPONSE]`, error.response.data);
+      }
 
       // Extract Serial Number
       const serialMatch = body.match(/<SerialNumber>(.*?)<\/SerialNumber>/);
@@ -114,59 +133,58 @@ class SoapClient {
     }
   }
 
-  static createSetUserInfoBody(user, device) {
-    return `<SetUserInfo xmlns="http://tempuri.org/">
-      <ArgComKey>${process.env.BIOMETRIC_API_KEY || 0}</ArgComKey>
-      <ArgID>${user.employeeCode}</ArgID>
-      <ArgName>${user.name}</ArgName>
-      <ArgPassword></ArgPassword>
-      <ArgPrivilege>0</ArgPrivilege>
-      <ArgEnabled>true</ArgEnabled>
-      <ArgCardNo>${user.cardNumber || ''}</ArgCardNo>
-    </SetUserInfo>`;
+  static escapeXml(unsafe) {
+    if (unsafe === null || unsafe === undefined) return '';
+    return unsafe.toString()
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
   }
 
-  static createAddEmployeeBody(user, device) {
-    const commandId = Math.floor(Date.now() / 1000);
+  static createUpdateEmployeeExBody(user, device) {
+    // EmployeeCode should already be sanitized (alphanumeric only) via biometric_id
+    const safeCode = this.escapeXml(user.employeeCode);
 
-    return `<AddEmployeeByCompanyShortName xmlns="http://tempuri.org/">
-      <APIKey>${process.env.BIOMETRIC_API_KEY || ''}</APIKey>
-      <EmployeeCode>${user.employeeCode}</EmployeeCode>
-      <EmployeeName>${user.name}</EmployeeName>
-      <CardNumber>${user.cardNumber || ''}</CardNumber>
-      <GroupId>${user.groupId || 1}</GroupId>
-      <CompanyCode>WOWDASH</CompanyCode> 
-      <SerialNumber>${device.serial_number}</SerialNumber>
-      <UserName>${device.username || 'admin'}</UserName>
-      <UserPassword>${device.password || ''}</UserPassword>
-      <CommandId>${commandId}</CommandId>
-    </AddEmployeeByCompanyShortName>`;
+    // Build XML parts
+    let xml = `<UpdateEmployeeEx xmlns="http://tempuri.org/">
+      <UserName>${this.escapeXml(device.username || 'admin')}</UserName>
+      <Password>${this.escapeXml(device.password || '')}</Password>
+      <EmployeeCode>${safeCode}</EmployeeCode>
+      <EmployeeName>${this.escapeXml(user.name)}</EmployeeName>
+      <EmployeeLocation>${this.escapeXml(user.location || 'WEB-01')}</EmployeeLocation>
+      <EmployeeRole>${this.escapeXml(user.role || 'Member')}</EmployeeRole>
+      <EmployeeVerificationType>${this.escapeXml(user.verificationType || '1,2,3,4')}</EmployeeVerificationType>
+      <EmployeeExpiryFrom>${this.escapeXml(user.expiryFrom ? user.expiryFrom + 'T00:00:00' : '')}</EmployeeExpiryFrom>
+      <EmployeeExpiryTo>${this.escapeXml(user.expiryTo ? user.expiryTo + 'T23:59:59' : '')}</EmployeeExpiryTo>
+      <EmployeeCardNumber>${this.escapeXml(user.cardNumber || safeCode)}</EmployeeCardNumber>
+      <GroupId>${this.escapeXml(user.groupId || 1)}</GroupId>
+      <EmployeePhoto>${this.escapeXml(user.photoBase64 || '')}</EmployeePhoto>`;
+
+    xml += `</UpdateEmployeeEx>`;
+
+    return xml;
   }
 
   static createBlockUnblockBody(user, device, block) {
-    const commandId = Math.floor(Date.now() / 1000);
-
-    return `<BlockUnblockUser xmlns="http://tempuri.org/">
-      <APIKey>${process.env.BIOMETRIC_API_KEY || ''}</APIKey>
-      <EmployeeCode>${user.employeeCode}</EmployeeCode>
-      <EmployeeName>${user.name}</EmployeeName>
-      <SerialNumber>${device.serial_number || device.device_name}</SerialNumber>
-      <IsBlock>${block}</IsBlock>
-      <UserName>${device.username || 'admin'}</UserName>
-      <UserPassword>${device.password || ''}</UserPassword>
-      <CommandId>${commandId}</CommandId>
-    </BlockUnblockUser>`;
+    return `<DeviceCommand_BlockUnBlockUser xmlns="http://tempuri.org/">
+      <UserName>${this.escapeXml(device.username || 'admin')}</UserName>
+      <Password>${this.escapeXml(device.password || '')}</Password>
+      <DeviceSerialNumber>${this.escapeXml(device.serial_number || device.device_name)}</DeviceSerialNumber>
+      <EmployeeCode>${this.escapeXml(user.employeeCode)}</EmployeeCode>
+      <BlockUser>${this.escapeXml(block)}</BlockUser>
+    </DeviceCommand_BlockUnBlockUser>`;
   }
 
-  static createGetTransactionsLogBody(fromDate, toDate, device) {
-    return `<GetTransactionsLog xmlns="http://tempuri.org/">
-      <FromDateTime>${fromDate}</FromDateTime>
-      <ToDateTime>${toDate}</ToDateTime>
-      <SerialNumber>${device.serial_number || device.device_name}</SerialNumber>
-      <UserName>${device.username || 'admin'}</UserName>
-      <UserPassword>${device.password || ''}</UserPassword>
-      <strDataList></strDataList>
-    </GetTransactionsLog>`;
+  static createGetDeviceLogsBody(fromDate, toDate, device) {
+    return `<DeviceCommand_GetDeviceLogs xmlns="http://tempuri.org/">
+      <UserName>${this.escapeXml(device.username || 'admin')}</UserName>
+      <Password>${this.escapeXml(device.password || '')}</Password>
+      <DeviceSerialNumber>${this.escapeXml(device.serial_number || device.device_name)}</DeviceSerialNumber>
+      <varFromDate>${this.escapeXml(fromDate)}</varFromDate>
+      <varToDate>${this.escapeXml(toDate)}</varToDate>
+    </DeviceCommand_GetDeviceLogs>`;
   }
 }
 

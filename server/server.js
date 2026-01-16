@@ -121,6 +121,10 @@ app.use('/api', paymentRoutes);
 const SubscriptionEnforcementService = require('./services/SubscriptionEnforcementService');
 SubscriptionEnforcementService.init();
 
+// Initialize User Sync Service (Nightly Job)
+const { startUserSyncCron } = require('./cron/userSyncJob');
+startUserSyncCron();
+
 // Initialize Attendance Polling (Every 5 Minutes)
 const cron = require('node-cron');
 const AttendanceService = require('./services/AttendanceService');
@@ -132,6 +136,10 @@ cron.schedule('*/5 * * * *', async () => {
         console.error('[Cron] Attendance sync failed:', e);
     }
 });
+
+// Initialize Shift Enforcement Job (Every 15 Minutes)
+const ShiftEnforcementJob = require('./cron/ShiftEnforcementJob');
+ShiftEnforcementJob.init();
 
 // 404 handler
 app.use((req, res) => {

@@ -38,8 +38,7 @@ const authMiddleware = async (req, res, next) => {
                             }
                         }
                     }
-                },
-                gym_branches: true
+                }
             }
         });
 
@@ -59,6 +58,20 @@ const authMiddleware = async (req, res, next) => {
         // Extract roles array
         const roles = (user.user_roles || []).map(ur => ur.roles?.name).filter(Boolean);
 
+        // Fetch user's branch access
+        const branchAccess = await prisma.user_branch_access.findMany({
+            where: { user_id: user.id },
+            select: { branch_id: true }
+        });
+        const branchIds = branchAccess.map(b => b.branch_id);
+
+        // Get primary branch (first from user_branches for backward compatibility)
+        const primaryBranch = await prisma.user_branches.findFirst({
+            where: { user_id: user.id },
+            select: { branch_id: true },
+            orderBy: { assigned_at: 'asc' }
+        });
+
         // Attach user info to request
         req.user = {
             id: user.id,
@@ -66,8 +79,10 @@ const authMiddleware = async (req, res, next) => {
             roles: roles, // New array
             role: roles[0], // Backward compatibility (optional, better to use roles)
             role_id: null, // Removed
-            home_branch_id: user.home_branch_id,
             permissions: [...new Set(permissions)],
+            // Branch access (for backward compatibility)
+            home_branch_id: primaryBranch?.branch_id || (branchIds.length > 0 ? branchIds[0] : null),
+            branch_ids: branchIds // All accessible branches
         };
 
         next();

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "react-toastify";
+import axios from "axios";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Dropdown } from "react-bootstrap";
@@ -17,6 +18,7 @@ const SubscriptionList = () => {
   const [members, setMembers] = useState([]);
   const [packages, setPackages] = useState([]);
   const [branches, setBranches] = useState([]);
+  const [shifts, setShifts] = useState([]);
   const [loading, setLoading] = useState(true);
   // Removed local error/success state in favor of toasts
 
@@ -46,6 +48,7 @@ const SubscriptionList = () => {
     branchId: "",
     memberId: "",
     packageId: "",
+    shiftId: "",
     startDate: new Date().toISOString().split("T")[0],
     paymentMethod: "cash",
     discountAmount: 0,
@@ -114,15 +117,21 @@ const SubscriptionList = () => {
 
   const fetchModalData = async (branchId) => {
     try {
-      const [membersRes, packagesRes] = await Promise.all([
+      const [membersRes, packagesRes, shiftsRes] = await Promise.all([
         memberService.getAll({ limit: 100, branchId, isActive: "true" }),
         packageService.getAll({ limit: 100, branchId }),
+        axios.get(`http://localhost:5000/api/shifts?branchId=${branchId}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        }),
       ]);
 
       if (membersRes.success) setMembers(membersRes.data || []);
       if (packagesRes.success) {
         // Filter active packages for that branch
         setPackages(packagesRes.data || []);
+      }
+      if (shiftsRes.data.success) {
+        setShifts(shiftsRes.data.data || []);
       }
     } catch (err) {
       console.error("Failed to fetch modal data:", err);
@@ -312,6 +321,7 @@ const SubscriptionList = () => {
         : "",
       memberId: "",
       packageId: "",
+      shiftId: "",
       startDate: new Date().toISOString().split("T")[0],
       paymentMethod: "cash",
       discountAmount: 0,
@@ -728,6 +738,7 @@ const SubscriptionList = () => {
                           branchId: e.target.value,
                           memberId: "", // Reset dependent fields
                           packageId: "",
+                          shiftId: "",
                         })
                       }
                       required
@@ -760,6 +771,44 @@ const SubscriptionList = () => {
                           {member.firstName} {member.lastName} - {member.email}
                         </option>
                       ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label">Shift *</label>
+                    <select
+                      className="form-select"
+                      value={assignForm.shiftId}
+                      onChange={(e) =>
+                        setAssignForm({
+                          ...assignForm,
+                          shiftId: e.target.value,
+                        })
+                      }
+                      required
+                      disabled={!assignForm.branchId}
+                    >
+                      <option value="">Select Shift</option>
+                      {shifts.map((shift) => {
+                        const formatTime = (isoString) => {
+                          if (!isoString) return "";
+                          const date = new Date(isoString);
+                          const hours = String(date.getUTCHours()).padStart(
+                            2,
+                            "0"
+                          );
+                          const minutes = String(date.getUTCMinutes()).padStart(
+                            2,
+                            "0"
+                          );
+                          return `${hours}:${minutes}`;
+                        };
+                        return (
+                          <option key={shift.id} value={shift.id}>
+                            {shift.name} ({formatTime(shift.start_time)} -{" "}
+                            {formatTime(shift.end_time)})
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                   <div className="mb-3">

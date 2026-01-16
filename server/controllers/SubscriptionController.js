@@ -21,7 +21,7 @@ class SubscriptionController {
 
             const skip = (page - 1) * limit;
 
-            console.log('DEBUG SubscriptionController: user:', req.user.id, 'roles:', req.user.roles, 'branch:', req.user.home_branch_id);
+            console.log('DEBUG SubscriptionController: user:', req.user.id, 'roles:', req.user.roles, 'branches:', req.user.branch_ids);
 
             // Build where clause
             const where = {};
@@ -31,7 +31,7 @@ class SubscriptionController {
                 where.user_id = req.user.id;
             } else {
                 if (!req.user.roles.includes('super_admin')) {
-                    where.packages = { branch_id: req.user.home_branch_id };
+                    where.packages = { branch_id: { in: req.user.branch_ids || [] } };
                 } else if (branchId) {
                     where.packages = { branch_id: parseInt(branchId) };
                 }
@@ -145,7 +145,7 @@ class SubscriptionController {
 
             // Check permission
             const isOwner = req.user.id === sub.user_id;
-            const isBranchManager = !req.user.roles.includes('super_admin') && req.user.home_branch_id === sub.packages.branch_id;
+            const isBranchManager = !req.user.roles.includes('super_admin') && req.user.branch_ids.includes(sub.packages.branch_id);
 
             if (!req.user.roles.includes('super_admin') && !isBranchManager && !isOwner) {
                 throw new ForbiddenError('Access denied');
@@ -224,7 +224,7 @@ class SubscriptionController {
             // Check permission for branch
             if (!req.user.roles.includes('super_admin')) {
                 const hasAccess = (
-                    req.user.home_branch_id === pkg.branch_id ||
+                    req.user.branch_ids.includes(pkg.branch_id) ||
                     (req.user.user_branch_access && req.user.user_branch_access.some(a => a.branch_id === pkg.branch_id))
                 );
 
@@ -235,14 +235,19 @@ class SubscriptionController {
 
             // Check member
             const member = await prisma.users.findFirst({
-                where: { id: parseInt(memberId), user_roles: { some: { roles: { name: 'member' } } } }
+                where: { id: parseInt(memberId), user_roles: { some: { roles: { name: 'member' } } } },
+                include: { user_branches: true }
             });
 
             if (!member) {
                 throw new ValidationError('Member not found');
             }
 
-            if (member.home_branch_id !== pkg.branch_id) {
+            // Check if member belongs to the package's branch (Home Branch check)
+            // member.user_branches should contain the home branch assignment
+            const memberHomeBranch = member.user_branches[0]?.branch_id;
+
+            if (!memberHomeBranch || memberHomeBranch !== pkg.branch_id) {
                 throw new ValidationError('Member and package must be from the same branch');
             }
 
@@ -293,6 +298,14 @@ class SubscriptionController {
                 const start = startDate ? new Date(startDate) : new Date();
                 const end = new Date(start);
                 end.setDate(end.getDate() + pkg.duration_days);
+
+                // Update User's Shift if provided
+                if (req.body.shiftId) {
+                    await tx.users.update({
+                        where: { id: parseInt(memberId) },
+                        data: { shift_id: parseInt(req.body.shiftId) }
+                    });
+                }
 
                 // Create Subscription
                 const subscription = await tx.subscriptions.create({
@@ -443,7 +456,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -498,7 +511,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -656,7 +669,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
@@ -761,6 +774,43 @@ class SubscriptionController {
 
             const { newSubscription, invoice } = result;
 
+            // Auto-biometric hook (Renew)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const user = await prisma.users.findUnique({ where: { id: sub.user_id } });
+
+                if (user) {
+                    const userCode = user.university_code || user.id.toString();
+                    const devices = await prisma.biometric_devices.findMany({
+                        where: {
+                            is_active: true,
+                            branch_devices: { some: { branch_id: sub.packages.branch_id } }
+                        },
+                        include: { branch_devices: { where: { branch_id: sub.packages.branch_id } } }
+                    });
+
+                    for (const dev of devices) {
+                        const associatedBranchId = dev.branch_devices[0]?.branch_id;
+                        SubscriptionEnforcementService.enqueue({
+                            type: 'sync',
+                            userId: user.id,
+                            userCode: userCode,
+                            deviceId: dev.id,
+                            branchId: associatedBranchId
+                        });
+                        SubscriptionEnforcementService.enqueue({
+                            type: 'unblock',
+                            userId: user.id,
+                            userCode: userCode,
+                            deviceId: dev.id,
+                            branchId: associatedBranchId
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (renew):', e);
+            }
+
             return success(res, {
                 id: newSubscription.id,
                 memberId: newSubscription.user_id,
@@ -778,7 +828,46 @@ class SubscriptionController {
                 }
             }, 'Subscription renewed successfully', 201);
 
-            // Hook: Trigger Biometric Sync (Access Extended) - (omitted logic duplication, similar to unfreeze/create)
+
+            // Auto-biometric hook (Renew)
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const user = await prisma.users.findUnique({ where: { id: sub.user_id } });
+
+                if (user) {
+                    const userCode = user.university_code || user.id.toString();
+                    const devices = await prisma.biometric_devices.findMany({
+                        where: {
+                            is_active: true,
+                            branch_devices: { some: { branch_id: sub.packages.branch_id } }
+                        },
+                        include: { branch_devices: { where: { branch_id: sub.packages.branch_id } } }
+                    });
+
+                    for (const dev of devices) {
+                        const associatedBranchId = dev.branch_devices[0]?.branch_id;
+                        SubscriptionEnforcementService.enqueue({
+                            type: 'sync',
+                            userId: user.id,
+                            userCode: userCode,
+                            deviceId: dev.id,
+                            branchId: associatedBranchId
+                        });
+                        SubscriptionEnforcementService.enqueue({
+                            type: 'unblock',
+                            userId: user.id,
+                            userCode: userCode,
+                            deviceId: dev.id,
+                            branchId: associatedBranchId
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (renew):', e);
+            }
+
+
+
 
         } catch (err) {
             if (err instanceof NotFoundError || err instanceof ForbiddenError) {
@@ -806,7 +895,7 @@ class SubscriptionController {
                 throw new NotFoundError('Subscription not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== sub.packages.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 

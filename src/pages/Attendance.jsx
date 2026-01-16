@@ -8,7 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import Pagination from "../components/Pagination";
 
 const Attendance = () => {
-  const { user, hasRole } = useAuth();
+  const { user, can } = useAuth();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -38,7 +38,7 @@ const Attendance = () => {
     packageId: "",
   });
 
-  const isSuperAdmin = hasRole("super_admin");
+  const canAccessAll = can("data.access_all"); // Replaces isSuperAdmin
 
   useEffect(() => {
     fetchDependencies();
@@ -51,7 +51,7 @@ const Attendance = () => {
 
   const fetchDependencies = async () => {
     try {
-      if (isSuperAdmin) {
+      if (canAccessAll) {
         const res = await branchService.getAll({ limit: 100 });
         if (res.success) setBranches(res.data);
       }
@@ -121,7 +121,7 @@ const Attendance = () => {
     <div className="dashboard-main-body">
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
         <h6 className="fw-semibold mb-0">Attendance</h6>
-        {(isSuperAdmin || user?.role === "branch_manager") && (
+        {(canAccessAll || user?.role === "branch_manager") && (
           <button
             onClick={handleSync}
             disabled={syncing}
@@ -196,7 +196,7 @@ const Attendance = () => {
                 onChange={handleFilterChange}
               />
             </div>
-            {isSuperAdmin && (
+            {canAccessAll && (
               <div className="col-md-3">
                 <label className="form-label">Branch</label>
                 <select

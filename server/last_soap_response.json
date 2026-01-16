@@ -9,16 +9,13 @@
       },
       "soap:Body": [
         {
-          "BlockUnblockUserResponse": [
+          "DeviceCommand_BlockUnBlockUserResponse": [
             {
               "$": {
                 "xmlns": "http://tempuri.org/"
               },
-              "BlockUnblockUserResult": [
-                "success"
-              ],
-              "CommandId": [
-                "1297066"
+              "DeviceCommand_BlockUnBlockUserResult": [
+                ""
               ]
             }
           ]

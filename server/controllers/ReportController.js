@@ -22,7 +22,7 @@ class ReportController {
 
             // Build Filter
             const where = { user_roles: { some: { roles: { name: 'member' } } } };
-            if (branchId && branchId !== 'all') where.home_branch_id = parseInt(branchId);
+            if (branchId && branchId !== 'all') where.user_branch_access = { some: { branch_id: parseInt(branchId) } };
             if (memberType && memberType !== 'all') where.member_type = memberType;
             if (status && status !== 'all') {
                 where.is_active = status === 'active';
@@ -31,7 +31,7 @@ class ReportController {
             // Fetch Data
             const users = await prisma.users.findMany({
                 where,
-                include: { gym_branches: true, shifts: true },
+                include: { shifts: true },
                 orderBy: { id: 'asc' }
             });
 
@@ -121,7 +121,7 @@ class ReportController {
             // Filter by branch via invoices->users
             if (branchId && branchId !== 'all') {
                 paymentWhere.invoices = {
-                    users: { home_branch_id: parseInt(branchId) }
+                    users: { user_branch_access: { some: { branch_id: parseInt(branchId) } } }
                 };
             }
 
@@ -130,7 +130,7 @@ class ReportController {
                 include: {
                     invoices: {
                         include: {
-                            users: { include: { gym_branches: true } },
+                            users: true,
                             subscriptions: { include: { packages: true } }
                         }
                     }
@@ -205,11 +205,11 @@ class ReportController {
                 is_active: false,
                 updated_at: { gte: start, lte: end }
             };
-            if (branchId && branchId !== 'all') where.home_branch_id = parseInt(branchId);
+            if (branchId && branchId !== 'all') where.user_branch_access = { some: { branch_id: parseInt(branchId) } };
 
             const inactiveUsers = await prisma.users.findMany({
                 where,
-                include: { gym_branches: true },
+                select: { id: true, first_name: true, last_name: true, email: true, phone: true },
                 orderBy: { updated_at: 'desc' }
             });
 
@@ -273,14 +273,14 @@ class ReportController {
                 users: { is_active: true }
             };
             if (branchId && branchId !== 'all') {
-                subWhere.users.home_branch_id = parseInt(branchId);
+                subWhere.users.user_branch_access = { some: { branch_id: parseInt(branchId) } };
             }
 
             const subscriptions = await prisma.subscriptions.findMany({
                 where: subWhere,
                 include: {
                     packages: true,
-                    users: { include: { gym_branches: true } }
+                    users: true
                 },
                 orderBy: { end_date: 'asc' }
             });
@@ -357,13 +357,13 @@ class ReportController {
                 punch_time: { gte: start, lte: end }
             };
             if (branchId && branchId !== 'all') {
-                where.users = { home_branch_id: parseInt(branchId) };
+                where.users = { user_branch_access: { some: { branch_id: parseInt(branchId) } } };
             }
 
             const logs = await prisma.attendance_logs.findMany({
                 where,
                 include: {
-                    users: { include: { gym_branches: true } }
+                    users: true
                 },
                 orderBy: { punch_time: 'asc' }
             });

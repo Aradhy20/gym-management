@@ -7,4 +7,8 @@ const { protectWithAppToken } = require('../middleware/appAuth');
 // GET /api/integrations/search-user?code=...&type=student|employee
 router.get('/search-user', protectWithAppToken, IntegrationController.searchUser);
 
+// Search user list (dropdown)
+// GET /api/integrations/search-list?type=student|employee&query=...
+router.get('/search-list', protectWithAppToken, IntegrationController.searchUserList);
+
 module.exports = router;

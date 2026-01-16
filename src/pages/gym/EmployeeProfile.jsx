@@ -11,7 +11,7 @@ import ImageCropperModal from "../../components/ImageCropperModal";
 const EmployeeProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [employee, setEmployee] = useState(null);
   const [branches, setBranches] = useState([]); // Available branches
   const [loading, setLoading] = useState(true);
@@ -361,8 +361,8 @@ const EmployeeProfile = () => {
           <div className="card-header border-bottom bg-base py-16 px-24 d-flex align-items-center justify-content-between">
             <h6 className="text-lg mb-0">Employee Details</h6>
             <div className="d-flex gap-2">
-              {/* Only Allow Status Change & Edit if Super Admin */}
-              {user.role === "super_admin" && (
+              {/* Only Allow Status Change & Edit if has permission */}
+              {can("employee.update") && (
                 <>
                   <button
                     className={`btn btn-sm ${

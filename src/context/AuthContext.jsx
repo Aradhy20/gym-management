@@ -119,14 +119,8 @@ export const AuthProvider = ({ children }) => {
     hasRole: (role) => user?.roles?.includes(role) || user?.role === role, // Backward compat
     hasAnyRole: (roles) =>
       roles.some((role) => user?.roles?.includes(role) || user?.role === role),
-    hasPerm: (perm) =>
-      user?.permissions?.includes(perm) ||
-      user?.roles?.includes("super_admin") ||
-      user?.role === "super_admin",
-    can: (action) =>
-      user?.permissions?.includes(action) ||
-      user?.roles?.includes("super_admin") ||
-      user?.role === "super_admin",
+    hasPerm: (perm) => user?.permissions?.includes(perm),
+    can: (action) => user?.permissions?.includes(action),
     isAdmin:
       user?.roles?.includes("super_admin") || user?.role === "super_admin",
   };

@@ -20,18 +20,27 @@ class ShiftController {
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             if (!canAccessAll) {
-                targetBranchId = req.user.home_branch_id;
+                targetBranchId = (req.user.branch_ids || [])[0] || null;
             } else if (!branchId) {
                 throw new ValidationError('Branch ID is required');
+            }
+
+            // Parse timestamps for @db.Time
+            const startDateTime = new Date(`1970-01-01T${startTime}:00Z`);
+            const endDateTime = new Date(`1970-01-01T${endTime}:00Z`);
+
+            // Validate dates
+            if (isNaN(startDateTime.getTime()) || isNaN(endDateTime.getTime())) {
+                throw new ValidationError('Invalid time format. Use HH:mm');
             }
 
             const shift = await prisma.shifts.create({
                 data: {
                     name,
-                    start_time: startTime,
-                    end_time: endTime,
+                    start_time: startDateTime,
+                    end_time: endDateTime,
                     description,
-                    branch_id: parseInt(targetBranchId),
+                    branch_id: targetBranchId ? parseInt(targetBranchId) : null,
                     status: true
                 }
             });
@@ -58,7 +67,7 @@ class ShiftController {
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
 
             if (!canAccessAll) {
-                where.branch_id = req.user.home_branch_id;
+                where.branch_id = { in: req.user.branch_ids || [] };
             } else if (branchId) {
                 where.branch_id = parseInt(branchId);
             }
@@ -94,19 +103,17 @@ class ShiftController {
             if (!shiftCheck) throw new NotFoundError('Shift not found');
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
-            if (!canAccessAll && shiftCheck.branch_id !== req.user.home_branch_id) {
+            if (!canAccessAll && !(req.user.branch_ids || []).includes(shiftCheck.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 
+            const data = { name, description, status };
+            if (startTime) data.start_time = new Date(`1970-01-01T${startTime}:00Z`);
+            if (endTime) data.end_time = new Date(`1970-01-01T${endTime}:00Z`);
+
             const shift = await prisma.shifts.update({
                 where: { id: shiftId },
-                data: {
-                    name,
-                    start_time: startTime,
-                    end_time: endTime,
-                    description,
-                    status
-                }
+                data
             });
 
             return success(res, shift, 'Shift updated successfully');
@@ -137,7 +144,7 @@ class ShiftController {
             if (!shiftCheck) throw new NotFoundError('Shift not found');
 
             const canAccessAll = req.user.permissions?.includes('data.access_all') || req.user.roles.includes('super_admin');
-            if (!canAccessAll && shiftCheck.branch_id !== req.user.home_branch_id) {
+            if (!canAccessAll && !(req.user.branch_ids || []).includes(shiftCheck.branch_id)) {
                 throw new ForbiddenError('Access denied');
             }
 

@@ -299,19 +299,41 @@ class MemberController {
 
 
             // Handle Multi-Branch Logic
-            let branchIds = req.body.branchIds || [];
-            if (!branchIds.length && req.body.homeBranchId) {
-                branchIds = [req.body.homeBranchId];
-            } else if (!branchIds.length) {
-                // Try getting from logged in user if not super admin
-                if (!req.user.roles.includes('super_admin')) {
-                    branchIds = [req.user.home_branch_id];
+            // homeBranchId is required for Home Branch (user_branches)
+            // branchIds array is required for Access Branches (user_branch_access)
+            let rawBranchIds = req.body.branchIds;
+            if (typeof rawBranchIds === 'string') {
+                try {
+                    rawBranchIds = JSON.parse(rawBranchIds);
+                } catch (e) {
+                    rawBranchIds = [];
+                }
+            }
+            if (!Array.isArray(rawBranchIds)) rawBranchIds = [];
+
+            let homeBranchId = req.body.homeBranchId ? parseInt(req.body.homeBranchId) : null;
+
+            // Backward compatibility: If no homeBranchId but have branches, use first one
+            if (!homeBranchId && rawBranchIds.length > 0) {
+                homeBranchId = parseInt(rawBranchIds[0]);
+            }
+            // Try getting from logged in user if not super admin (and nothing sent)
+            if (!homeBranchId && !rawBranchIds.length && !req.user.roles.includes('super_admin')) {
+                const userBranches = req.user.branch_ids || [];
+                if (userBranches.length > 0) {
+                    homeBranchId = userBranches[0];
+                    rawBranchIds = userBranches;
                 }
             }
 
-            if (!branchIds.length) {
-                throw new ValidationError('At least one branch must be selected');
+            if (!homeBranchId) {
+                throw new ValidationError('Home Branch is required');
             }
+
+            // Ensure Home Branch is in Access List
+            const finalAccessBranchIds = new Set(rawBranchIds.map(id => parseInt(id)));
+            finalAccessBranchIds.add(homeBranchId);
+            const branchIds = Array.from(finalAccessBranchIds); // Array of numbers
 
             // Permission Check: Ensure creator has access to allow assigning these branches
             if (!req.user.roles.includes('super_admin')) {
@@ -321,16 +343,14 @@ class MemberController {
                 });
 
                 const allowedSet = new Set(userBranches.map(r => r.branch_id));
-                if (req.user.home_branch_id) allowedSet.add(req.user.home_branch_id);
+                // Add all user's branches to allowed set (often from token)
+                (req.user.branch_ids || []).forEach(bid => allowedSet.add(bid));
 
-                const invalid = branchIds.some(bid => !allowedSet.has(parseInt(bid)));
+                const invalid = branchIds.some(bid => !allowedSet.has(bid));
                 if (invalid) {
                     throw new ValidationError('You cannot assign members to branches you do not have access to');
                 }
             }
-
-            // Use the first selected branch as the "Home Branch"
-            const homeBranchId = parseInt(branchIds[0]);
 
             // Create member with transaction to handle branches
             const member = await prisma.$transaction(async (tx) => {
@@ -348,7 +368,6 @@ class MemberController {
                         university_code: universityCode || employeeCode || null,
                         sponsor_employee_code: sponsorEmployeeCode || null,
                         relationship_type: relationshipType || null,
-                        home_branch_id: homeBranchId,
                         dob: dob ? new Date(dob) : null,
                         gender: gender || null,
                         address: address || null,
@@ -372,9 +391,10 @@ class MemberController {
                 }
 
                 // Add to user_branch_access
+                // Add to user_branch_access
                 const branchAccessData = branchIds.map(bid => ({
                     user_id: newUser.id,
-                    branch_id: parseInt(bid)
+                    branch_id: bid
                 }));
 
                 if (branchAccessData.length > 0) {
@@ -382,6 +402,29 @@ class MemberController {
                         data: branchAccessData,
                         skipDuplicates: true
                     });
+
+                    // Set Home Branch
+                    const finalHomeBranchId = homeBranchId || branchIds[0];
+                    await tx.user_branches.create({
+                        data: {
+                            user_id: newUser.id,
+                            branch_id: finalHomeBranchId,
+                            assigned_by: req.user.id
+                        }
+                    });
+                }
+
+                // Auto-generate numeric ID for Bio-metric (if not provided)
+                if (!universityCode && !employeeCode) {
+                    // Format: 4 + 5-digit padded user ID (e.g., id 10 -> 400010)
+                    const paddedId = String(newUser.id).padStart(5, '0');
+                    const bioMetricId = `4${paddedId}`;
+
+                    await tx.users.update({
+                        where: { id: newUser.id },
+                        data: { university_code: bioMetricId }
+                    });
+                    newUser.university_code = bioMetricId; // Update local object
                 }
 
                 return newUser;
@@ -429,14 +472,32 @@ class MemberController {
             const { page = 1, limit = 10, search = '', memberType = '', branchId = '', gender = '', isActive = '' } = req.query;
             const skip = (page - 1) * limit;
 
-            // Build where clause
-            const where = { user_roles: { some: { roles: { name: 'member' } } } };
+            // Build where clause - Allow members AND super_admins (so the list isn't empty initially)
+            const where = {
+                user_roles: {
+                    some: {
+                        roles: {
+                            name: { in: ['member', 'super_admin'] }
+                        }
+                    }
+                }
+            };
 
-            // Multi-gym logic
+            // Multi-gym logic - use user_branch_access for filtering
             if (!req.user.roles.includes('super_admin')) {
-                where.home_branch_id = req.user.home_branch_id;
+                // Non-admin: filter by user's accessible branches
+                where.user_branch_access = {
+                    some: {
+                        branch_id: { in: req.user.branch_ids || [] }
+                    }
+                };
             } else if (branchId) {
-                where.home_branch_id = parseInt(branchId);
+                // Admin with specific branch filter
+                where.user_branch_access = {
+                    some: {
+                        branch_id: parseInt(branchId)
+                    }
+                };
             }
 
             // Search filter
@@ -464,7 +525,11 @@ class MemberController {
                     take: parseInt(limit),
                     orderBy: { created_at: 'desc' },
                     include: {
-                        gym_branches: { select: { name: true } }
+                        user_branches: {
+                            include: {
+                                gym_branches: { select: { name: true } }
+                            }
+                        }
                     }
                 }),
                 prisma.users.count({ where })
@@ -480,13 +545,12 @@ class MemberController {
                 universityCode: m.university_code,
                 sponsorEmployeeCode: m.sponsor_employee_code,
                 relationshipType: m.relationship_type,
-                homeBranchId: m.home_branch_id,
-                branchName: m.gym_branches?.name,
                 dob: m.dob,
                 gender: m.gender,
                 bloodGroup: m.blood_group,
                 isActive: m.is_active,
                 profilePhotoUrl: m.profile_photo_url?.replace('/api/uploads', '/uploads'),
+                branchName: m.user_branches?.[0]?.gym_branches?.name,
                 createdAt: m.created_at,
             })), {
                 page: parseInt(page),
@@ -515,7 +579,16 @@ class MemberController {
                     user_roles: { some: { roles: { name: 'member' } } }
                 },
                 include: {
-                    gym_branches: { select: { name: true } }
+                    user_branches: {
+                        include: {
+                            gym_branches: { select: { id: true, name: true } }
+                        }
+                    },
+                    user_branch_access: {
+                        include: {
+                            gym_branches: { select: { id: true, name: true } }
+                        }
+                    }
                 }
             });
 
@@ -538,9 +611,9 @@ class MemberController {
                     select: { branch_id: true }
                 });
                 const reqAllowed = new Set(reqBranches.map(r => r.branch_id));
-                if (req.user.home_branch_id) reqAllowed.add(req.user.home_branch_id);
+                (req.user.branch_ids || []).forEach(bid => reqAllowed.add(bid));
 
-                const hasAccess = memberBranchIds.some(bid => reqAllowed.has(bid)) || reqAllowed.has(member.home_branch_id);
+                const hasAccess = memberBranchIds.some(bid => reqAllowed.has(bid));
 
                 if (!hasAccess) {
                     throw new NotFoundError('Member not found or access denied');
@@ -557,8 +630,20 @@ class MemberController {
                 universityCode: member.university_code,
                 sponsorEmployeeCode: member.sponsor_employee_code,
                 relationshipType: member.relationship_type,
-                homeBranchId: member.home_branch_id,
-                branchName: member.gym_branches?.name,
+                homeBranchId: member.user_branches?.[0]?.branch_id || null,
+                homeBranch: member.user_branches?.[0]?.gym_branches ? {
+                    id: member.user_branches[0].gym_branches.id,
+                    name: member.user_branches[0].gym_branches.name
+                } : null,
+                // Flatten access branches
+                accessBranches: member.user_branch_access?.map(uba => ({
+                    id: uba.gym_branches.id,
+                    name: uba.gym_branches.name
+                })) || [],
+                // Backward compatibility / convenience
+                branchName: member.user_branches?.[0]?.gym_branches?.name || 'N/A',
+                branchIds: member.user_branch_access?.map(uba => uba.gym_branches.id) || [],
+
                 dob: member.dob,
                 gender: member.gender,
                 address: member.address,
@@ -624,7 +709,8 @@ class MemberController {
 
             // Check existence
             const currentMember = await prisma.users.findFirst({
-                where: { id: memberId, user_roles: { some: { roles: { name: 'member' } } } }
+                where: { id: memberId, user_roles: { some: { roles: { name: 'member' } } } },
+                include: { user_branches: true }
             });
 
             if (!currentMember) {
@@ -644,9 +730,10 @@ class MemberController {
                     select: { branch_id: true }
                 });
                 const reqAllowed = new Set(reqBranches.map(r => r.branch_id));
-                if (req.user.home_branch_id) reqAllowed.add(req.user.home_branch_id);
+                (req.user.branch_ids || []).forEach(bid => reqAllowed.add(bid));
 
-                const hasAccess = memberBranchIds.some(bid => reqAllowed.has(bid)) || reqAllowed.has(currentMember.home_branch_id);
+                const currentHomeBranchId = currentMember.user_branches?.[0]?.branch_id;
+                const hasAccess = memberBranchIds.some(bid => reqAllowed.has(bid)) || (currentHomeBranchId && reqAllowed.has(currentHomeBranchId));
                 if (!hasAccess) {
                     throw new NotFoundError('Member not found or access denied');
                 }
@@ -676,50 +763,82 @@ class MemberController {
 
             // Transaction
             const member = await prisma.$transaction(async (tx) => {
-                // If branchIds provided, update access
-                if (branchIds && Array.isArray(branchIds)) {
-                    let finalBranchIds = [];
+                // If specific branch update requested
+                const homeBranchIdStr = req.body.homeBranchId;
+                const branchIdsRaw = req.body.branchIds; // can be undefined if not updating branches
 
+                // Determine if we need to update branches
+                // If homeBranchIdStr OR branchIdsRaw is present, we update logic.
+                if (homeBranchIdStr !== undefined || branchIdsRaw !== undefined) {
+                    let newHomeBranchId = homeBranchIdStr ? parseInt(homeBranchIdStr) : undefined;
+                    let newAccessBranchIds = [];
+
+                    // Parse access branches
+                    if (branchIdsRaw) {
+                        let raw = branchIdsRaw;
+                        if (typeof raw === 'string') {
+                            try { raw = JSON.parse(raw); } catch (e) { raw = []; }
+                        }
+                        if (Array.isArray(raw)) newAccessBranchIds = raw.map(x => parseInt(x));
+                    }
+
+                    // If branchIdsRaw === undefined, we keep existing access but ensure new home is added/validated.
+                    // If branchIdsRaw IS sent, we replace access.
+
+                    if (branchIdsRaw === undefined) {
+                        // Keep existing access
+                        const currentAccess = await tx.user_branch_access.findMany({ where: { user_id: memberId } });
+                        newAccessBranchIds = currentAccess.map(r => r.branch_id);
+                    }
+
+                    if (homeBranchIdStr === undefined && newHomeBranchId === undefined) {
+                        // Keep existing home
+                        const currentHomeRel = await tx.user_branches.findFirst({ where: { user_id: memberId } });
+                        newHomeBranchId = currentHomeRel?.branch_id;
+                    }
+
+                    // Validation
+                    if (!newHomeBranchId) {
+                        // Fallback to first access?
+                        if (newAccessBranchIds.length > 0) newHomeBranchId = newAccessBranchIds[0];
+                    }
+
+                    if (!newHomeBranchId) throw new ValidationError('Home Branch is required');
+
+                    // Ensure Home in Access
+                    const finalAccessSet = new Set(newAccessBranchIds);
+                    finalAccessSet.add(newHomeBranchId);
+                    const finalBranchIds = Array.from(finalAccessSet);
+
+                    // Permission Check for NEW branches
                     if (!req.user.roles.includes('super_admin')) {
-                        // Get current branches
-                        const currentBranches = await tx.user_branch_access.findMany({
-                            where: { user_id: memberId },
-                            select: { branch_id: true }
-                        });
-                        const currentIds = currentBranches.map(r => r.branch_id);
+                        const reqBranches = await tx.user_branch_access.findMany({ where: { user_id: req.user.id } });
+                        const allowed = new Set(reqBranches.map(r => r.branch_id));
+                        (req.user.branch_ids || []).forEach(bid => allowed.add(bid));
 
-                        // Get requester allowed branches
-                        const reqBranches = await tx.user_branch_access.findMany({
-                            where: { user_id: req.user.id },
-                            select: { branch_id: true }
-                        });
-                        const reqAllowed = new Set(reqBranches.map(r => r.branch_id));
-                        if (req.user.home_branch_id) reqAllowed.add(req.user.home_branch_id);
-
-                        const preserved = currentIds.filter(bid => !reqAllowed.has(bid));
-                        const requestedIncluded = branchIds.filter(bid => reqAllowed.has(parseInt(bid))).map(b => parseInt(b));
-
-                        finalBranchIds = [...new Set([...preserved, ...requestedIncluded])];
-                    } else {
-                        finalBranchIds = branchIds.map(b => parseInt(b));
+                        const invalid = finalBranchIds.some(bid => !allowed.has(bid));
+                        if (invalid) {
+                            throw new ValidationError('You cannot assign members to branches you do not have access to');
+                        }
                     }
 
-                    if (finalBranchIds.length === 0) {
-                        throw new ValidationError('Member must belong to at least one branch');
-                    }
-
-                    const newHomeBranchId = finalBranchIds[0];
-                    updates.home_branch_id = newHomeBranchId;
-
-                    // Update user_branch_access
+                    // Update DB
+                    // Update Access
                     await tx.user_branch_access.deleteMany({ where: { user_id: memberId } });
+                    await tx.user_branch_access.createMany({
+                        data: finalBranchIds.map(bid => ({ user_id: memberId, branch_id: bid })),
+                        skipDuplicates: true
+                    });
 
-                    if (finalBranchIds.length > 0) {
-                        await tx.user_branch_access.createMany({
-                            data: finalBranchIds.map(bid => ({ user_id: memberId, branch_id: bid })),
-                            skipDuplicates: true
-                        });
-                    }
+                    // Update Home
+                    await tx.user_branches.deleteMany({ where: { user_id: memberId } });
+                    await tx.user_branches.create({
+                        data: {
+                            user_id: memberId,
+                            branch_id: newHomeBranchId,
+                            assigned_by: req.user.id
+                        }
+                    });
                 }
 
                 // Check Uniqueness
@@ -756,7 +875,12 @@ class MemberController {
                         select: { branch_id: true }
                     });
                     const bIds = branchRes.map(r => r.branch_id);
-                    if (member.home_branch_id) bIds.push(member.home_branch_id);
+                    // member.home_branch_id is invalid, fetch from user_branches if needed, 
+                    // but user_branch_access should contain it anyway due to our logic.
+                    // If we want to be safe:
+                    const homeRes = await prisma.user_branches.findFirst({ where: { user_id: memberId } });
+                    if (homeRes) bIds.push(homeRes.branch_id);
+
                     const distinctBIds = [...new Set(bIds)]; // dedupe
 
                     if (distinctBIds.length > 0) {
@@ -822,7 +946,7 @@ class MemberController {
             // Check existence and permission
             const where = { id: memberId, user_roles: { some: { roles: { name: 'member' } } } };
             if (!req.user.roles.includes('super_admin')) {
-                where.home_branch_id = req.user.home_branch_id;
+                where.user_branch_access = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             }
 
             // Soft Delete

@@ -61,7 +61,7 @@ class AttendanceController {
             if (req.user.roles.includes('super_admin')) {
                 if (branchId) userWhere.home_branch_id = parseInt(branchId);
             } else if (req.user.roles.includes('branch_manager')) {
-                userWhere.home_branch_id = req.user.home_branch_id;
+                userWhere.user_branch_access = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             } else if (req.user.roles.includes('member')) {
                 userWhere.id = req.user.id;
             }
@@ -160,7 +160,7 @@ class AttendanceController {
             if (req.user.roles.includes('super_admin')) {
                 if (branchId) userWhere.home_branch_id = parseInt(branchId);
             } else if (req.user.roles.includes('branch_manager')) {
-                userWhere.home_branch_id = req.user.home_branch_id;
+                userWhere.user_branch_access = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             }
 
             if (Object.keys(userWhere).length > 0) {

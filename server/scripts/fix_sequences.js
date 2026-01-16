@@ -1,49 +1,46 @@
-const prisma = require('../config/prismaClient');
+const { PrismaClient } = require('@prisma/client');
+
+const prisma = new PrismaClient();
 
 async function fixSequences() {
-    console.log('STARTING SEQUENCE FIX...');
+    console.log('🔧 Fixing database sequences...');
 
-    const tables = [
-        'users',
-        'gym_branches',
-        'packages',
-        'subscriptions',
-        'invoices',
-        'payments',
-        'attendance_logs',
-        'biometric_devices',
-        'branch_devices',
-        'device_membership',
-        'device_shift_groups',
-        'device_sync_logs',
-        'diet_plan_details',
-        'diet_plans',
-        'exercise_library',
-        'food_library',
-        'member_diet_assignments',
-        'member_workout_assignments',
-        'permissions',
-        'roles',
-        'shifts',
-        'subscription_freezes',
-        'workout_plan_details',
-        'workout_plans'
-    ];
+    try {
+        const tables = [
+            'users',
+            'gym_branches',
+            'roles',
+            'permissions',
+            'biometric_devices',
+            'packages',
+            'subscriptions',
+            'invoices',
+            'payments',
+            'shifts',
+            'taxes',
+            'diet_plans',
+            'workout_plans',
+            'food_library',
+            'exercise_library'
+        ];
 
-    for (const table of tables) {
-        try {
-            await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('${table}', 'id'), coalesce(max(id)+1, 1), false) FROM "${table}";`);
-            console.log(`✅ Fixed sequence for table: ${table}`);
-        } catch (err) { // Ignore errors if table doesn't have an ID or sequence
-            console.log(`⚠️ Skipped/Error for table ${table}:`, err.message.split('\n')[0]);
+        for (const table of tables) {
+            try {
+                await prisma.$executeRawUnsafe(
+                    `SELECT setval(pg_get_serial_sequence('${table}', 'id'), COALESCE((SELECT MAX(id) FROM ${table}), 1))`
+                );
+                console.log(`✅ Fixed sequence for ${table}`);
+            } catch (err) {
+                console.log(`⚠️  Skipped ${table}: ${err.message}`);
+            }
         }
-    }
 
-    console.log('DONE.');
+        console.log('✅ All sequences fixed');
+    } catch (error) {
+        console.error('❌ Error:', error.message);
+    } finally {
+        await prisma.$disconnect();
+    }
 }
 
-fixSequences()
-    .catch(e => console.error(e))
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+fixSequences();

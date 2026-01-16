@@ -88,7 +88,7 @@ class BranchController {
             const branchId = parseInt(id);
 
             // Check permission
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== branchId) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(branchId)) {
                 throw new ForbiddenError('You can only view your own branch');
             }
 

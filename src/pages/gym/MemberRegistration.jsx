@@ -4,7 +4,7 @@ import memberService from "../../api/memberService";
 import branchService from "../../api/branchService";
 import integrationService from "../../api/integrationService";
 import apiClient from "../../api/apiClient";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import ImageCropperModal from "../../components/ImageCropperModal";
 
@@ -206,7 +206,7 @@ const countries = [
 
 const MemberRegistration = () => {
   const navigate = useNavigate();
-  const { user, hasRole } = useAuth();
+  const { user, can } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -264,7 +264,7 @@ const MemberRegistration = () => {
 
   React.useEffect(() => {
     if (user && branches.length > 0) {
-      if (hasRole("super_admin")) {
+      if (can("data.access_all")) {
         // Optionally set a default or leave empty
       } else {
         // For branch managers, pre-select their home branch (they can add others if available)
@@ -366,6 +366,99 @@ const MemberRegistration = () => {
 
   const [emailError, setEmailError] = useState("");
   const [phoneError, setPhoneError] = useState("");
+
+  const [searchResults, setSearchResults] = useState([]);
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  // Debounce helper
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      // Decide which field to search based on memberType
+      const query =
+        formData.memberType === "Student"
+          ? formData.universityCode
+          : formData.memberType === "Employee"
+          ? formData.employeeCode
+          : "";
+      const type = formData.memberType === "Student" ? "student" : "employee";
+
+      if (
+        query &&
+        query.length >= 3 &&
+        !isLocked &&
+        (formData.memberType === "Student" ||
+          formData.memberType === "Employee")
+      ) {
+        try {
+          const res = await apiClient.get(
+            `/integrations/search-list?type=${type}&query=${query}`
+          );
+          if (res.data.success) {
+            setSearchResults(res.data.data);
+            setShowDropdown(true);
+          }
+        } catch (e) {
+          console.error("Search list failed", e);
+        }
+      } else {
+        setSearchResults([]);
+        setShowDropdown(false);
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [
+    formData.universityCode,
+    formData.employeeCode,
+    formData.memberType,
+    isLocked,
+  ]);
+
+  const handleSelectUser = (user, typeField) => {
+    // Determine code
+    let code = "";
+    if (formData.memberType === "Student")
+      code = user.student_id || user.studentId || user.userCode;
+    if (formData.memberType === "Employee")
+      code = user.employee_id || user.employeeId || user.userCode;
+
+    // Update form
+    setFormData((prev) => ({ ...prev, [typeField]: code }));
+    setShowDropdown(false);
+
+    // Trigger full fetch
+    handleSearch(code, formData.memberType.toLowerCase());
+  };
+
+  const handleClear = () => {
+    setIsLocked(false);
+    setFormData((prev) => ({
+      ...prev,
+      firstName: "",
+      lastName: "",
+      email: "",
+      phone: "",
+      dob: "",
+      gender: "",
+      bloodGroup: "",
+      nationality: "",
+      // Student specific reset
+      universityCode: "",
+      programme: "",
+      batch: "",
+      currentYear: "",
+      admissionDate: "",
+      // Employee specific reset
+      employeeCode: "",
+      designation: "",
+      department: "",
+      dateOfJoining: "",
+      // Password auto-gen reset
+      password: "",
+    }));
+    setSearchResults([]);
+    setSuccess("");
+    setError("");
+  };
 
   const checkUserExistence = async (field, value) => {
     if (!value) return;
@@ -848,26 +941,34 @@ const MemberRegistration = () => {
               </div>
 
               {/* Branch Selection */}
+              {/* Home Branch Selection */}
               <div className="col-12 mt-3">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Assign Branches <span className="text-danger-600">*</span>
+                  Home Branch <span className="text-danger-600">*</span>
                   <span className="text-xs text-secondary-light ms-2">
-                    (Select multiple if needed)
+                    (Primary location)
                   </span>
                 </label>
                 <div className="d-flex flex-wrap gap-2">
                   {branches.map((branch) => {
-                    const isSelected = formData.branchIds?.includes(branch.id);
+                    const isSelected = formData.homeBranchId === branch.id;
                     return (
                       <button
-                        key={branch.id}
+                        key={`home-${branch.id}`}
                         type="button"
                         onClick={() => {
-                          const currentIds = formData.branchIds || [];
-                          const newIds = isSelected
-                            ? currentIds.filter((id) => id !== branch.id)
-                            : [...currentIds, branch.id];
-                          setFormData({ ...formData, branchIds: newIds });
+                          setFormData((prev) => {
+                            // If changing home branch, ensure it's also in access list
+                            const currentAccess = prev.branchIds || [];
+                            const newAccess = currentAccess.includes(branch.id)
+                              ? currentAccess
+                              : [...currentAccess, branch.id];
+                            return {
+                              ...prev,
+                              homeBranchId: branch.id,
+                              branchIds: newAccess,
+                            };
+                          });
                         }}
                         className={`btn btn-sm px-3 py-2 radius-8 fw-medium transition-2 border ${
                           isSelected
@@ -877,8 +978,57 @@ const MemberRegistration = () => {
                       >
                         {branch.name}
                         {isSelected && (
+                          <Icon icon="solar:home-bold" className="ms-2" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!formData.homeBranchId && (
+                  <p className="text-danger-600 text-xs mt-1">
+                    Please select a home branch
+                  </p>
+                )}
+              </div>
+
+              {/* Access Branches Selection */}
+              <div className="col-12 mt-3">
+                <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                  Access Branches
+                  <span className="text-xs text-secondary-light ms-2">
+                    (Includes Home Branch automatically)
+                  </span>
+                </label>
+                <div className="d-flex flex-wrap gap-2">
+                  {branches.map((branch) => {
+                    const isSelected = formData.branchIds?.includes(branch.id);
+                    const isHome = formData.homeBranchId === branch.id;
+                    return (
+                      <button
+                        key={`access-${branch.id}`}
+                        type="button"
+                        disabled={isHome} // Cannot remove home branch from access
+                        onClick={() => {
+                          const currentIds = formData.branchIds || [];
+                          const newIds = isSelected
+                            ? currentIds.filter((id) => id !== branch.id)
+                            : [...currentIds, branch.id];
+                          setFormData({ ...formData, branchIds: newIds });
+                        }}
+                        className={`btn btn-sm px-3 py-2 radius-8 fw-medium transition-2 border ${
+                          isSelected
+                            ? "btn-primary border-primary" // Keep it primary style even if disabled (home)
+                            : "btn-outline-light border-neutral-200 text-secondary-light hover-bg-neutral-50"
+                        } ${isHome ? "opacity-75 cursor-not-allowed" : ""}`}
+                      >
+                        {branch.name}
+                        {isSelected && (
                           <Icon
-                            icon="solar:check-circle-bold"
+                            icon={
+                              isHome
+                                ? "solar:home-bold"
+                                : "solar:check-circle-bold"
+                            }
                             className="ms-2"
                           />
                         )}
@@ -888,7 +1038,7 @@ const MemberRegistration = () => {
                 </div>
                 {(!formData.branchIds || formData.branchIds.length === 0) && (
                   <p className="text-danger-600 text-xs mt-1">
-                    Please select at least one branch
+                    At least one branch (Home) is required
                   </p>
                 )}
               </div>
@@ -905,28 +1055,75 @@ const MemberRegistration = () => {
                     <label className="form-label fw-semibold text-primary-light text-sm mb-8">
                       University Code <span className="text-danger-600">*</span>
                     </label>
-                    <input
-                      type="text"
-                      name="universityCode"
-                      className="form-control radius-8"
-                      placeholder="Enter university code"
-                      value={formData.universityCode}
-                      onChange={handleChange}
-                      required
-                      disabled={loading || isLocked}
-                    />
+                    <div className="position-relative">
+                      <input
+                        type="text"
+                        name="universityCode"
+                        className="form-control radius-8"
+                        placeholder="Enter university code"
+                        value={formData.universityCode}
+                        onChange={handleChange}
+                        required
+                        disabled={loading || isLocked}
+                        autoComplete="off"
+                      />
+                      {showDropdown &&
+                        formData.memberType === "Student" &&
+                        searchResults.length > 0 && (
+                          <ul
+                            className="dropdown-menu show w-100 position-absolute"
+                            style={{
+                              maxHeight: "200px",
+                              overflowY: "auto",
+                              top: "100%",
+                              zIndex: 1050,
+                            }}
+                          >
+                            {searchResults.map((user, idx) => (
+                              <li
+                                key={idx}
+                                className="dropdown-item cursor-pointer"
+                                onClick={() =>
+                                  handleSelectUser(user, "universityCode")
+                                }
+                              >
+                                <strong>
+                                  {user.first_name || user.firstName}{" "}
+                                  {user.last_name || user.lastName}
+                                </strong>{" "}
+                                -{" "}
+                                {user.student_id ||
+                                  user.studentId ||
+                                  user.userCode}{" "}
+                                ({user.phone || user.user?.phone})
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ marginBottom: "2px" }} // Align roughly
-                    disabled={searchLoading || !formData.universityCode}
-                    onClick={() =>
-                      handleSearch(formData.universityCode, "student")
-                    }
-                  >
-                    {searchLoading ? "Searching..." : "Search"}
-                  </button>
+                  {isLocked ? (
+                    <button
+                      type="button"
+                      className="btn btn-danger-600"
+                      style={{ marginBottom: "2px" }}
+                      onClick={handleClear}
+                    >
+                      Clear
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ marginBottom: "2px" }}
+                      disabled={searchLoading || !formData.universityCode}
+                      onClick={() =>
+                        handleSearch(formData.universityCode, "student")
+                      }
+                    >
+                      {searchLoading ? "Searching..." : "Search"}
+                    </button>
+                  )}
                 </div>
                 {/* Student Extra Details */}
                 <div className="col-md-6">
@@ -999,27 +1196,74 @@ const MemberRegistration = () => {
                     <label className="form-label fw-semibold text-primary-light text-sm mb-8">
                       Employee Code <span className="text-danger-600">*</span>
                     </label>
-                    <input
-                      type="text"
-                      name="employeeCode"
-                      className="form-control radius-8"
-                      value={formData.employeeCode}
-                      onChange={handleChange}
-                      required
-                      disabled={loading || isLocked}
-                    />
+                    <div className="position-relative">
+                      <input
+                        type="text"
+                        name="employeeCode"
+                        className="form-control radius-8"
+                        value={formData.employeeCode}
+                        onChange={handleChange}
+                        required
+                        disabled={loading || isLocked}
+                        autoComplete="off"
+                      />
+                      {showDropdown &&
+                        formData.memberType === "Employee" &&
+                        searchResults.length > 0 && (
+                          <ul
+                            className="dropdown-menu show w-100 position-absolute"
+                            style={{
+                              maxHeight: "200px",
+                              overflowY: "auto",
+                              top: "100%",
+                              zIndex: 1050,
+                            }}
+                          >
+                            {searchResults.map((user, idx) => (
+                              <li
+                                key={idx}
+                                className="dropdown-item cursor-pointer"
+                                onClick={() =>
+                                  handleSelectUser(user, "employeeCode")
+                                }
+                              >
+                                <strong>
+                                  {user.first_name || user.firstName}{" "}
+                                  {user.last_name || user.lastName}
+                                </strong>{" "}
+                                -{" "}
+                                {user.employee_id ||
+                                  user.employeeId ||
+                                  user.userCode}{" "}
+                                ({user.phone || user.user?.phone})
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ marginBottom: "2px" }}
-                    disabled={searchLoading || !formData.employeeCode}
-                    onClick={() =>
-                      handleSearch(formData.employeeCode, "employee")
-                    }
-                  >
-                    {searchLoading ? "Searching..." : "Search"}
-                  </button>
+                  {isLocked ? (
+                    <button
+                      type="button"
+                      className="btn btn-danger-600"
+                      style={{ marginBottom: "2px" }}
+                      onClick={handleClear}
+                    >
+                      Clear
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ marginBottom: "2px" }}
+                      disabled={searchLoading || !formData.employeeCode}
+                      onClick={() =>
+                        handleSearch(formData.employeeCode, "employee")
+                      }
+                    >
+                      {searchLoading ? "Searching..." : "Search"}
+                    </button>
+                  )}
                 </div>
                 {/* Employee Extra Details */}
                 <div className="col-md-6">

@@ -8,10 +8,11 @@ import { toast } from "react-toastify";
 import branchService from "../../api/branchService";
 import apiClient from "../../api/apiClient";
 import integrationService from "../../api/integrationService";
+import rbacService from "../../api/rbacService";
 
 const EmployeeList = () => {
   const navigate = useNavigate();
-  const { user, hasRole } = useAuth();
+  const { user, can } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -23,6 +24,7 @@ const EmployeeList = () => {
   // For Create Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [branches, setBranches] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [createForm, setCreateForm] = useState({
     firstName: "",
     lastName: "",
@@ -32,6 +34,16 @@ const EmployeeList = () => {
     role: "staff",
     homeBranchId: "",
     employeeCode: "", // Added for lookup
+    // Additional Fields
+    dateOfJoining: "",
+    designation: "",
+    department: "",
+    dob: "",
+    gender: "",
+    bloodGroup: "",
+    address: "",
+    religion: "",
+    nationality: "",
   });
   const [isLocked, setIsLocked] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -44,7 +56,8 @@ const EmployeeList = () => {
   useEffect(() => {
     if (showCreateModal) {
       fetchBranches();
-      if (!hasRole("super_admin") && user?.home_branch_id) {
+      fetchRoles();
+      if (!can("data.access_all") && user?.home_branch_id) {
         setCreateForm((prev) => ({
           ...prev,
           homeBranchId: user.home_branch_id,
@@ -76,6 +89,32 @@ const EmployeeList = () => {
       if (response.success) setBranches(response.data);
     } catch (err) {
       console.error("Failed to fetch branches");
+    }
+  };
+
+  const fetchRoles = async () => {
+    try {
+      const response = await rbacService.getRoles({ limit: 100 });
+      if (response.success) {
+        // The API returns data wrapped in a data property with pagination
+        // Structure: { success: true, data: { data: [roles], pagination: {} } }
+        let rolesList = response.data?.data || [];
+        if (!Array.isArray(rolesList) && Array.isArray(response.data)) {
+          rolesList = response.data;
+        }
+
+        // Filter out 'member' role as it's not for employees
+        rolesList = rolesList.filter((r) => r.name !== "member");
+
+        // Hide 'super_admin' role if current user is not a super_admin
+        if (!can("data.access_all")) {
+          rolesList = rolesList.filter((r) => r.name !== "super_admin");
+        }
+
+        setRoles(rolesList);
+      }
+    } catch (err) {
+      console.error("Failed to fetch roles", err);
     }
   };
 
@@ -137,6 +176,16 @@ const EmployeeList = () => {
           role: "staff",
           homeBranchId: "",
           employeeCode: "",
+          // Additional Fields
+          dateOfJoining: "",
+          designation: "",
+          department: "",
+          dob: "",
+          gender: "",
+          bloodGroup: "",
+          address: "",
+          religion: "",
+          nationality: "",
         });
         setIsLocked(false);
         setFile(null);
@@ -163,15 +212,17 @@ const EmployeeList = () => {
           ...prev,
           firstName: user.firstName || prev.firstName,
           lastName: user.lastName || prev.lastName,
-          email: user.email || prev.email,
+          email: user.email || user.user?.email || prev.email,
           phone: user.phone || user.user?.phone || prev.phone,
-          // Password usually not returned or needed if we rely on auth_user_id logic?
-          // But we still need password for local creation if we want them to login?
-          // Main App integration logic in backend (EmployeeController) creates them if not found.
-          // But here they ARE found.
-          // If found, backend uses auth_user_id. Password might be ignored?
-          // No, we still create a local user. we need a password.
-          // We can leave it blank and ask user to set it??? Or ask admin to set it?
+          dob: user.dob || prev.dob,
+          gender: user.gender || prev.gender,
+          designation: user.designation || prev.designation,
+          department: user.department || prev.department,
+          nationality: user.nationality || prev.nationality,
+          address: user.address || prev.address,
+          bloodGroup: user.bloodGroup || prev.bloodGroup,
+          dateOfJoining: user.dateOfJoining || prev.dateOfJoining,
+          password: "", // Backend handles auto-generation if empty and locked
         }));
         setIsLocked(true);
         toast.success("Employee details fetched");
@@ -238,6 +289,7 @@ const EmployeeList = () => {
                       <th>Email</th>
                       <th>Phone</th>
                       <th>Role</th>
+                      <th>Home Branch</th>
                       <th>Status</th>
                       <th>Created At</th>
                       <th className="text-end">Actions</th>
@@ -316,6 +368,7 @@ const EmployeeList = () => {
                               {emp.role}
                             </span>
                           </td>
+                          <td>{emp.branch_name || "N/A"}</td>
                           <td>
                             <span
                               className={`badge ${
@@ -441,6 +494,7 @@ const EmployeeList = () => {
                         onChange={handleInputChange}
                         onBlur={handleBlur}
                         required
+                        disabled={isLocked}
                       />
                       {emailError && (
                         <div className="invalid-feedback d-block">
@@ -459,6 +513,7 @@ const EmployeeList = () => {
                         value={createForm.phone}
                         onChange={handleInputChange}
                         onBlur={handleBlur}
+                        disabled={isLocked}
                       />
                       {phoneError && (
                         <div className="invalid-feedback d-block">
@@ -466,17 +521,20 @@ const EmployeeList = () => {
                         </div>
                       )}
                     </div>
-                    <div className="col-md-6">
-                      <label className="form-label">Password *</label>
-                      <input
-                        type="password"
-                        className="form-control"
-                        name="password"
-                        value={createForm.password}
-                        onChange={handleInputChange}
-                        required
-                      />
-                    </div>
+                    {!isLocked && (
+                      <div className="col-md-6">
+                        <label className="form-label">Password *</label>
+                        <input
+                          type="password"
+                          className="form-control"
+                          name="password"
+                          value={createForm.password}
+                          onChange={handleInputChange}
+                          required
+                          disabled={false}
+                        />
+                      </div>
+                    )}
                     <div className="col-md-6">
                       <label className="form-label">Role *</label>
                       <select
@@ -486,13 +544,15 @@ const EmployeeList = () => {
                         onChange={handleInputChange}
                         required
                       >
-                        <option value="staff">Staff</option>
-                        <option value="trainer">Trainer</option>
-                        <option value="branch_manager">Branch Manager</option>
-                        <option value="super_admin">Super Admin</option>
+                        <option value="">Select Role</option>
+                        {roles.map((role) => (
+                          <option key={role.id} value={role.name}>
+                            {role.display_name || role.name}
+                          </option>
+                        ))}
                       </select>
                     </div>
-                    {hasRole("super_admin") && (
+                    {can("data.access_all") && (
                       <div className="col-12">
                         <label className="form-label">Home Branch</label>
                         <select
@@ -510,6 +570,130 @@ const EmployeeList = () => {
                         </select>
                       </div>
                     )}
+                    {/* Additional Fields Row 1 */}
+                    <div className="col-md-6">
+                      <label className="form-label">Date of Joining</label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        name="dateOfJoining"
+                        value={createForm.dateOfJoining}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.dateOfJoining}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Designation</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="designation"
+                        placeholder="e.g. Trainer"
+                        value={createForm.designation}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.designation}
+                      />
+                    </div>
+
+                    {/* Additional Fields Row 2 */}
+                    <div className="col-md-6">
+                      <label className="form-label">Department</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="department"
+                        placeholder="e.g. Gym"
+                        value={createForm.department}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.department}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Date of Birth</label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        name="dob"
+                        value={createForm.dob}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.dob}
+                      />
+                    </div>
+
+                    {/* Additional Fields Row 3 */}
+                    <div className="col-md-6">
+                      <label className="form-label">Gender</label>
+                      <select
+                        className="form-select"
+                        name="gender"
+                        value={createForm.gender}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.gender}
+                      >
+                        <option value="">Select</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Blood Group</label>
+                      <select
+                        className="form-select"
+                        name="bloodGroup"
+                        value={createForm.bloodGroup}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.bloodGroup}
+                      >
+                        <option value="">Select</option>
+                        {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(
+                          (bg) => (
+                            <option key={bg} value={bg}>
+                              {bg}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
+
+                    {/* Additional Fields Row 4 */}
+                    <div className="col-md-6">
+                      <label className="form-label">Nationality</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="nationality"
+                        placeholder="e.g. Indian"
+                        value={createForm.nationality}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.nationality}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Religion</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="religion"
+                        placeholder="e.g. Hindu"
+                        value={createForm.religion}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.religion}
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label className="form-label">Address</label>
+                      <textarea
+                        className="form-control"
+                        name="address"
+                        rows="2"
+                        placeholder="Full Address"
+                        value={createForm.address}
+                        onChange={handleInputChange}
+                        disabled={isLocked && !!createForm.address}
+                      ></textarea>
+                    </div>
+
                     <div className="col-12">
                       <label className="form-label">Profile Photo</label>
                       <input

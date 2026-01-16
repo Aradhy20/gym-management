@@ -6,7 +6,7 @@ class ReportService {
      *Optimized to fetch related data in bulk where possible or use relation includes.
      */
     static async enrichUserData(users) {
-        // We assume 'users' already has 'gym_branches' included for home_branch_id
+        // Users' branches are accessed via user_branch_access join table
         // We need to fetch current active subscription for plan details.
 
         // Fetch active subscriptions for these users
@@ -79,7 +79,7 @@ class ReportService {
         };
 
         if (branchId) {
-            // Payments link to invoices -> users -> home_branch_id 
+            // Payments link to invoices -> users -> user_branch_access 
             // This is a bit complex in Prisma aggregate, might need raw query or include filter if possible
             // Prisma doesn't support deep filtering in aggregate easily.
             // We will fetch grouped by method and filter manually if performance allows, 
@@ -89,7 +89,7 @@ class ReportService {
             // Allow simplified approach: Filter by Invoice's user's branch
             where.invoices = {
                 users: {
-                    home_branch_id: parseInt(branchId)
+                    user_branch_access: { some: { branch_id: parseInt(branchId) } }
                 }
             };
         }

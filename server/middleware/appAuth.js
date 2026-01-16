@@ -64,8 +64,7 @@ async function protectWithAppToken(req, res, next) {
             }
           }
         }
-      },
-      gym_branches: true
+      }
     }
   });
 
@@ -85,6 +84,20 @@ async function protectWithAppToken(req, res, next) {
   // The relation from user_roles to roles table is named 'roles' in schema.prisma
   const roles = gymUser.user_roles.map(ur => ur.roles.name);
 
+  // Fetch user's branch access
+  const branchAccess = await prisma.user_branch_access.findMany({
+    where: { user_id: gymUser.id },
+    select: { branch_id: true }
+  });
+  const branchIds = branchAccess.map(b => b.branch_id);
+
+  // Get primary branch
+  const primaryBranch = await prisma.user_branches.findFirst({
+    where: { user_id: gymUser.id },
+    select: { branch_id: true },
+    orderBy: { assigned_at: 'asc' }
+  });
+
   req.user = {
     gymUserId: gymUser.id,
     authUserId,
@@ -92,10 +105,12 @@ async function protectWithAppToken(req, res, next) {
     phone: decoded.phone || gymUser.phone,
     roles: roles,
     role: roles[0] || null, // Backward compatibility
-    home_branch_id: gymUser.home_branch_id,
     permissions: buildPermissions(gymUser),
     first_name: gymUser.first_name,
     last_name: gymUser.last_name,
+    // Branch access
+    home_branch_id: primaryBranch?.branch_id || (branchIds.length > 0 ? branchIds[0] : null),
+    branch_ids: branchIds
   };
 
   return next();

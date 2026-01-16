@@ -16,7 +16,7 @@ class PackageController {
 
             // Multi-gym logic: Filter by branch
             if (!req.user.roles.includes('super_admin')) {
-                where.branch_id = req.user.home_branch_id;
+                where.branch_id = { in: req.user.branch_ids || [] };
             } else if (branchId) {
                 where.branch_id = parseInt(branchId);
             }
@@ -87,7 +87,7 @@ class PackageController {
             }
 
             // Check permission
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== pkg.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(pkg.branch_id)) {
                 throw new ForbiddenError('You can only view packages from your branch');
             }
 
@@ -172,7 +172,7 @@ class PackageController {
             if (!req.user.roles.includes('super_admin')) {
                 // Check if targetBranchId matches home_branch_id OR is in user_branch_access
                 const hasAccess = (
-                    parseInt(targetBranchId) === req.user.home_branch_id ||
+                    req.user.branch_ids.includes(parseInt(targetBranchId)) ||
                     (req.user.user_branch_access && req.user.user_branch_access.some(a => a.branch_id === parseInt(targetBranchId)))
                 );
 
@@ -193,7 +193,7 @@ class PackageController {
                         }
                     });
 
-                    if (!accessCheck && parseInt(targetBranchId) !== req.user.home_branch_id) {
+                    if (!accessCheck && !req.user.branch_ids.includes(parseInt(targetBranchId))) {
                         throw new ForbiddenError('You do not have access to create packages for this branch');
                     }
                 }
@@ -257,7 +257,7 @@ class PackageController {
             }
 
             // Permission check
-            if (!req.user.roles.includes('super_admin') && pkgCheck.branch_id && req.user.home_branch_id !== pkgCheck.branch_id) {
+            if (!req.user.roles.includes('super_admin') && pkgCheck.branch_id && !req.user.branch_ids.includes(pkgCheck.branch_id)) {
                 throw new ForbiddenError('You can only update packages from your branch');
             }
 
@@ -270,7 +270,7 @@ class PackageController {
                 if (newBranchId !== pkgCheck.branch_id) {
                     if (!req.user.roles.includes('super_admin')) {
                         const hasAccess = (
-                            newBranchId === req.user.home_branch_id ||
+                            req.user.branch_ids.includes(newBranchId) ||
                             (req.user.user_branch_access && req.user.user_branch_access.some(a => a.branch_id === newBranchId))
                         );
 
@@ -279,7 +279,7 @@ class PackageController {
                             const accessCheck = await prisma.user_branch_access.findFirst({
                                 where: { user_id: req.user.id, branch_id: newBranchId }
                             });
-                            if (!accessCheck && newBranchId !== req.user.home_branch_id) {
+                            if (!accessCheck && !req.user.branch_ids.includes(newBranchId)) {
                                 throw new ForbiddenError('You do not have access to transfer packages to this branch');
                             }
                         }
@@ -343,7 +343,7 @@ class PackageController {
                 throw new NotFoundError('Package not found');
             }
 
-            if (!req.user.roles.includes('super_admin') && req.user.home_branch_id !== pkgCheck.branch_id) {
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(pkgCheck.branch_id)) {
                 throw new ForbiddenError('You can only delete packages from your branch');
             }
 

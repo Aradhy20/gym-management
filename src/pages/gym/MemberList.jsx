@@ -4,8 +4,10 @@ import { Icon } from "@iconify/react";
 import { toast } from "react-toastify";
 import memberService from "../../api/memberService";
 import branchService from "../../api/branchService";
+import { useAuth } from "../../context/AuthContext";
 
 const MemberList = () => {
+  const { can } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [members, setMembers] = useState([]);
@@ -186,16 +188,18 @@ const MemberList = () => {
             />
             <Icon icon="ion:search-outline" className="icon" />
           </div>
-          <Link
-            to="/members/register"
-            className="btn btn-primary text-sm btn-sm px-12 py-12 radius-8 d-flex align-items-center gap-2"
-          >
-            <Icon
-              icon="ic:baseline-plus"
-              className="icon text-xl line-height-1"
-            />
-            Add New Member
-          </Link>
+          {can("member.create") && (
+            <Link
+              to="/members/register"
+              className="btn btn-primary text-sm btn-sm px-12 py-12 radius-8 d-flex align-items-center gap-2"
+            >
+              <Icon
+                icon="ic:baseline-plus"
+                className="icon text-xl line-height-1"
+              />
+              Add New Member
+            </Link>
+          )}
         </div>
       </div>
 
@@ -262,7 +266,9 @@ const MemberList = () => {
                               width: "48px",
                               height: "48px",
                               borderRadius: "50%",
-                              backgroundColor: "#6366f1",
+                              backgroundColor: member.profilePhotoUrl
+                                ? "transparent"
+                                : "#6366f1",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",

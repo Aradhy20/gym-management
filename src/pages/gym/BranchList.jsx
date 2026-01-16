@@ -6,7 +6,7 @@ import BranchFormModal from "../../components/BranchFormModal";
 import { useAuth } from "../../context/AuthContext";
 
 const BranchList = () => {
-  const { user, hasRole } = useAuth();
+  const { user, can } = useAuth();
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -19,8 +19,8 @@ const BranchList = () => {
   const [showModal, setShowModal] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState(null);
 
-  // Check if user is super admin to allow edit/delete
-  const isSuperAdmin = hasRole("super_admin");
+  // Check permissions
+  const canManageBranches = can("data.access_all"); // Or specific branch.manage permission if available
 
   const fetchBranches = async () => {
     try {
@@ -127,7 +127,7 @@ const BranchList = () => {
               />
               <Icon icon="ion:search-outline" className="icon" />
             </div>
-            {isSuperAdmin && (
+            {canManageBranches && (
               <button
                 type="button"
                 className="btn btn-primary text-sm btn-sm px-12 py-12 radius-8 d-flex align-items-center gap-2"
@@ -160,7 +160,7 @@ const BranchList = () => {
                     <th scope="col">Manager</th>
                     <th scope="col">Contact</th>
                     <th scope="col">Status</th>
-                    {isSuperAdmin && (
+                    {canManageBranches && (
                       <th scope="col" className="text-center">
                         Action
                       </th>
@@ -214,7 +214,7 @@ const BranchList = () => {
                             </span>
                           )}
                         </td>
-                        {isSuperAdmin && (
+                        {canManageBranches && (
                           <td className="text-center">
                             <div className="d-flex align-items-center justify-content-center gap-2">
                               <button
@@ -239,7 +239,7 @@ const BranchList = () => {
                   ) : (
                     <tr>
                       <td
-                        colSpan={isSuperAdmin ? 6 : 5}
+                        colSpan={canManageBranches ? 6 : 5}
                         className="text-center py-4"
                       >
                         No branches found

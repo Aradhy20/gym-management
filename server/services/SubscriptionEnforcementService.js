@@ -70,29 +70,58 @@ class SubscriptionEnforcementService {
         let soapBody;
         let actionUrl;
 
-        if (type === 'sync') {
-            // Need full user details for Sync
-            const user = await prisma.users.findUnique({
-                where: { id: parseInt(userId) }
-            });
-            if (!user) return; // User gone?
+        // Fetch user details for ALL commands to ensure correct ID is used
+        // Fetch user details for ALL commands to ensure correct ID is used
+        const user = await prisma.users.findUnique({
+            where: { id: parseInt(userId) },
+            include: { user_roles: { include: { roles: true } } }
+        });
+        if (!user) return;
 
+        // Determine Biometric ID (Clean Alphanumeric)
+        // Determine Biometric ID (Strict Numeric: 4 + 5-digit padded user.id)
+        // This ensures compatibility with devices that only accept numbers.
+        let biometricId = user.biometric_id;
+
+        // Verify if existing biometricId is valid (numeric and starts with 4?)
+        // If not, or if null, generate the correct strict format.
+        // We defer to the generated one if the existing one looks like "TMU..."
+        const expectedId = `4${String(user.id).padStart(5, '0')}`;
+
+        if (!biometricId || isNaN(biometricId)) {
+            biometricId = expectedId;
+
+            try {
+                // Save it for future consistency
+                await prisma.users.update({
+                    where: { id: user.id },
+                    data: { biometric_id: biometricId }
+                });
+            } catch (err) {
+                console.error('[SubscriptionService] Failed to save biometric_id:', err.message);
+            }
+        }
+
+        if (type === 'sync') {
             // Resolve Group ID for this device
-            // Using findFirst as device_shift_groups might not have unique constraint on (device_id, shift_id) in schema, 
-            // but logic implies unique combination.
-            const group = await prisma.device_shift_groups.findFirst({
-                where: {
-                    device_id: device.id,
-                    shift_id: user.shift_id
-                }
-            });
-            const resolvedGroupId = group ? group.group_id : 1;
+            let resolvedGroupId = 1;
+            if (user.shift_id) {
+                const group = await prisma.device_shift_groups.findFirst({
+                    where: {
+                        device_id: device.id,
+                        shift_id: user.shift_id
+                    }
+                });
+                if (group) resolvedGroupId = group.group_id;
+            }
 
             // Dynamic Expiry Logic
-            let expiryTo = '2099-12-31';
-            // Note: user.id (Int) vs user.role (String)
-            // Original code: if (user.role === 'member')
-            if (user.role === 'member') {
+            let expiryTo = '2035-12-31';
+
+            // Allow if user has 'member' role
+            const isMember = user.user_roles.some(ur => ur.roles.name === 'member');
+
+            if (isMember) {
                 const sub = await prisma.subscriptions.findFirst({
                     where: {
                         user_id: user.id,
@@ -111,10 +140,14 @@ class SubscriptionEnforcementService {
             }
 
             const soapUser = {
-                employeeCode: user.university_code || (user.sponsor_employee_code ? `${user.sponsor_employee_code}-${user.id}` : user.id.toString()),
+                employeeCode: biometricId,
                 name: `${user.first_name} ${user.last_name}`,
+                location: 'WEB-01',
+                role: isMember ? 'Member' : 'Normal User',
+                verificationType: '1',
                 expiryFrom: new Date().toISOString().split('T')[0],
                 expiryTo: expiryTo,
+                cardNumber: biometricId,
                 groupId: resolvedGroupId,
                 photoBase64: user.profile_photo_url || ''
             };
@@ -141,14 +174,14 @@ class SubscriptionEnforcementService {
                 }
             });
 
-            // Use SetUserInfo for Sync (Ensures visibility)
-            actionUrl = 'http://tempuri.org/SetUserInfo';
-            soapBody = SoapClient.createSetUserInfoBody(soapUser, device);
+            // Use UpdateEmployeeEx for Sync
+            actionUrl = 'http://tempuri.org/UpdateEmployeeEx';
+            soapBody = SoapClient.createUpdateEmployeeExBody(soapUser, device);
 
         } else {
             // Block/Unblock Logic
-            const userObj = { employeeCode: userCode };
-            actionUrl = 'http://tempuri.org/BlockUnblockUser';
+            const userObj = { employeeCode: biometricId };
+            actionUrl = 'http://tempuri.org/DeviceCommand_BlockUnBlockUser';
 
             if (type === 'block') {
                 soapBody = SoapClient.createBlockUnblockBody(userObj, device, true);
@@ -195,16 +228,15 @@ class SubscriptionEnforcementService {
             try {
                 const body = result.data['soap:Envelope']['soap:Body'][0];
                 if (type === 'block' || type === 'unblock') {
-                    const inner = body['BlockUnblockUserResponse'];
+                    const inner = body['DeviceCommand_BlockUnBlockUserResponse'];
                     if (inner && inner[0]) {
-                        responseStatus = inner[0]['BlockUnblockUserResult'][0];
+                        responseStatus = inner[0]['DeviceCommand_BlockUnBlockUserResult'][0];
                     }
                 } else if (type === 'sync') {
-                    // Usually SetUserInfoResponse
-                    const inner = body['SetUserInfoResponse'];
+                    // UpdateEmployeeExResponse
+                    const inner = body['UpdateEmployeeExResponse'];
                     if (inner && inner[0]) {
-                        // Some devices return Boolean, some string
-                        responseStatus = inner[0]['SetUserInfoResult'] ? inner[0]['SetUserInfoResult'][0] : 'OK';
+                        responseStatus = inner[0]['UpdateEmployeeExResult'] ? inner[0]['UpdateEmployeeExResult'][0] : 'OK';
                     }
                 }
             } catch (err) {
@@ -255,7 +287,7 @@ class SubscriptionEnforcementService {
                 select: {
                     id: true,
                     university_code: true,
-                    home_branch_id: true
+
                 }
             });
 
@@ -269,7 +301,12 @@ class SubscriptionEnforcementService {
                     select: { branch_id: true }
                 });
                 const branchIds = accessBranches.map(a => a.branch_id);
-                if (user.home_branch_id) branchIds.push(user.home_branch_id);
+                // Get branch IDs from user_branch_access
+                const userBranches = await prisma.user_branch_access.findMany({
+                    where: { user_id: user.id },
+                    select: { branch_id: true }
+                });
+                branchIds.push(...userBranches.map(ub => ub.branch_id));
                 const distinctBranchIds = [...new Set(branchIds)];
 
                 if (distinctBranchIds.length === 0) continue;

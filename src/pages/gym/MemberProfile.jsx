@@ -10,7 +10,7 @@ import ImageCropperModal from "../../components/ImageCropperModal";
 const MemberProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [member, setMember] = useState(null);
   const [branches, setBranches] = useState([]); // Available branches
   const [loading, setLoading] = useState(true);
@@ -29,6 +29,7 @@ const MemberProfile = () => {
     phone: "",
     email: "",
     memberType: "",
+    homeBranchId: "",
     branchIds: [],
     dob: "",
     gender: "",
@@ -68,7 +69,8 @@ const MemberProfile = () => {
           phone: response.data.phone || "",
           email: response.data.email || "",
           memberType: response.data.memberType || "",
-          branchIds: response.data.branchIds || [], // Populate initial branches
+          homeBranchId: response.data.homeBranchId || "",
+          branchIds: response.data.branchIds || [], // This should now be Access Branches (including home usually)
           dob: response.data.dob
             ? new Date(response.data.dob).toISOString().split("T")[0]
             : "",
@@ -298,13 +300,17 @@ const MemberProfile = () => {
                   <span className="fw-medium">{member.phone || "N/A"}</span>
                 </div>
                 <div className="d-flex align-items-center justify-content-between mb-16">
-                  <span className="text-secondary-light">Branch:</span>
+                  <span className="text-secondary-light">Home Branch:</span>
                   <span className="fw-medium">
-                    {member.branchName ||
-                      (member.memberType === "super_admin" ||
-                      member.role === "super_admin"
-                        ? "All Branches (Global)"
-                        : "N/A")}
+                    {member.homeBranch?.name || member.branchName || "N/A"}
+                  </span>
+                </div>
+                <div className="d-flex align-items-center justify-content-between mb-16">
+                  <span className="text-secondary-light">Access Branches:</span>
+                  <span className="fw-medium">
+                    {member.accessBranches?.length > 0
+                      ? member.accessBranches.map((b) => b.name).join(", ")
+                      : member.branchName || "N/A"}
                   </span>
                 </div>
                 <div className="d-flex align-items-center justify-content-between">
@@ -325,7 +331,7 @@ const MemberProfile = () => {
           <div className="card-header border-bottom bg-base py-16 px-24 d-flex align-items-center justify-content-between">
             <h6 className="text-lg mb-0">Member Details</h6>
             <div className="d-flex gap-2">
-              {user?.permissions?.includes("profile.update") && (
+              {(can("member.update") || can("profile.update")) && (
                 <>
                   <button
                     className={`btn btn-sm ${
@@ -526,11 +532,76 @@ const MemberProfile = () => {
                     disabled={!editing}
                   />
                 </div>
-                {/* Branch Selection */}
+                {/* Home Branch Selection */}
                 <div className="col-12">
                   <label className="form-label">
-                    Assigned Branches
+                    Home Branch
                     {editing && <span className="text-danger-600">*</span>}
+                  </label>
+                  <div className="d-flex flex-wrap gap-2">
+                    {branches.length > 0 ? (
+                      branches.map((branch) => {
+                        // In View mode, only show the selected home branch
+                        if (!editing && formData.homeBranchId !== branch.id)
+                          return null;
+
+                        const isSelected = formData.homeBranchId === branch.id;
+                        return (
+                          <button
+                            key={`home-${branch.id}`}
+                            type="button"
+                            disabled={!editing}
+                            onClick={() => {
+                              if (!editing) return;
+                              setFormData((prev) => {
+                                // Add new home logic: ensure it is in branchIds
+                                const currentAccess = prev.branchIds || [];
+                                const newAccess = currentAccess.includes(
+                                  branch.id
+                                )
+                                  ? currentAccess
+                                  : [...currentAccess, branch.id];
+                                return {
+                                  ...prev,
+                                  homeBranchId: branch.id,
+                                  branchIds: newAccess,
+                                };
+                              });
+                            }}
+                            className={`btn btn-sm px-3 py-2 radius-8 fw-medium transition-2 border ${
+                              isSelected
+                                ? "btn-primary border-primary"
+                                : "btn-outline-light border-neutral-200 text-secondary-light"
+                            } ${
+                              !editing
+                                ? "opacity-100 cursor-default"
+                                : "opacity-100"
+                            }`}
+                          >
+                            {branch.name}
+                            {isSelected && (
+                              <Icon icon="solar:home-bold" className="ms-2" />
+                            )}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <span className="text-secondary-light text-sm">
+                        No branches available.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Access Branches Selection */}
+                <div className="col-12">
+                  <label className="form-label">
+                    Access Branches
+                    {editing && (
+                      <span className="text-secondary-light text-sm ms-2">
+                        (Includes Home Branch)
+                      </span>
+                    )}
                   </label>
                   <div className="d-flex flex-wrap gap-2">
                     {branches.length > 0 ? (
@@ -538,11 +609,16 @@ const MemberProfile = () => {
                         const isSelected = formData.branchIds?.includes(
                           branch.id
                         );
+                        const isHome = formData.homeBranchId === branch.id;
+
+                        // In View mode, show all selected
+                        if (!editing && !isSelected) return null;
+
                         return (
                           <button
-                            key={branch.id}
+                            key={`access-${branch.id}`}
                             type="button"
-                            disabled={!editing}
+                            disabled={!editing || isHome}
                             onClick={() => {
                               if (!editing) return;
                               const currentIds = formData.branchIds || [];
@@ -556,14 +632,20 @@ const MemberProfile = () => {
                             }}
                             className={`btn btn-sm px-3 py-2 radius-8 fw-medium transition-2 border ${
                               isSelected
-                                ? "btn-primary border-primary"
+                                ? "btn-primary border-primary" // Use primary style for selected
                                 : "btn-outline-light border-neutral-200 text-secondary-light"
-                            } ${!editing ? "opacity-75 cursor-default" : ""}`}
+                            } ${!editing ? "opacity-100 cursor-default" : ""} ${
+                              isHome ? "cursor-not-allowed opacity-75" : ""
+                            }`}
                           >
                             {branch.name}
                             {isSelected && (
                               <Icon
-                                icon="solar:check-circle-bold"
+                                icon={
+                                  isHome
+                                    ? "solar:home-bold"
+                                    : "solar:check-circle-bold"
+                                }
                                 className="ms-2"
                               />
                             )}

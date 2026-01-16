@@ -80,8 +80,8 @@ class AttendanceService {
             const toStr = new Date().toISOString().replace('T', ' ').split('.')[0]; // Now
 
             // Call SOAP API
-            const xmlBody = SoapClient.createGetTransactionsLogBody(fromStr, toStr, device);
-            const soapRes = await SoapClient.sendRequest(device.ip_address, device.port, 'http://tempuri.org/GetTransactionsLog', xmlBody);
+            const xmlBody = SoapClient.createGetDeviceLogsBody(fromStr, toStr, device);
+            const soapRes = await SoapClient.sendRequest(device.ip_address, device.port, 'http://tempuri.org/DeviceCommand_GetDeviceLogs', xmlBody);
 
             if (!soapRes.success) {
                 console.error(`Failed to sync logs from device ${device.device_name}: ${soapRes.error}`);
@@ -89,8 +89,8 @@ class AttendanceService {
             }
 
             // Parse Response
-            const responseBody = soapRes.data['soap:Envelope']['soap:Body'][0]['GetTransactionsLogResponse'][0];
-            const strDataList = responseBody['strDataList'] ? responseBody['strDataList'][0] : '';
+            const responseBody = soapRes.data['soap:Envelope']['soap:Body'][0]['DeviceCommand_GetDeviceLogsResponse'][0];
+            const strDataList = responseBody['DeviceCommand_GetDeviceLogsResult'] ? responseBody['DeviceCommand_GetDeviceLogsResult'][0] : '';
             // console.log('--- [DEBUG] Raw Device Data Start ---');
             // console.log(strDataList);
             // console.log('--- [DEBUG] Raw Device Data End ---');

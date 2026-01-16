@@ -10,7 +10,7 @@ class DashboardController {
         try {
             const hasMemberRole = req.user.roles.includes('member');
             const hasSuperAdminRole = req.user.roles.includes('super_admin');
-            const branchId = req.user.home_branch_id;
+            const branchId = req.user.branch_ids[0] || null;
             const now = new Date();
 
             // 1. Member Statistics

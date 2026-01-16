@@ -178,6 +178,13 @@ const menuData = [
 ];
 
 export default function SidebarMenu() {
+  const { user } = useAuth();
+
+  // Debug: Log user permissions
+  console.log("SidebarMenu - User:", user);
+  console.log("SidebarMenu - Permissions:", user?.permissions);
+  console.log("SidebarMenu - Roles:", user?.roles);
+
   return (
     <ul className="sidebar-menu" id="sidebar-menu">
       {menuData.map((node, index) => {

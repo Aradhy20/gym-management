@@ -118,8 +118,7 @@ class AuthController {
                 }
               }
             }
-          },
-          gym_branches: true
+          }
         }
       });
 
@@ -147,8 +146,6 @@ class AuthController {
         firstName: user.first_name,
         lastName: user.last_name,
         roles: roles,
-        homeBranchId: user.home_branch_id,
-        branchName: user.gym_branches?.name || null,
         memberType: user.member_type,
         permissions: [...new Set(permissions)], // Unique permissions
         profilePhotoUrl: user.profile_photo_url,
@@ -174,8 +171,7 @@ class AuthController {
       const accessToken = JwtService.generateAccessToken({
         id: decoded.id,
         email: decoded.email,
-        roles: decoded.roles,
-        home_branch_id: decoded.home_branch_id,
+        roles: decoded.roles
       });
 
       return success(res, { accessToken }, 'Token refreshed successfully');
@@ -199,14 +195,30 @@ class AuthController {
       const user = await prisma.users.findUnique({
         where: { id: userId },
         include: {
-          gym_branches: true,
-          user_roles: { include: { roles: true } }
+          user_roles: {
+            include: {
+              roles: {
+                include: {
+                  role_permissions: {
+                    include: {
+                      permissions: true
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       });
 
       if (!user) throw new UnauthorizedError('User not found');
 
       const roles = (user.user_roles || []).map(ur => ur.roles?.name).filter(Boolean);
+
+      // Extract permissions from all roles
+      const permissions = (user.user_roles || [])
+        .flatMap(ur => (ur.roles?.role_permissions || []).map(rp => rp.permissions?.slug))
+        .filter(Boolean);
 
       return success(res, {
         id: user.id,
@@ -216,8 +228,6 @@ class AuthController {
         lastName: user.last_name,
         phone: user.phone,
         roles: roles,
-        homeBranchId: user.home_branch_id,
-        branchName: user.gym_branches?.name || null,
         memberType: user.member_type,
         universityCode: user.university_code,
         sponsorEmployeeCode: user.sponsor_employee_code,
@@ -232,7 +242,7 @@ class AuthController {
         bloodGroup: user.blood_group,
         profilePhotoUrl: user.profile_photo_url?.replace('/api/uploads', '/uploads'),
         createdAt: user.created_at,
-        permissions: req.user.permissions || [],
+        permissions: [...new Set(permissions)], // Unique permissions
       }, 'Profile retrieved successfully');
 
     } catch (err) {
@@ -296,7 +306,6 @@ class AuthController {
             where: { id: existingByContact.id },
             data: {
               auth_user_id: authUserId,
-              home_branch_id: homeBranchId,
               first_name: firstName ?? existingByContact.first_name,
               last_name: lastName ?? existingByContact.last_name,
               phone: phone ?? existingByContact.phone,
@@ -323,8 +332,7 @@ class AuthController {
             authUserId: updated.auth_user_id,
             email: updated.email,
             firstName: updated.first_name,
-            lastName: updated.last_name,
-            homeBranchId: updated.home_branch_id
+            lastName: updated.last_name
           }, 'Member linked to existing gym profile successfully', 201);
         }
 
@@ -342,8 +350,6 @@ class AuthController {
             first_name: firstName || null,
             last_name: lastName || null,
             phone: phone || null,
-            // role: removed
-            home_branch_id: homeBranchId,
 
             member_type: memberType || null,
             university_code: universityCode || null,
@@ -384,8 +390,7 @@ class AuthController {
         email: newUser.email,
         firstName: newUser.first_name,
         lastName: newUser.last_name,
-        role: newUser.role,
-        homeBranchId: newUser.home_branch_id,
+        role: newUser.role
       }, 'Member registered successfully', 201);
 
     } catch (err) {

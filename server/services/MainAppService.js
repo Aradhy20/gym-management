@@ -8,12 +8,16 @@ class MainAppService {
         if (!this.baseUrl) {
             console.warn('APP_API_BASE_URL is not set in environment variables');
         }
-        this.authToken = authToken;
+        this.authToken = authToken || process.env.SYSTEM_AUTH_TOKEN;
     }
 
     get _headers() {
+        let token = this.authToken;
+        if (token && !token.startsWith('Bearer ')) {
+            token = `Bearer ${token}`;
+        }
         return {
-            'Authorization': this.authToken, // Token should already include "Bearer " if extracted from req.headers.authorization
+            'Authorization': token,
             'Content-Type': 'application/json'
         };
     }
@@ -166,6 +170,46 @@ class MainAppService {
     }
 
     /**
+     * Search for students and return list (for dropdowns)
+     * @param {Object} query - { query: string }
+     */
+    async searchStudents(query) {
+        try {
+            const params = new URLSearchParams();
+            if (query.query) params.append('query', query.query);
+
+            const response = await axios.get(`${this.baseUrl}/search/students`, {
+                headers: this._headers,
+                params
+            });
+            return response.data?.results || [];
+        } catch (error) {
+            console.error('[MainAppService] Search Students List Error:', error.message);
+            return [];
+        }
+    }
+
+    /**
+     * Search for employees and return list (for dropdowns)
+     * @param {Object} query - { query: string }
+     */
+    async searchEmployees(query) {
+        try {
+            const params = new URLSearchParams();
+            if (query.query) params.append('query', query.query);
+
+            const response = await axios.get(`${this.baseUrl}/search/employees`, {
+                headers: this._headers,
+                params
+            });
+            return response.data?.results || [];
+        } catch (error) {
+            console.error('[MainAppService] Search Employees List Error:', error.message);
+            return [];
+        }
+    }
+
+    /**
      * Create a student in Main App
      * @param {Object} data 
      */
@@ -187,6 +231,20 @@ class MainAppService {
             // It DOES NOT return the ID of the existing user. This is a problem.
             // If they exist but `findStudent` failed (maybe slightly different email?), we can't get their ID.
             if (error.response && error.response.status === 409) {
+                // Check if conflict data contains user ID
+                const conflictData = error.response.data;
+                console.log('[MainAppService] Student Conflict Data:', conflictData);
+                if (conflictData.student && conflictData.student.id) {
+                    return { student: conflictData.student, user: conflictData.user };
+                }
+                if (conflictData.user && conflictData.user.id) {
+                    return { student: { id: conflictData.user.id }, user: conflictData.user };
+                }
+                // If we have a conflict block
+                if (conflictData.conflict) {
+                    return { student: conflictData.conflict, user: conflictData.conflict };
+                }
+
                 throw new Error('User already exists in Main App but could not be retrieved.');
             }
             const mainAppError = error.response?.data?.message || JSON.stringify(error.response?.data) || error.message;
@@ -208,6 +266,20 @@ class MainAppService {
         } catch (error) {
             console.error('[MainAppService] Create Employee Error:', error.response?.data || error.message);
             if (error.response && error.response.status === 409) {
+                const conflictData = error.response.data;
+                console.log('[MainAppService] Employee Conflict Data:', conflictData);
+
+                // If the main app returns the existing user in the error response
+                if (conflictData.employee && conflictData.employee.id) {
+                    return { employee: conflictData.employee, user: conflictData.user };
+                }
+                if (conflictData.user && conflictData.user.id) {
+                    return { employee: { id: conflictData.user.id } };
+                }
+                if (conflictData.conflict) {
+                    return { employee: conflictData.conflict };
+                }
+
                 throw new Error('Employee already exists in Main App but could not be retrieved.');
             }
             const mainAppError = error.response?.data?.message || JSON.stringify(error.response?.data) || error.message;
