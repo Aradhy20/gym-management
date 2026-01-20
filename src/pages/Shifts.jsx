@@ -19,6 +19,16 @@ const Shifts = () => {
     branchId: "",
   });
 
+  // Helper to extract HH:mm from ISO string (2023-01-01T09:00:00.000Z -> 09:00)
+  const formatTime = (isoString) => {
+    if (!isoString) return "";
+    // If it's already HH:mm, return it
+    if (isoString.includes(":") && !isoString.includes("T"))
+      return isoString.substring(0, 5);
+    if (!isoString.includes("T")) return "";
+    return isoString.split("T")[1].substring(0, 5);
+  };
+
   const { user } = useAuth();
   // Use configured client url or just relative path if proxy set?
   // Usually existing code uses a configured axios instance or relative paths.
@@ -99,16 +109,6 @@ const Shifts = () => {
   };
 
   const handleEdit = (shift) => {
-    // Helper to extract HH:mm from ISO string (2023-01-01T09:00:00.000Z -> 09:00)
-    const formatTime = (isoString) => {
-      if (!isoString) return "";
-      // If it's already HH:mm, return it
-      if (isoString.includes(":") && !isoString.includes("T"))
-        return isoString.substring(0, 5);
-      if (!isoString.includes("T")) return "";
-      return isoString.split("T")[1].substring(0, 5);
-    };
-
     const startTimeFormatted = formatTime(shift.start_time);
     const endTimeFormatted = formatTime(shift.end_time);
 
@@ -219,14 +219,15 @@ const Shifts = () => {
                       </td>
                       <td>
                         <span className="text-md text-secondary-light fw-normal">
-                          {shift.start_time}
+                          {formatTime(shift.start_time)}
                         </span>
                       </td>
                       <td>
                         <span className="text-md text-secondary-light fw-normal">
-                          {shift.end_time}
+                          {formatTime(shift.end_time)}
                         </span>
                       </td>
+
                       <td>
                         <span className="text-md text-secondary-light fw-normal">
                           {shift.description}
