@@ -5,6 +5,10 @@ import subscriptionService from "../../api/subscriptionService";
 import Pagination from "../../components/Pagination";
 import { useNavigate } from "react-router-dom";
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const SERVER_URL = API_BASE_URL.replace(/\/api$/, "");
+
 const CancellationRequests = () => {
   const navigate = useNavigate();
   const [requests, setRequests] = useState([]);
@@ -162,7 +166,7 @@ const CancellationRequests = () => {
                         <td>
                           {req.request_proof_url ? (
                             <a
-                              href={`http://localhost:5000${req.request_proof_url}`}
+                              href={`${SERVER_URL}${req.request_proof_url}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"

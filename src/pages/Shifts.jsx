@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
-import axios from "axios";
+import apiClient from "../api/apiClient";
 import { toast } from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import branchService from "../api/branchService";
@@ -30,19 +30,10 @@ const Shifts = () => {
   };
 
   const { user } = useAuth();
-  // Use configured client url or just relative path if proxy set?
-  // Usually existing code uses a configured axios instance or relative paths.
-  // I will check if there is a 'src/utils/api.js' or similar, but for now I'll use relative '/api' assuming proxy or base URL config.
-  // Wait, the .env client url is for CORS. Use relative path if vite proxy is set, or import existing api helper.
-  // I'll assume axios interceptor is set up globally or I should check.
-  // Let's use standard axios but I need the BASE URL.
-  // Use relative path '/api/...' which works if Vite proxy is configured.
 
   const fetchShifts = async () => {
     try {
-      const res = await axios.get("http://localhost:5000/api/shifts", {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-      });
+      const res = await apiClient.get("/shifts");
       if (res.data.success) {
         setShifts(res.data.data);
       }
@@ -73,10 +64,7 @@ const Shifts = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem("token");
-      const url = isEditing
-        ? `http://localhost:5000/api/shifts/${formData.id}`
-        : "http://localhost:5000/api/shifts";
+      const url = isEditing ? `/shifts/${formData.id}` : "/shifts";
 
       const method = isEditing ? "put" : "post";
 
@@ -85,9 +73,7 @@ const Shifts = () => {
       const payload = { ...formData };
       if (!payload.branchId) payload.branchId = user.home_branch_id || 1;
 
-      const res = await axios[method](url, payload, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiClient[method](url, payload);
 
       if (res.data.success) {
         toast.success(isEditing ? "Shift updated" : "Shift created");
@@ -127,9 +113,7 @@ const Shifts = () => {
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure?")) return;
     try {
-      const res = await axios.delete(`http://localhost:5000/api/shifts/${id}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-      });
+      const res = await apiClient.delete(`/shifts/${id}`);
       if (res.data.success) {
         toast.success("Shift deleted");
         fetchShifts();

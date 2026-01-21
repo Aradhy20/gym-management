@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import Breadcrumb from "../components/Breadcrumb";
 import { useAuth } from "../context/AuthContext";
-import axios from "axios";
+import apiClient from "../api/apiClient";
 import { toast } from "react-toastify";
 
 // Helper to download file from blob
@@ -74,10 +74,7 @@ const Reports = () => {
 
   const fetchBranches = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await axios.get("http://localhost:5000/api/branches", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await apiClient.get("/branches");
       if (response.data.success) {
         setBranches(response.data.data);
       }
@@ -89,7 +86,6 @@ const Reports = () => {
   const handleDownload = async (reportType, params = {}) => {
     try {
       setLoadingStates((prev) => ({ ...prev, [reportType]: true }));
-      const token = localStorage.getItem("token");
 
       // Merge global branch filter if not overridden
       const queryParams = {
@@ -97,14 +93,10 @@ const Reports = () => {
         ...params,
       };
 
-      const response = await axios.get(
-        `http://localhost:5000/api/reports/${reportType}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          params: queryParams,
-          responseType: "blob",
-        }
-      );
+      const response = await apiClient.get(`/reports/${reportType}`, {
+        params: queryParams,
+        responseType: "blob",
+      });
 
       const timestamp = new Date().toISOString().slice(0, 10);
       downloadFile(response, `${reportType}_Report_${timestamp}`);

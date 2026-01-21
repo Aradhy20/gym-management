@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "react-toastify";
-import axios from "axios";
+import apiClient from "../../api/apiClient";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Dropdown } from "react-bootstrap";
@@ -121,9 +121,7 @@ const SubscriptionList = () => {
       const [membersRes, packagesRes, shiftsRes] = await Promise.all([
         memberService.getAll({ limit: 100, branchId, isActive: "true" }),
         packageService.getAll({ limit: 100, branchId }),
-        axios.get(`http://localhost:5000/api/shifts?branchId=${branchId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        }),
+        apiClient.get(`/shifts?branchId=${branchId}`),
       ]);
 
       if (membersRes.success) setMembers(membersRes.data || []);

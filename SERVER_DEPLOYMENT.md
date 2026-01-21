@@ -37,13 +37,26 @@ We have created a script that runs using Node.js, so you don't need to install a
 
 ```bash
 # Syntax
-node restore_db.js "YOUR_LIVE_DATABASE_URL"
+node restore_db.js "YOUR_LIVE_DATABASE_URL" --yes
 
 # Example
-node restore_db.js "postgresql://user:password@live-server-ip:5432/gym_erp"
+node restore_db.js "postgresql://user:password@live-server-ip:5432/gym_erp" --yes
 ```
 
-5.  Type `yes` when prompted to confirm the overwrite.
+5.  **Critical Final Steps:**
+    Restore the database client and fix ID sequences:
+
+    ```bash
+    npx prisma generate
+    npm run db:fix-seq
+    ```
+
+    _(Restoring data can throw off the auto-increment counters, and schema changes require a client update)_
+
+6.  Restart your server:
+    ```bash
+    pm2 restart 26  # or 'gym_server'
+    ```
 
 This script executes the `backup_gym_erp.sql` file directly against your live database using the project's existing dependencies.
 
