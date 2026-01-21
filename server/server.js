@@ -42,6 +42,8 @@ app.use(cors({
             'http://localhost:5000',
             'http://admin.gym.tmu.ac.in',
             'http://gym.tmu.ac.in',
+            'https://admin.gym.tmu.ac.in',
+            'https://gym.tmu.ac.in',
             // Add 127.0.0.1 variants just in case
             'http://127.0.0.1:5173',
             'http://127.0.0.1:3000',
