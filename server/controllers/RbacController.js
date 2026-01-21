@@ -118,6 +118,32 @@ class RbacController {
     }
 
     /**
+     * Create a new permission
+     * POST /api/rbac/permissions
+     */
+    static async createPermission(req, res) {
+        try {
+            const { slug, resource, action, description } = req.body;
+            if (!slug || !resource || !action) throw new ValidationError('Slug, resource, and action are required');
+
+            const permission = await prisma.permissions.create({
+                data: {
+                    slug,
+                    resource,
+                    action,
+                    description
+                }
+            });
+
+            return success(res, permission, 'Permission created successfully', 201);
+        } catch (err) {
+            if (err.code === 'P2002') return error(res, 'Permission slug already exists', 409);
+            console.error('Create permission error:', err);
+            return error(res, 'Failed to create permission');
+        }
+    }
+
+    /**
      * Update permission
      * PUT /api/rbac/permissions/:id
      */

@@ -186,7 +186,7 @@ async function insertUsersAndRoles(client, tableData) {
     const userColIndices = [];
 
     columns.forEach((col, idx) => {
-        if (col !== 'role' && col !== 'role_id') {
+        if (col !== 'role' && col !== 'role_id' && col !== 'home_branch_id') {
             userColumns.push(col);
             userColIndices.push(idx);
         }

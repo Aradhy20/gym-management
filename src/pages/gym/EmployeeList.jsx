@@ -44,6 +44,7 @@ const EmployeeList = () => {
     address: "",
     religion: "",
     nationality: "",
+    fatherName: "",
   });
   const [isLocked, setIsLocked] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -125,7 +126,7 @@ const EmployeeList = () => {
     if (!value) return;
     try {
       const response = await apiClient.get(
-        `/validation/check-user?${field}=${value}`
+        `/validation/check-user?${field}=${value}`,
       );
       if (response.data.success) {
         if (field === "email" && response.data.data.emailExists) {
@@ -204,7 +205,7 @@ const EmployeeList = () => {
     try {
       const response = await integrationService.searchUser(
         createForm.employeeCode,
-        "employee"
+        "employee",
       );
       if (response.success && response.data) {
         const user = response.data;
@@ -222,6 +223,9 @@ const EmployeeList = () => {
           address: user.address || prev.address,
           bloodGroup: user.bloodGroup || prev.bloodGroup,
           dateOfJoining: user.dateOfJoining || prev.dateOfJoining,
+
+          fatherName:
+            user.fatherName || user.userDetails?.fatherName || prev.fatherName,
           password: "", // Backend handles auto-generation if empty and locked
         }));
         setIsLocked(true);
@@ -330,10 +334,10 @@ const EmployeeList = () => {
                                   <img
                                     src={`${import.meta.env.VITE_API_BASE_URL.replace(
                                       /\/api\/?$/,
-                                      ""
+                                      "",
                                     )}${emp.profile_photo_url?.replace(
                                       /^\/api/,
-                                      ""
+                                      "",
                                     )}`}
                                     alt={emp.first_name}
                                     style={{
@@ -480,6 +484,16 @@ const EmployeeList = () => {
                         value={createForm.lastName}
                         onChange={handleInputChange}
                         disabled={isLocked}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Father's Name</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="fatherName"
+                        value={createForm.fatherName}
+                        onChange={handleInputChange}
                       />
                     </div>
                     <div className="col-md-6">
@@ -651,7 +665,7 @@ const EmployeeList = () => {
                             <option key={bg} value={bg}>
                               {bg}
                             </option>
-                          )
+                          ),
                         )}
                       </select>
                     </div>

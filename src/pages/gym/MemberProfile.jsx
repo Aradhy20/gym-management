@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import branchService from "../../api/branchService";
 import { useAuth } from "../../context/AuthContext";
 import memberService from "../../api/memberService";
+import shiftService from "../../api/shiftService";
 import apiClient from "../../api/apiClient";
 import ImageCropperModal from "../../components/ImageCropperModal";
 
@@ -13,11 +14,20 @@ const MemberProfile = () => {
   const { user, can } = useAuth();
   const [member, setMember] = useState(null);
   const [branches, setBranches] = useState([]); // Available branches
+  const [shifts, setShifts] = useState([]); // Available shifts
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const formatTime = (isoString) => {
+    if (!isoString) return "";
+    if (isoString.includes(":") && !isoString.includes("T"))
+      return isoString.substring(0, 5);
+    if (!isoString.includes("T")) return "";
+    return isoString.split("T")[1].substring(0, 5);
+  };
 
   // Cropper state
   const [showCropper, setShowCropper] = useState(false);
@@ -39,12 +49,25 @@ const MemberProfile = () => {
     bloodGroup: "",
     emergencyContactName: "",
     emergencyContactPhone: "",
+    shiftId: "",
   });
 
   useEffect(() => {
     fetchMemberDetails();
     fetchBranches();
+    fetchShifts();
   }, [id]);
+
+  const fetchShifts = async () => {
+    try {
+      const response = await shiftService.getAll();
+      if (response && response.data) {
+        setShifts(response.data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch shifts:", error);
+    }
+  };
 
   const fetchBranches = async () => {
     try {
@@ -81,6 +104,7 @@ const MemberProfile = () => {
           bloodGroup: response.data.bloodGroup || "",
           emergencyContactName: response.data.emergencyContactName || "",
           emergencyContactPhone: response.data.emergencyContactPhone || "",
+          shiftId: response.data.shiftId || "",
         });
       }
     } catch (err) {
@@ -155,7 +179,7 @@ const MemberProfile = () => {
           headers: {
             "Content-Type": "multipart/form-data",
           },
-        }
+        },
       );
 
       if (response.data.success) {
@@ -211,7 +235,7 @@ const MemberProfile = () => {
                     <img
                       src={`${import.meta.env.VITE_API_BASE_URL.replace(
                         /\/api\/?$/,
-                        ""
+                        "",
                       )}${member.profilePhotoUrl?.replace(/^\/api/, "")}`}
                       alt={member.firstName}
                       className="rounded-circle"
@@ -283,8 +307,8 @@ const MemberProfile = () => {
                     {member.memberType === "Student"
                       ? "University Code"
                       : member.memberType === "Employee"
-                      ? "Employee Code"
-                      : "User Code"}
+                        ? "Employee Code"
+                        : "User Code"}
                     :
                   </span>
                   <span className="fw-medium">
@@ -319,6 +343,12 @@ const MemberProfile = () => {
                     {new Date(member.createdAt).toLocaleDateString()}
                   </span>
                 </div>
+                <div className="d-flex align-items-center justify-content-between mt-16">
+                  <span className="text-secondary-light">Current Shift:</span>
+                  <span className="fw-medium">
+                    {member.shiftName || "No Shift Assigned"}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -344,7 +374,7 @@ const MemberProfile = () => {
                         !window.confirm(
                           `Are you sure you want to ${
                             member.isActive ? "deactivate" : "activate"
-                          } this member?`
+                          } this member?`,
                         )
                       )
                         return;
@@ -356,14 +386,14 @@ const MemberProfile = () => {
                           setSuccess(
                             `Member ${
                               member.isActive ? "deactivated" : "activated"
-                            } successfully`
+                            } successfully`,
                           );
                           fetchMemberDetails();
                         }
                       } catch (err) {
                         setError(
                           err.response?.data?.message ||
-                            "Failed to update status"
+                            "Failed to update status",
                         );
                       }
                     }}
@@ -532,6 +562,24 @@ const MemberProfile = () => {
                     disabled={!editing}
                   />
                 </div>
+                <div className="col-md-6">
+                  <label className="form-label">Shift</label>
+                  <select
+                    className="form-select"
+                    name="shiftId"
+                    value={formData.shiftId}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  >
+                    <option value="">No Shift Assigned</option>
+                    {shifts.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({formatTime(s.start_time)} -{" "}
+                        {formatTime(s.end_time)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {/* Home Branch Selection */}
                 <div className="col-12">
                   <label className="form-label">
@@ -557,7 +605,7 @@ const MemberProfile = () => {
                                 // Add new home logic: ensure it is in branchIds
                                 const currentAccess = prev.branchIds || [];
                                 const newAccess = currentAccess.includes(
-                                  branch.id
+                                  branch.id,
                                 )
                                   ? currentAccess
                                   : [...currentAccess, branch.id];
@@ -607,7 +655,7 @@ const MemberProfile = () => {
                     {branches.length > 0 ? (
                       branches.map((branch) => {
                         const isSelected = formData.branchIds?.includes(
-                          branch.id
+                          branch.id,
                         );
                         const isHome = formData.homeBranchId === branch.id;
 

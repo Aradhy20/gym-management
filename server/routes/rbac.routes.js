@@ -27,6 +27,7 @@ router.delete('/roles/:id', adminOnly, RbacController.deleteRole);
 
 // Permissions Management
 router.get('/permissions', adminOnly, RbacController.getPermissions);
+router.post('/permissions', adminOnly, RbacController.createPermission);
 router.put('/permissions/:id', adminOnly, RbacController.updatePermission);
 
 // Role-Permissions Assignment

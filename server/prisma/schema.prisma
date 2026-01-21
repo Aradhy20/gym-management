@@ -328,6 +328,7 @@ model subscriptions {
   updated_at           DateTime?              @default(now()) @db.Timestamptz(6)
   invoices             invoices[]
   subscription_freezes subscription_freezes[]
+  cancellation_requests cancellation_requests[]
   packages             packages               @relation(fields: [package_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users                users                  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -384,6 +385,14 @@ model users {
   created_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
   updated_at                                                               DateTime?                    @default(now()) @db.Timestamptz(6)
 
+  // Reporting Fields
+  department       String? @db.VarChar(100)
+  designation      String? @db.VarChar(100)
+  program          String? @db.VarChar(100) // Course
+  current_year     String? @db.VarChar(20)  // Year/Semester
+  father_name      String? @db.VarChar(100)
+  enrollment_no    String? @db.VarChar(50)
+
   shift_id                                                                 Int?
   attendance_logs                                                          attendance_logs[]
   device_membership                                                        device_membership[]
@@ -398,6 +407,8 @@ model users {
   user_branches_assigned_by                                                user_branches[]              @relation("user_branches_assigned_byTousers")
   user_branches                                                            user_branches[]              @relation("user_branches_user_idTousers")
   user_roles                                                               user_roles[]
+  cancellation_requests_requested                                          cancellation_requests[]      @relation("cancellation_requester")
+  cancellation_requests_approved                                           cancellation_requests[]      @relation("cancellation_approver")
   shifts                                                                   shifts?                      @relation(fields: [shift_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   workout_plans                                                            workout_plans[]
 
@@ -498,4 +509,23 @@ model user_roles {
   roles      roles     @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([user_id, role_id])
+}
+
+model cancellation_requests {
+  id              Int           @id @default(autoincrement())
+  subscription_id Int
+  reason          String?
+  requested_by    Int
+  status             String?       @default("pending") @db.VarChar(20)
+  approved_by        Int?
+  request_proof_url  String?
+  approval_proof_url String?
+  created_at         DateTime?     @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime?     @default(now()) @db.Timestamptz(6)
+  subscriptions   subscriptions @relation(fields: [subscription_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  requester       users         @relation("cancellation_requester", fields: [requested_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  approver        users?        @relation("cancellation_approver", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([subscription_id], map: "idx_cancellation_requests_subscription_id")
+  @@index([status], map: "idx_cancellation_requests_status")
 }

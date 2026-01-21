@@ -1,40 +1,15 @@
-const { PrismaClient } = require('@prisma/client');
+const { PrismaClient, Prisma } = require('@prisma/client');
 const fs = require('fs');
 const path = require('path');
 
 const prisma = new PrismaClient();
 
 async function backup() {
-    console.log('📦 Starting database backup...');
+    console.log('📦 Starting database backup (Dynamic)...');
 
-    const models = [
-        'gym_branches',
-        'roles',
-        'permissions',
-        'role_permissions',
-        'shifts',
-        'users', // Depends on roles, branches, shifts
-        'biometric_devices', // Depends on branches
-        'attendance_logs', // Depends on users, biometric_devices
-        'branch_devices', // Depends on branches, biometric_devices
-        'device_shift_groups', // Depends on devices, shifts
-        'packages', // Depends on branches
-        'subscriptions', // Depends on users, packages
-        'invoices', // Depends on users, subscriptions
-        'payments', // Depends on invoices
-        'food_library',
-        'exercise_library',
-        'diet_plans', // Depends on users (creator)
-        'workout_plans', // Depends on users (creator)
-        'diet_plan_details',
-        'workout_plan_details',
-        'member_diet_assignments',
-        'member_workout_assignments',
-        'user_branch_access',
-        'user_branches',
-        'device_membership',
-        'subscription_freezes'
-    ];
+    // Dynamically fetch all model names from Prisma DMMF
+    const models = Prisma.dmmf.datamodel.models.map(m => m.name);
+    console.log(`Found ${models.length} data models in schema.`);
 
     const backupData = {};
 
@@ -42,12 +17,22 @@ async function backup() {
         for (const model of models) {
             console.log(`Fetching ${model}...`);
             try {
-                // Prisma Client model names are usually camelCase of the table name or mapped name
-                // Our schema uses exact names for models as the tables (mapped in snake_case maybe?)
-                // Let's try to access prisma[model].
-                // In schema.prisma: model gym_branches { ... } -> prisma.gym_branches
-                if (prisma[model]) {
-                    backupData[model] = await prisma[model].findMany();
+                // Access dynamic model property
+                // Note: Prisma Client usually exposes models as camelCase or exact name depending on configuration.
+                // Our schema uses snake_case model names (e.g. gym_branches).
+                // Usually prisma.gym_branches works.
+                // If there's a mapping, DMMF.name is the DMMF name (Schema name).
+                // Prisma Client uses the model name except if mapped?
+                // Let's try direct access, and fallback to lowercase if undefined.
+                let delegate = prisma[model];
+                if (!delegate) {
+                    // try lowercased first char? or camelCase?
+                    // Just check available keys? No.
+                    // Usually schema name 'users' -> prisma.users
+                }
+
+                if (delegate) {
+                    backupData[model] = await delegate.findMany();
                     console.log(`✅ Fetched ${backupData[model].length} records from ${model}`);
                 } else {
                     console.warn(`⚠️ Model ${model} not found on Prisma Client instance.`);

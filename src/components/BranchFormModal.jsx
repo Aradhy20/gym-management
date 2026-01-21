@@ -6,6 +6,7 @@ import branchService from "../api/branchService";
 const BranchFormModal = ({ show, onClose, onSuccess, branch }) => {
   const [formData, setFormData] = useState({
     name: "",
+    code: "",
     address: "",
     phone: "",
     email: "",
@@ -18,6 +19,7 @@ const BranchFormModal = ({ show, onClose, onSuccess, branch }) => {
     if (branch) {
       setFormData({
         name: branch.name || "",
+        code: branch.code || "",
         address: branch.address || "", // Mapped correctly now
         phone: branch.phone || "", // Mapped correctly now
         email: branch.email || "",
@@ -27,6 +29,7 @@ const BranchFormModal = ({ show, onClose, onSuccess, branch }) => {
     } else {
       setFormData({
         name: "",
+        code: "",
         address: "",
         phone: "",
         email: "",
@@ -107,6 +110,27 @@ const BranchFormModal = ({ show, onClose, onSuccess, branch }) => {
                     onChange={handleChange}
                     placeholder="e.g. Main Branch"
                     required
+                  />
+                </div>
+                <div className="col-md-6 mb-20">
+                  <label
+                    htmlFor="code"
+                    className="form-label fw-semibold text-primary-light text-sm mb-8"
+                  >
+                    Branch Code{" "}
+                    <span className="text-secondary-light text-xs">
+                      (Optional)
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control radius-8"
+                    id="code"
+                    name="code"
+                    value={formData.code}
+                    onChange={handleChange}
+                    placeholder="Auto-generated if empty"
+                    disabled={!!branch} // Disable if editing
                   />
                 </div>
                 <div className="col-md-6 mb-20">
@@ -212,8 +236,8 @@ const BranchFormModal = ({ show, onClose, onSuccess, branch }) => {
                   {loading
                     ? "Saving..."
                     : branch
-                    ? "Update Changes"
-                    : "Create Branch"}
+                      ? "Update Changes"
+                      : "Create Branch"}
                 </button>
               </div>
             </form>

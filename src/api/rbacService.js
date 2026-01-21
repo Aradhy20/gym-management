@@ -24,6 +24,10 @@ const rbacService = {
         const response = await apiClient.get('/rbac/permissions', { params });
         return response.data;
     },
+    createPermission: async (data) => {
+        const response = await apiClient.post('/rbac/permissions', data);
+        return response.data;
+    },
     updatePermission: async (id, data) => {
         const response = await apiClient.put(`/rbac/permissions/${id}`, data);
         return response.data;

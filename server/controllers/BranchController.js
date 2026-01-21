@@ -170,6 +170,7 @@ class BranchController {
         try {
             const {
                 name,
+                code: providedCode,
                 address,
                 phone,
                 email,
@@ -182,41 +183,29 @@ class BranchController {
 
             // Validation
             if (!name) {
-                // location is 'address' in schema? No, 'address' and 'location'.
-                // Schema: address String?, no location.
-                // Wait, schema line 162: address String?
-                // Step 96: model gym_branches ... address String?
-                // BUT Step 96 also shows biometric_devices has location.
-                // Let's check gym_branches again.
-                // 158: model gym_branches {
-                // 160: name String
-                // 161: code String @unique
-                // 162: address String?
-                // ...
-                // NO location column in gym_branches in schema.
-                // But the raw query used `location`.
-                // This suggests the DB schema and Prisma schema might be slightly out of sync OR I am misreading.
-                // `prisma db pull` should be accurate.
-                // If `prisma db pull` didn't find `location`, it doesn't exist.
-                // So I should mapping `location` from body to `address` in DB?
-                // BranchController line 47: selects `address`.
-                // BranchController line 158: accepts `location` in create.
-                // BranchController line 184: inserts into `location`.
-                // This is very strange. If `location` column doesn't exist, INSERT would fail.
-                // Maybe `address` IS `location`?
-                // But `prisma db pull` shows `address`.
-                // I will assume `address` corresponds to `location`.
                 throw new ValidationError('Name is required');
             }
 
-            // Check existing
-            const existing = await prisma.gym_branches.findFirst({
+            // Check existing name
+            const existingName = await prisma.gym_branches.findFirst({
                 where: { name: { equals: name, mode: 'insensitive' } }
             });
-            if (existing) throw new ValidationError('Branch name already exists');
+            if (existingName) throw new ValidationError('Branch name already exists');
 
-            // Generate code (random 3 chars)
-            const code = name.substring(0, 3).toUpperCase() + Math.floor(Math.random() * 1000);
+            let code;
+
+            if (providedCode) {
+                // Use provided code, ensure it's unique
+                code = providedCode.trim().toUpperCase();
+                const existingCode = await prisma.gym_branches.findUnique({
+                    where: { code: code }
+                });
+                if (existingCode) throw new ValidationError(`Branch code '${code}' already exists`);
+
+            } else {
+                // Generate code (random 3 chars)
+                code = name.substring(0, 3).toUpperCase() + Math.floor(Math.random() * 1000);
+            }
 
             const branch = await prisma.gym_branches.create({
                 data: {

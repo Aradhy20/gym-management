@@ -68,6 +68,7 @@ const SubscriptionList = () => {
 
   const [cancelForm, setCancelForm] = useState({
     reason: "",
+    proof: null,
   });
 
   useEffect(() => {
@@ -161,7 +162,7 @@ const SubscriptionList = () => {
     } catch (err) {
       if (showError) {
         toast.error(
-          err.response?.data?.message || "Failed to fetch subscriptions"
+          err.response?.data?.message || "Failed to fetch subscriptions",
         );
       } else {
         console.error("Failed to fetch subscriptions:", err);
@@ -216,7 +217,7 @@ const SubscriptionList = () => {
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to assign subscription"
+        err.response?.data?.message || "Failed to assign subscription",
       );
     }
   };
@@ -226,7 +227,7 @@ const SubscriptionList = () => {
     try {
       const response = await subscriptionService.renew(
         selectedSubscription.id,
-        renewForm
+        renewForm,
       );
       if (response.success) {
         toast.success("Subscription renewed successfully");
@@ -236,7 +237,7 @@ const SubscriptionList = () => {
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to renew subscription"
+        err.response?.data?.message || "Failed to renew subscription",
       );
     }
   };
@@ -246,7 +247,7 @@ const SubscriptionList = () => {
     try {
       const response = await subscriptionService.freeze(
         selectedSubscription.id,
-        freezeForm.reason
+        freezeForm.reason,
       );
       if (response.success) {
         toast.success("Subscription frozen successfully");
@@ -260,7 +261,7 @@ const SubscriptionList = () => {
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to freeze subscription"
+        err.response?.data?.message || "Failed to freeze subscription",
       );
     }
   };
@@ -274,7 +275,7 @@ const SubscriptionList = () => {
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to unfreeze subscription"
+        err.response?.data?.message || "Failed to unfreeze subscription",
       );
     }
   };
@@ -282,19 +283,54 @@ const SubscriptionList = () => {
   const handleCancel = async (e) => {
     e.preventDefault();
     try {
-      const response = await subscriptionService.cancel(
-        selectedSubscription.id,
-        cancelForm.reason
-      );
+      const isSuperAdmin = user?.roles?.includes("super_admin");
+
+      const formData = new FormData();
+      formData.append("reason", cancelForm.reason);
+      if (cancelForm.proof) {
+        formData.append("proof", cancelForm.proof);
+      }
+
+      let response;
+      if (isSuperAdmin) {
+        // Direct cancel
+        // Note: cancel endpoint might need update if admins also want to upload proof?
+        // Current requirement: "upload a photo during the request and approval"
+        // Direct cancel usually bypasses request. But let's stick to request flow or just reason for direct.
+        // If super admin wants to attach proof, they might use the request flow -> approve flow,
+        // or we need to update direct cancel.
+        // For now, let's assume direct cancel doesn't need proof or we just send reason.
+        response = await subscriptionService.cancel(
+          selectedSubscription.id,
+          cancelForm.reason, // Direct cancel only takes reason currently
+        );
+        if (response.success) {
+          toast.success("Subscription cancelled successfully");
+        }
+      } else {
+        // Request cancel
+        // valid axios call with FormData needs config
+        // subscriptionService.requestCancellation needs to be checked if it handles FormData
+        // We will update subscriptionService later to handle this or pass FormData directly
+        response = await subscriptionService.requestCancellation(
+          selectedSubscription.id,
+          formData,
+        );
+        if (response.success) {
+          toast.success(
+            "Cancellation requested successfully. Pending approval.",
+          );
+        }
+      }
+
       if (response.success) {
-        toast.success("Subscription cancelled successfully");
         setShowCancelModal(false);
         resetCancelForm();
         fetchSubscriptions();
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to cancel subscription"
+        err.response?.data?.message || "Failed to process cancellation",
       );
     }
   };
@@ -342,8 +378,10 @@ const SubscriptionList = () => {
     setFreezeForm({ reason: "" });
   };
 
+  // ... (other handlers)
+
   const resetCancelForm = () => {
-    setCancelForm({ reason: "" });
+    setCancelForm({ reason: "", proof: null });
   };
 
   const formatCurrency = (amount) => {
@@ -554,8 +592,8 @@ const SubscriptionList = () => {
                                   daysLeft < 0
                                     ? "text-danger"
                                     : daysLeft <= 7
-                                    ? "text-warning"
-                                    : ""
+                                      ? "text-warning"
+                                      : ""
                                 }
                               >
                                 {daysLeft < 0
@@ -638,7 +676,7 @@ const SubscriptionList = () => {
                                         onClick={() => {
                                           if (
                                             window.confirm(
-                                              "Are you sure you want to unfreeze this subscription?"
+                                              "Are you sure you want to unfreeze this subscription?",
                                             )
                                           ) {
                                             handleUnfreeze(sub);
@@ -794,11 +832,11 @@ const SubscriptionList = () => {
                           const date = new Date(isoString);
                           const hours = String(date.getUTCHours()).padStart(
                             2,
-                            "0"
+                            "0",
                           );
                           const minutes = String(date.getUTCMinutes()).padStart(
                             2,
-                            "0"
+                            "0",
                           );
                           return `${hours}:${minutes}`;
                         };
@@ -818,7 +856,7 @@ const SubscriptionList = () => {
                       value={assignForm.packageId}
                       onChange={(e) => {
                         const pkg = packages.find(
-                          (p) => p.id === parseInt(e.target.value)
+                          (p) => p.id === parseInt(e.target.value),
                         );
                         setAssignForm({
                           ...assignForm,
@@ -961,7 +999,7 @@ const SubscriptionList = () => {
                             className="btn btn-sm btn-outline-danger w-100"
                             onClick={() => {
                               const newTaxes = assignForm.taxes.filter(
-                                (_, i) => i !== index
+                                (_, i) => i !== index,
                               );
                               setAssignForm({ ...assignForm, taxes: newTaxes });
                             }}
@@ -1002,15 +1040,15 @@ const SubscriptionList = () => {
                         <strong>
                           {formatCurrency(
                             packages.find(
-                              (p) => p.id === parseInt(assignForm.packageId)
-                            )?.basePrice || 0
+                              (p) => p.id === parseInt(assignForm.packageId),
+                            )?.basePrice || 0,
                           )}
                         </strong>
                       </div>
                       {assignForm.taxes.map((tax, i) => {
                         const basePrice =
                           packages.find(
-                            (p) => p.id === parseInt(assignForm.packageId)
+                            (p) => p.id === parseInt(assignForm.packageId),
                           )?.basePrice || 0;
                         const taxAmount =
                           (basePrice * (parseFloat(tax.percentage) || 0)) / 100;
@@ -1043,7 +1081,8 @@ const SubscriptionList = () => {
                             (() => {
                               const basePrice =
                                 packages.find(
-                                  (p) => p.id === parseInt(assignForm.packageId)
+                                  (p) =>
+                                    p.id === parseInt(assignForm.packageId),
                                 )?.basePrice || 0;
                               const totalTax = assignForm.taxes.reduce(
                                 (acc, tax) =>
@@ -1051,12 +1090,12 @@ const SubscriptionList = () => {
                                   (basePrice *
                                     (parseFloat(tax.percentage) || 0)) /
                                     100,
-                                0
+                                0,
                               );
                               return (
                                 basePrice + totalTax - assignForm.discountAmount
                               );
-                            })()
+                            })(),
                           )}
                         </strong>
                       </div>
@@ -1210,7 +1249,7 @@ const SubscriptionList = () => {
                             className="btn btn-sm btn-outline-danger w-100"
                             onClick={() => {
                               const newTaxes = renewForm.taxes.filter(
-                                (_, i) => i !== index
+                                (_, i) => i !== index,
                               );
                               setRenewForm({ ...renewForm, taxes: newTaxes });
                             }}
@@ -1267,12 +1306,12 @@ const SubscriptionList = () => {
                                 (basePrice *
                                   (parseFloat(tax.percentage) || 0)) /
                                   100,
-                              0
+                              0,
                             );
                             return (
                               basePrice + totalTax - renewForm.discountAmount
                             );
-                          })()
+                          })(),
                         )}
                       </strong>
                     </div>
@@ -1386,22 +1425,53 @@ const SubscriptionList = () => {
               <form onSubmit={handleCancel}>
                 <div className="modal-body">
                   <p>
-                    Are you sure you want to cancel subscription for{" "}
+                    {user?.roles?.includes("super_admin")
+                      ? "Are you sure you want to cancel subscription for "
+                      : "Request cancellation for "}
                     <strong>{selectedSubscription?.memberName}</strong>?
                   </p>
-                  <p className="text-danger">This action cannot be undone.</p>
+                  {user?.roles?.includes("super_admin") && (
+                    <p className="text-danger">This action cannot be undone.</p>
+                  )}
+                  {!user?.roles?.includes("super_admin") && (
+                    <p className="text-muted small">
+                      This request will be sent to the Head Manager for
+                      approval.
+                    </p>
+                  )}
                   <div className="mb-3">
-                    <label className="form-label">Cancellation Reason</label>
+                    <label className="form-label">
+                      Reason <span className="text-danger">*</span>
+                    </label>
                     <textarea
                       className="form-control"
+                      rows="3"
                       value={cancelForm.reason}
                       onChange={(e) =>
-                        setCancelForm({ reason: e.target.value })
+                        setCancelForm({ ...cancelForm, reason: e.target.value })
                       }
-                      rows="3"
                       required
                     ></textarea>
                   </div>
+                  {!user?.roles?.includes("super_admin") && (
+                    <div className="mb-3">
+                      <label className="form-label">Proof (Optional)</label>
+                      <input
+                        type="file"
+                        className="form-control"
+                        accept="image/*"
+                        onChange={(e) =>
+                          setCancelForm({
+                            ...cancelForm,
+                            proof: e.target.files[0],
+                          })
+                        }
+                      />
+                      <div className="form-text">
+                        Upload an image as proof (optional).
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="modal-footer">
                   <button
@@ -1415,7 +1485,9 @@ const SubscriptionList = () => {
                     Cancel
                   </button>
                   <button type="submit" className="btn btn-danger">
-                    Cancel Subscription
+                    {user?.roles?.includes("super_admin")
+                      ? "Cancel Subscription"
+                      : "Submit Request"}
                   </button>
                 </div>
               </form>

@@ -42,6 +42,8 @@ class MemberController {
                 designation,
                 department,
                 dateOfJoining,
+                fatherName,
+                enrollmentNo,
             } = req.body;
 
             // Handle Profile Photo
@@ -192,43 +194,75 @@ class MemberController {
                 try {
                     const mainAppService = new MainAppService(req.headers.authorization);
 
-                    // 1. Check if user exists in Main App
-                    console.log(`[MemberCreate] Syncing with Main App. Code: ${universityCode}, Email: ${email}, Phone: ${phone}`);
+                    if (memberType === 'Student') {
+                        // 1a. Check for Student
+                        console.log(`[MemberCreate] Syncing Student with Main App. Code: ${universityCode}`);
+                        const student = await mainAppService.findStudent({ email, phone, code: universityCode });
+                        if (student) {
+                            console.log(`[MemberCreate] Student found in Main App: ${student.user_id}`);
+                            authUserId = student.user_id;
 
-                    let mainAppUser = await mainAppService.findStudent({ email, phone, code: universityCode });
-                    console.log(`[MemberCreate] Find Result:`, mainAppUser ? `Found User ${mainAppUser.user_id}` : 'Not Found');
-
-                    if (mainAppUser) {
-                        console.log(`[MemberCreate] User found in Main App: ${mainAppUser.user_id}`);
-                        authUserId = mainAppUser.user_id; // Main App returns { user_id: "uuid", ... }
-
-                        // Enforce Read-Only values from Main App
-                        if (mainAppUser.userDetails) {
-                            firstName = mainAppUser.userDetails.firstName || firstName;
-                            lastName = mainAppUser.userDetails.lastName || lastName;
-                            email = mainAppUser.email || email; // Main App root has email/phone
-                            phone = mainAppUser.phone || phone;
-                            gender = mainAppUser.userDetails.gender || gender;
-                            // DOB format from Main App might be ISO string? MemberController expects string?
-                            // Prisma expects Date object or ISO string.
-                            // MainAppService usually keeps it as string/Date from API.
-                            if (mainAppUser.userDetails.dob) {
-                                dob = mainAppUser.userDetails.dob;
+                            // Map Student Fields
+                            if (student.userDetails) {
+                                firstName = student.userDetails.firstName || firstName;
+                                lastName = student.userDetails.lastName || lastName;
+                                email = student.email || email;
+                                phone = student.phone || phone;
+                                gender = student.userDetails.gender || gender;
+                                if (student.userDetails.dob) dob = student.userDetails.dob;
+                                programme = student.userDetails.programme || programme;
+                                batch = student.userDetails.batch || batch;
+                                admissionDate = student.userDetails.admissionDate || admissionDate;
+                                if (student.userDetails.year) currentYear = student.userDetails.year;
+                                if (student.userDetails.nationality) nationality = student.userDetails.nationality;
                             }
-                            // Also update extra fields if available?
-                            if (memberType === 'Student') {
-                                programme = mainAppUser.userDetails.programme || programme;
-                                batch = mainAppUser.userDetails.batch || batch;
-                                admissionDate = mainAppUser.userDetails.admissionDate || admissionDate;
-                                // currentYear mapping?
-                                if (mainAppUser.userDetails.year) currentYear = mainAppUser.userDetails.year;
-                            } else if (memberType === 'Employee') {
-                                designation = mainAppUser.userDetails.designation || designation;
-                                department = mainAppUser.userDetails.department || department;
-                                dateOfJoining = mainAppUser.userDetails.dateOfJoining || dateOfJoining;
-                            }
-                            if (mainAppUser.userDetails.nationality) nationality = mainAppUser.userDetails.nationality;
+                            // Map Reporting Fields (Normalized in MainAppService)
+                            department = student.department || student.userDetails?.department || department;
+                            designation = student.designation || student.userDetails?.designation || designation;
+                            programme = student.program || student.userDetails?.programme || programme;
+                            currentYear = student.currentYear || student.userDetails?.year || currentYear;
+                            // fatherName not in body? We need to add it to destructured var or just usage.
+                            // Let's assume we add it to destructured vars first or just use a new var.
+                            // Since we didn't destructure fatherName, let's just use a new var, but we need to pass it to create.
+                            // Actually, I should update the destructuring first.
+
                         }
+                    } else if (memberType === 'Employee') {
+                        // 1b. Check for Employee
+                        console.log(`[MemberCreate] Syncing Employee with Main App. Code: ${employeeCode}`);
+                        const employee = await mainAppService.findEmployee({ email, phone, code: employeeCode });
+                        if (employee) {
+                            console.log(`[MemberCreate] Employee found in Main App: ${employee.user_id}`);
+                            authUserId = employee.user_id;
+
+                            // Map Employee Fields
+                            if (employee.userDetails) {
+                                firstName = employee.userDetails.firstName || firstName;
+                                lastName = employee.userDetails.lastName || lastName;
+                                email = employee.email || email;
+                                phone = employee.phone || phone;
+                                gender = employee.userDetails.gender || gender;
+                                if (employee.userDetails.dob) dob = employee.userDetails.dob;
+                                designation = employee.userDetails.designation || designation;
+                                department = employee.userDetails.department || department;
+                                dateOfJoining = employee.userDetails.dateOfJoining || dateOfJoining;
+                                if (employee.userDetails.nationality) nationality = employee.userDetails.nationality;
+                            }
+                            // Map Reporting Fields
+                            department = employee.department || employee.userDetails?.department || department;
+                            designation = employee.designation || employee.userDetails?.designation || designation;
+                            fatherName = employee.fatherName || employee.userDetails?.fatherName || fatherName;
+                            // For employee, program/course might not apply, but if they have it?
+                            programme = employee.program || employee.userDetails?.programme || programme;
+                            enrollmentNo = employee.enrollmentNo || employee.userDetails?.employeeId || enrollmentNo;
+                        }
+                    } else {
+                        // Other types logic if needed, or skip
+                        console.log('[MemberCreate] Skipping Main App find for relative/other');
+                    }
+
+                    if (authUserId) {
+                        // User found, authUserId set above
                     } else {
                         // 2. If not found, create in Main App
                         // Only for Students currently supported by provided Main App snippet?
@@ -378,7 +412,14 @@ class MemberController {
                         blood_group: bloodGroup || null,
                         medical_history: medicalHistory || null,
                         profile_photo_url: profilePhotoUrl,
-                        is_active: true
+                        is_active: true,
+                        // Reporting Fields
+                        department: department || null,
+                        designation: designation || null,
+                        program: programme || null,
+                        current_year: currentYear ? String(currentYear) : null,
+                        father_name: fatherName || null,
+                        enrollment_no: enrollmentNo || null
                     }
                 });
 
@@ -529,7 +570,8 @@ class MemberController {
                             include: {
                                 gym_branches: { select: { name: true } }
                             }
-                        }
+                        },
+                        shifts: true
                     }
                 }),
                 prisma.users.count({ where })
@@ -552,6 +594,15 @@ class MemberController {
                 profilePhotoUrl: m.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 branchName: m.user_branches?.[0]?.gym_branches?.name,
                 createdAt: m.created_at,
+                shiftId: m.shift_id,
+                shiftName: m.shifts?.name || null,
+                // Reporting
+                department: m.department,
+                designation: m.designation,
+                program: m.program,
+                currentYear: m.current_year,
+                fatherName: m.father_name,
+                enrollmentNo: m.enrollment_no
             })), {
                 page: parseInt(page),
                 limit: parseInt(limit),
@@ -575,8 +626,7 @@ class MemberController {
 
             const member = await prisma.users.findFirst({
                 where: {
-                    id: memberId,
-                    user_roles: { some: { roles: { name: 'member' } } }
+                    id: memberId
                 },
                 include: {
                     user_branches: {
@@ -588,7 +638,8 @@ class MemberController {
                         include: {
                             gym_branches: { select: { id: true, name: true } }
                         }
-                    }
+                    },
+                    shifts: true
                 }
             });
 
@@ -656,6 +707,15 @@ class MemberController {
                 profilePhotoUrl: member.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 isActive: member.is_active,
                 createdAt: member.created_at,
+                shiftId: member.shift_id,
+                shiftName: member.shifts?.name || null,
+                // Reporting
+                department: member.department,
+                designation: member.designation,
+                program: member.program,
+                currentYear: member.current_year,
+                fatherName: member.father_name,
+                enrollmentNo: member.enrollment_no
             });
 
         } catch (err) {
@@ -697,6 +757,9 @@ class MemberController {
                 email,
                 heightFt,
                 heightIn,
+                shiftId,
+                // Reporting
+                department, designation, program, currentYear, fatherName, enrollmentNo
             } = req.body;
 
             // Height Conversion Logic
@@ -709,7 +772,7 @@ class MemberController {
 
             // Check existence
             const currentMember = await prisma.users.findFirst({
-                where: { id: memberId, user_roles: { some: { roles: { name: 'member' } } } },
+                where: { id: memberId },
                 include: { user_branches: true }
             });
 
@@ -760,6 +823,16 @@ class MemberController {
             if (bloodGroup !== undefined) updates.blood_group = bloodGroup;
             if (medicalHistory !== undefined) updates.medical_history = medicalHistory;
             if (isActive !== undefined) updates.is_active = (isActive === 'true' || isActive === true);
+            if (shiftId) updates.shift_id = parseInt(shiftId);
+            if (shiftId === '') updates.shift_id = null;
+            // Reporting Fields
+            if (department !== undefined) updates.department = department || null;
+            if (designation !== undefined) updates.designation = designation || null;
+            if (program !== undefined) updates.program = program || null;
+            if (currentYear !== undefined) updates.current_year = currentYear ? String(currentYear) : null;
+            if (fatherName !== undefined) updates.father_name = fatherName || null;
+            if (enrollmentNo !== undefined) updates.enrollment_no = enrollmentNo || null;
+
 
             // Transaction
             const member = await prisma.$transaction(async (tx) => {
@@ -944,7 +1017,7 @@ class MemberController {
             const memberId = parseInt(id);
 
             // Check existence and permission
-            const where = { id: memberId, user_roles: { some: { roles: { name: 'member' } } } };
+            const where = { id: memberId };
             if (!req.user.roles.includes('super_admin')) {
                 where.user_branch_access = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             }

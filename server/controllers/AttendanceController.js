@@ -226,6 +226,126 @@ class AttendanceController {
             return error(res, 'Sync failed');
         }
     }
+    /**
+     * GET /api/attendance/member/:memberId
+     * Get attendance for a specific member
+     */
+    static async getMemberAttendance(req, res) {
+        try {
+            const { memberId } = req.params;
+            const {
+                type = 'month', // day, week, month
+                month,
+                year,
+                date,
+                page = 1,
+                limit = 31
+            } = req.query;
+
+            // Authorization Check
+            if (req.user.roles.includes('member') && req.user.id !== parseInt(memberId)) {
+                return error(res, 'Unauthorized access to member attendance', 403);
+            }
+
+            // Calculate Date Range
+            let startDate, endDate;
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth(); // 0-indexed
+
+            if (type === 'day') {
+                if (date) {
+                    startDate = new Date(date);
+                    endDate = new Date(date);
+                } else {
+                    startDate = new Date();
+                    endDate = new Date();
+                }
+            } else if (type === 'week') {
+                const today = date ? new Date(date) : new Date();
+                const day = today.getDay(); // 0 (Sun) - 6 (Sat)
+                const diff = today.getDate() - day + (day === 0 ? -6 : 1); // Adjust when day is Sunday
+                startDate = new Date(today.setDate(diff));
+                endDate = new Date(today.setDate(startDate.getDate() + 6));
+            } else { // Default to month
+                const targetYear = year ? parseInt(year) : currentYear;
+                const targetMonth = month ? parseInt(month) - 1 : currentMonth; // Input 1-12, js 0-11
+
+                startDate = new Date(targetYear, targetMonth, 1);
+                endDate = new Date(targetYear, targetMonth + 1, 0); // Last day of month
+            }
+
+            // Set times to start and end of day
+            startDate.setHours(0, 0, 0, 0);
+            endDate.setHours(23, 59, 59, 999);
+
+            // Fetch Logs
+            const logs = await prisma.attendance_logs.findMany({
+                where: {
+                    user_id: parseInt(memberId),
+                    punch_time: {
+                        gte: startDate,
+                        lte: endDate
+                    }
+                },
+                orderBy: { punch_time: 'asc' }
+            });
+
+            // Group by Date
+            const groupedArgs = {};
+
+            logs.forEach(log => {
+                const logDate = new Date(log.punch_time);
+                // Use local date string YYYY-MM-DD for grouping keys to respect local time if needed, 
+                // but usually ISO date part is safe if we stick to UTC or consistent timezone.
+                // However, user asked for "iso and only date seprate".
+                // Let's format key as YYYY-MM-DD
+                const dateKey = logDate.toISOString().split('T')[0];
+
+                if (!groupedArgs[dateKey]) {
+                    groupedArgs[dateKey] = {
+                        date: dateKey,
+                        punches: [],
+                        firstPunch: null,
+                        lastPunch: null,
+                        punchCount: 0
+                    };
+                }
+
+                groupedArgs[dateKey].punches.push(log.punch_time.toISOString());
+                groupedArgs[dateKey].punchCount++;
+            });
+
+            // Finalize Group Data (first/last punch)
+            const groupedData = Object.values(groupedArgs).map(day => {
+                day.firstPunch = day.punches[0];
+                day.lastPunch = day.punches[day.punches.length - 1];
+                return day;
+            });
+
+            // Pagination (on grouped days)
+            const totalDays = groupedData.length;
+            const totalPunches = logs.length;
+            const startIndex = (parseInt(page) - 1) * parseInt(limit);
+            const endIndex = startIndex + parseInt(limit);
+            const paginatedData = groupedData.slice(startIndex, endIndex);
+
+            return success(res, {
+                data: paginatedData,
+                meta: {
+                    totalDays,
+                    totalPunches,
+                    page: parseInt(page),
+                    limit: parseInt(limit),
+                    totalPages: Math.ceil(totalDays / parseInt(limit))
+                }
+            });
+
+        } catch (e) {
+            console.error('Get member attendance error:', e);
+            return error(res, 'Failed to fetch member attendance');
+        }
+    }
 }
 
 module.exports = AttendanceController;

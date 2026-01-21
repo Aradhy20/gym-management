@@ -8,6 +8,9 @@ const { roleIs } = require('../middleware/rbac');
 // Get logs (All employees if admin/manager, own if member)
 router.get('/logs', protectWithAppToken, AttendanceController.getLogs);
 
+// Get Member Attendance (Grouped & Filtered)
+router.get('/member/:memberId', protectWithAppToken, AttendanceController.getMemberAttendance);
+
 // Get Analytics
 router.get('/analytics', protectWithAppToken, roleIs(['super_admin', 'branch_manager']), AttendanceController.getAnalytics);
 

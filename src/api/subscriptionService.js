@@ -38,6 +38,26 @@ const subscriptionService = {
         return response.data;
     },
 
+    requestCancellation: async (id, reason) => {
+        const response = await apiClient.post(`/subscriptions/${id}/cancel-request`, { reason });
+        return response.data;
+    },
+
+    getCancellationRequests: async (params = {}) => {
+        const response = await apiClient.get('/subscriptions/cancel-requests', { params });
+        return response.data;
+    },
+
+    approveCancellation: async (requestId) => {
+        const response = await apiClient.post(`/subscriptions/cancel-requests/${requestId}/approve`);
+        return response.data;
+    },
+
+    rejectCancellation: async (requestId) => {
+        const response = await apiClient.post(`/subscriptions/cancel-requests/${requestId}/reject`);
+        return response.data;
+    },
+
     getMemberSubscription: async (memberId) => {
         const response = await apiClient.get(`/subscriptions/member/${memberId}`);
         return response.data;

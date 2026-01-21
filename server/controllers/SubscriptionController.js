@@ -1,6 +1,8 @@
 const prisma = require('../config/prismaClient');
 const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError, ForbiddenError } = require('../utils/errors');
+const fs = require('fs');
+const path = require('path');
 
 class SubscriptionController {
     /**
@@ -945,6 +947,320 @@ class SubscriptionController {
             }
             console.error('Cancel subscription error:', err);
             return error(res, 'Failed to cancel subscription');
+        }
+    }
+
+    /**
+     * Request cancellation
+     * POST /api/subscriptions/:id/cancel-request
+     */
+    static async requestCancellation(req, res) {
+        try {
+            const { id } = req.params;
+            const { reason } = req.body;
+            const proofFile = req.file; // Uploaded file
+
+            const sub = await prisma.subscriptions.findUnique({
+                where: { id: parseInt(id) },
+                include: { packages: true }
+            });
+
+            if (!sub) {
+                // Determine if we need to clean up uploaded file if subscription not found
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new NotFoundError('Subscription not found');
+            }
+
+            // Check if requester has access to the branch
+            if (!req.user.roles.includes('super_admin') && !req.user.branch_ids.includes(sub.packages.branch_id)) {
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new ForbiddenError('Access denied');
+            }
+
+            // Check if already cancelled or pending
+            if (sub.status === 'cancelled') {
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new ValidationError('Subscription is already cancelled');
+            }
+
+            const existingRequest = await prisma.cancellation_requests.findFirst({
+                where: {
+                    subscription_id: sub.id,
+                    status: 'pending'
+                }
+            });
+
+            if (existingRequest) {
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new ValidationError('A cancellation request is already pending for this subscription');
+            }
+
+            // Construct file URL if file exists
+            let requestProofUrl = null;
+            if (proofFile) {
+                // Assuming static server serves 'uploads' at /api/uploads or similar. 
+                // We'll just store detailed path relative to server root or full filename.
+                // Let's store relative path 'uploads/cancellation-proofs/filename'
+                // Or better: '/uploads/cancellation-proofs/' + filename. 
+                // We need to verify where static files are served. 
+                // Standard convention in this app seems to be missing, but 'upload.js' suggests 'uploads/profile-pictures'.
+                // I will use relative path. 
+                requestProofUrl = `/uploads/cancellation-proofs/${proofFile.filename}`;
+            }
+
+            const request = await prisma.cancellation_requests.create({
+                data: {
+                    subscription_id: sub.id,
+                    reason: reason,
+                    requested_by: req.user.id,
+                    status: 'pending',
+                    request_proof_url: requestProofUrl
+                }
+            });
+
+            return success(res, request, 'Cancellation requested successfully');
+        } catch (err) {
+            if (req.file) fs.unlinkSync(req.file.path); // Cleanup on error
+            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Request cancellation error:', err);
+            return error(res, 'Failed to request cancellation');
+        }
+    }
+
+    /**
+     * Get cancellation requests
+     * GET /api/subscriptions/cancel-requests
+     */
+    static async getCancellationRequests(req, res) {
+        try {
+            const { status = 'pending', branchId } = req.query;
+
+            const where = {};
+            if (status) where.status = status;
+
+            // If not super admin, filter by branch access
+            // We need to join subscriptions -> packages -> branch_id
+            if (!req.user.roles.includes('super_admin')) {
+                where.subscriptions = {
+                    packages: {
+                        branch_id: { in: req.user.branch_ids }
+                    }
+                };
+            } else if (branchId) {
+                where.subscriptions = {
+                    packages: {
+                        branch_id: parseInt(branchId)
+                    }
+                };
+            }
+
+            const requests = await prisma.cancellation_requests.findMany({
+                where,
+                include: {
+                    subscriptions: {
+                        include: {
+                            users: {
+                                select: {
+                                    first_name: true,
+                                    last_name: true,
+                                    email: true
+                                }
+                            },
+                            packages: {
+                                select: {
+                                    name: true,
+                                    branch_id: true
+                                }
+                            }
+                        }
+                    },
+                    requester: {
+                        select: {
+                            first_name: true,
+                            last_name: true
+                        }
+                    },
+                    approver: {
+                        select: {
+                            first_name: true,
+                            last_name: true
+                        }
+                    }
+                },
+                orderBy: { created_at: 'desc' }
+            });
+
+            return success(res, requests);
+        } catch (err) {
+            console.error('Get cancellation requests error:', err);
+            return error(res, 'Failed to fetch cancellation requests');
+        }
+    }
+
+    /**
+     * Approve cancellation
+     * POST /api/subscriptions/cancel-requests/:requestId/approve
+     */
+    static async approveCancellation(req, res) {
+        try {
+            const { requestId } = req.params;
+            const proofFile = req.file;
+
+            const request = await prisma.cancellation_requests.findUnique({
+                where: { id: parseInt(requestId) },
+                include: { subscriptions: true }
+            });
+
+            if (!request) {
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new NotFoundError('Request not found');
+            }
+
+            if (request.status !== 'pending') {
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new ValidationError('Request is not pending');
+            }
+
+            // Check permission: Must be super_admin or have special permission
+            const isAuthorized = req.user.roles.includes('super_admin') || req.user.roles.includes('head_manager') || req.user.permissions.includes('subscription.delete');
+
+            if (!isAuthorized) {
+                if (proofFile) fs.unlinkSync(proofFile.path);
+                throw new ForbiddenError('You do not have permission to approve cancellations');
+            }
+
+            let approvalProofUrl = null;
+            if (proofFile) {
+                approvalProofUrl = `/uploads/cancellation-proofs/${proofFile.filename}`;
+            }
+
+            await prisma.$transaction(async (tx) => {
+                // Update request
+                await tx.cancellation_requests.update({
+                    where: { id: request.id },
+                    data: {
+                        status: 'approved',
+                        approved_by: req.user.id,
+                        approval_proof_url: approvalProofUrl,
+                        updated_at: new Date()
+                    }
+                });
+
+                // Cancel subscription
+                await tx.subscriptions.update({
+                    where: { id: request.subscription_id },
+                    data: {
+                        status: 'cancelled',
+                        updated_at: new Date()
+                    }
+                });
+
+                // Cancel Invoice
+                await tx.invoices.updateMany({
+                    where: {
+                        subscription_id: request.subscription_id,
+                        status: { not: 'Paid' }
+                    },
+                    data: {
+                        status: 'Cancelled'
+                    }
+                });
+            });
+
+            // Biometric hook
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const sub = request.subscriptions;
+
+                const fullSub = await prisma.subscriptions.findUnique({
+                    where: { id: sub.id },
+                    include: { packages: true }
+                });
+
+                const user = await prisma.users.findUnique({ where: { id: sub.user_id } });
+                const userCode = user?.university_code || sub.user_id.toString();
+
+                const devices = await prisma.biometric_devices.findMany({
+                    where: {
+                        is_active: true,
+                        branch_devices: { some: { branch_id: fullSub.packages.branch_id } }
+                    },
+                    include: {
+                        branch_devices: { where: { branch_id: fullSub.packages.branch_id } }
+                    }
+                });
+
+                for (const dev of devices) {
+                    const associatedBranchId = dev.branch_devices[0]?.branch_id;
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'delete_user',
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: associatedBranchId
+                    });
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (approve cancel):', e);
+            }
+
+            return success(res, null, 'Cancellation approved and processed');
+
+        } catch (err) {
+            if (req.file) fs.unlinkSync(req.file.path);
+            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Approve cancellation error:', err);
+            return error(res, 'Failed to approve cancellation');
+        }
+    }
+
+    /**
+     * Reject cancellation
+     * POST /api/subscriptions/cancel-requests/:requestId/reject
+     */
+    static async rejectCancellation(req, res) {
+        try {
+            const { requestId } = req.params;
+
+            const request = await prisma.cancellation_requests.findUnique({
+                where: { id: parseInt(requestId) }
+            });
+
+            if (!request) {
+                throw new NotFoundError('Request not found');
+            }
+
+            if (request.status !== 'pending') {
+                throw new ValidationError('Request is not pending');
+            }
+
+            const isAuthorized = req.user.roles.includes('super_admin') || req.user.roles.includes('head_manager');
+
+            if (!isAuthorized) {
+                throw new ForbiddenError('You do not have permission to reject cancellations');
+            }
+
+            await prisma.cancellation_requests.update({
+                where: { id: request.id },
+                data: {
+                    status: 'rejected',
+                    approved_by: req.user.id, // technically rejected_by but using same field or add new one? Schema has approved_by. It's fine to use it as "Decided by".
+                    updated_at: new Date()
+                }
+            });
+
+            return success(res, null, 'Cancellation request rejected');
+
+        } catch (err) {
+            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ValidationError) {
+                return error(res, err.message, err.statusCode);
+            }
+            console.error('Reject cancellation error:', err);
+            return error(res, 'Failed to reject cancellation');
         }
     }
 }

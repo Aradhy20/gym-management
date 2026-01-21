@@ -15,81 +15,50 @@ async function restore() {
 
     const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
 
-    // Order matters due to foreign keys!
-    const restoreOrder = [
-        'gym_branches',
-        'roles',
-        'permissions',
-        'shifts',
-        'role_permissions', // needs roles, permissions
-        'biometric_devices', // needs branches
-        'branch_devices', // needs branches, devices
-        'device_shift_groups', // needs devices, shifts
-        'users', // needs branches, roles, shifts
-        'user_branch_access', // needs users, branches
-        'user_branches', // needs users, branches
-        'packages', // needs branches
-        'subscriptions', // needs users, packages
-        'invoices', // needs users, subscriptions
-        'payments', // needs invoices
-        'food_library',
-        'exercise_library',
-        'diet_plans', // needs users
-        'workout_plans', // needs users
-        'diet_plan_details', // needs diet_plans, food_library
-        'workout_plan_details', // needs workout_plans, exercise_library
-        'member_diet_assignments', // needs users, diet_plans
-        'member_workout_assignments', // needs users, workout_plans
-        'attendance_logs', // needs users, devices
-        'device_membership', // needs users, devices
-        'subscription_freezes' // needs subscriptions
-    ];
+    // Dynamic Restore
+    // We will use 'session_replication_role = replica' to disable foreign key checks during restore.
+    // This allows us to insert tables in any order.
 
     try {
-        // Optional: Clean database first?
-        // Since migration reset wipes it, we assume it's empty. 
-        // But if we run this manually, we might want to clean.
-        // For now, simple createMany.
+        await prisma.$executeRawUnsafe("SET session_replication_role = 'replica';");
+        console.log("🔓 constraints disabled (replication role set to replica)");
 
-        for (const model of restoreOrder) {
-            if (backupData[model] && backupData[model].length > 0) {
-                console.log(`Restoring ${model} (${backupData[model].length} records)...`);
+        // Get all models from the backup file
+        const models = Object.keys(backupData);
+        console.log(`Found ${models.length} tables in backup.`);
+
+        for (const model of models) {
+            const records = backupData[model];
+            if (records && records.length > 0) {
+                console.log(`Restoring ${model} (${records.length} records)...`);
                 try {
-                    // Filter out duplicate IDs if necessary?
-                    // createMany skipsDuplicates is not supported on all databases, but Postgres supports it.
-                    // However, we want to maintain IDs, so we just insert.
-                    // Prisama createMany doesn't return created records with IDs if we provide them?
-                    // We are providing IDs in the backup data.
+                    // Check if model exists in current Prisma Client
+                    if (!prisma[model]) {
+                        console.warn(`⚠️ Model '${model}' not found in current Prisma Client. Skipping.`);
+                        continue;
+                    }
 
+                    // Use createMany
                     await prisma[model].createMany({
-                        data: backupData[model],
+                        data: records,
                         skipDuplicates: true
                     });
                     console.log(`✅ Restored ${model}`);
                 } catch (err) {
                     console.error(`❌ Error restoring ${model}:`, err.message);
                 }
-            } else {
-                // Console log just for info
-                // console.log(`ℹ️ No data for ${model}`);
             }
         }
 
-        // Reset sequences?
-        // If we insert with IDs, Postgres sequences might be out of sync.
-        // We should update sequences.
         console.log('🔄 Resetting sequences...');
-        const sequences = [
-            'users_id_seq', 'gym_branches_id_seq', 'invoices_id_seq', 'subscriptions_id_seq', 'payments_id_seq',
-            // Add other sequences as needed. Usually table_id_seq
-        ];
-
-        // A helper to reset scalar sequences
-        for (const model of restoreOrder) {
-            // Heuristic: table name + _id_seq
+        // Dynamic sequence reset
+        for (const model of models) {
+            // Heuristic: table name + _id_seq is standard, but keeping to convention mapping if needed.
+            // We can just try standard convention.
             const seqName = `${model}_id_seq`;
             try {
-                // Check if max id exists
+                // Check if table has an 'id' column that is int/bigint? 
+                // We just try validation query.
                 const maxIdResult = await prisma.$queryRawUnsafe(`SELECT MAX(id) as max_id FROM "${model}"`);
                 const maxId = maxIdResult[0]?.max_id;
                 if (maxId) {
@@ -97,14 +66,18 @@ async function restore() {
                     console.log(`  Updated sequence ${seqName} to ${maxId}`);
                 }
             } catch (e) {
-                // Sequence might not exist or table doesn't have id
+                // Ignore errors (e.g. valid UUID tables, or no sequence)
             }
         }
 
         console.log('\n🎉 Restore completed successfully!');
+
     } catch (error) {
         console.error('Restore failed:', error);
     } finally {
+        // Re-enable constraints (reset to default)
+        await prisma.$executeRawUnsafe("SET session_replication_role = 'origin';");
+        console.log("🔒 constraints enabled (replication role set to origin)");
         await prisma.$disconnect();
     }
 }

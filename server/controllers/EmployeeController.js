@@ -75,7 +75,8 @@ class EmployeeController {
                     include: {
                         user_roles: { include: { roles: true } },
                         user_branch_access: { include: { gym_branches: true } },
-                        user_branches: { include: { gym_branches: true } }
+                        user_branches: { include: { gym_branches: true } },
+                        shifts: true
                     }
                 }),
                 prisma.users.count({ where })
@@ -94,7 +95,16 @@ class EmployeeController {
                 branch_name: u.user_branches?.[0]?.gym_branches?.name || u.user_branch_access?.[0]?.gym_branches?.name || 'N/A',
                 profile_photo_url: u.profile_photo_url?.replace('/api/uploads', '/uploads'),
                 is_active: u.is_active,
-                created_at: u.created_at
+                created_at: u.created_at,
+                shift_id: u.shift_id,
+                shift_name: u.shifts?.name || null,
+                // Reporting
+                department: u.department,
+                designation: u.designation,
+                program: u.program,
+                currentYear: u.current_year,
+                fatherName: u.father_name,
+                enrollmentNo: u.enrollment_no
             }));
 
             return paginated(res, mappedEmployees, {
@@ -129,7 +139,9 @@ class EmployeeController {
                 isActive = true,
                 // Optional fields
                 dob, gender, address, heightCm, weightKg, bloodGroup,
-                emergencyContactName, emergencyContactPhone
+                emergencyContactName, emergencyContactPhone,
+                // Reporting
+                department, designation, program, currentYear, fatherName, enrollmentNo
             } = req.body;
 
             // Sanitize Phone: Remove '91' prefix if length is 12
@@ -211,6 +223,19 @@ class EmployeeController {
                     // SearchEmployees return: { user_id, employee_id, ... }
                     console.log(`[EmployeeCreate] Employee found in Main App: ${mainAppUser.user_id}`);
                     authUserId = mainAppUser.user_id;
+
+                    // Map Reporting Fields
+                    if (mainAppUser) {
+                        department = mainAppUser.department || department;
+                        designation = mainAppUser.designation || designation;
+                        fatherName = mainAppUser.fatherName || fatherName;
+                        program = mainAppUser.program || program;
+                        currentYear = mainAppUser.currentYear || currentYear;
+                        enrollmentNo = mainAppUser.enrollmentNo || mainAppUser.employeeCode || enrollmentNo;
+                        // Also map basic fields if missing in body?
+                        firstName = mainAppUser.firstName || firstName;
+                        lastName = mainAppUser.lastName || lastName;
+                    }
                 } else {
                     // 2. If not found, create in Main App
                     // Main App `createEmployee` requires: email, phone, userCode, dateOfBirth, firstName, designation...
@@ -278,6 +303,13 @@ class EmployeeController {
                         height_cm: heightCm ? parseFloat(heightCm) : null,
                         weight_kg: weightKg ? parseFloat(weightKg) : null,
                         blood_group: bloodGroup || null,
+                        // Reporting
+                        department: department || null,
+                        designation: designation || null,
+                        program: program || null,
+                        current_year: currentYear || null,
+                        father_name: fatherName || null,
+                        enrollment_no: enrollmentNo || null,
                         emergency_contact_name: emergencyContactName || null,
                         emergency_contact_phone: emergencyContactPhone || null,
                         user_roles: {
@@ -341,7 +373,8 @@ class EmployeeController {
                 include: {
                     user_roles: { include: { roles: true } },
                     user_branch_access: { include: { gym_branches: true } },
-                    user_branches: { include: { gym_branches: true } }
+                    user_branches: { include: { gym_branches: true } },
+                    shifts: true
                 }
             });
 
@@ -367,7 +400,15 @@ class EmployeeController {
                 branch_name: user.user_branches?.[0]?.gym_branches?.name || user.user_branch_access?.[0]?.gym_branches?.name || 'N/A',
                 is_active: user.is_active,
                 created_at: user.created_at,
-                branch_ids: user.user_branch_access.map(a => a.branch_id),
+                shift_id: user.shift_id,
+                shift_name: user.shifts?.name || null,
+                // Reporting
+                department: user.department,
+                designation: user.designation,
+                program: user.program,
+                currentYear: user.current_year,
+                fatherName: user.father_name,
+                enrollmentNo: user.enrollment_no,
                 // Optional fields
                 dob: user.dob,
                 gender: user.gender,
@@ -399,6 +440,7 @@ class EmployeeController {
                 email,
                 phone,
                 role,
+                shiftId,
                 homeBranchId,
                 isActive,
                 branchIds, // Array of branch IDs
@@ -418,6 +460,9 @@ class EmployeeController {
             if (phone) data.phone = phone;
             // if (homeBranchId) data.home_branch_id = parseInt(homeBranchId); // Removed
             if (isActive !== undefined) data.is_active = (isActive === 'true' || isActive === true);
+            if (shiftId) data.shift_id = parseInt(shiftId);
+            if (shiftId === '') data.shift_id = null; // Allow unsetting
+
 
             // Optional fields updates
             if (dob !== undefined) data.dob = dob ? new Date(dob) : null;
@@ -429,6 +474,13 @@ class EmployeeController {
             if (emergencyContactName !== undefined) data.emergency_contact_name = emergencyContactName || null;
             if (emergencyContactName !== undefined) data.emergency_contact_name = emergencyContactName || null;
             if (emergencyContactPhone !== undefined) data.emergency_contact_phone = emergencyContactPhone || null;
+            // Reporting
+            if (department !== undefined) data.department = department || null;
+            if (designation !== undefined) data.designation = designation || null;
+            if (program !== undefined) data.program = program || null;
+            if (currentYear !== undefined) data.current_year = currentYear || null;
+            if (fatherName !== undefined) data.father_name = fatherName || null;
+            if (enrollmentNo !== undefined) data.enrollment_no = enrollmentNo || null;
 
             // Handle branching logic for FormData (branchIds might be a string or array)
             let finalBranchIds = [];

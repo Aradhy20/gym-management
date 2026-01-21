@@ -16,6 +16,7 @@ import MyProfile from "./pages/gym/MyProfile";
 import PackageList from "./pages/gym/PackageList";
 import SubscriptionList from "./pages/gym/SubscriptionList";
 import InvoiceList from "./pages/gym/InvoiceList";
+import CancellationRequests from "./pages/gym/CancellationRequests";
 import GymInvoice from "./pages/gym/GymInvoice";
 import Biometrics from "./pages/Biometrics";
 import Attendance from "./pages/Attendance";
@@ -173,6 +174,17 @@ function App() {
               <ProtectedRoute allowedPermissions={["invoice.read"]}>
                 <GymLayout>
                   <InvoiceList />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/cancellation-requests"
+            element={
+              <ProtectedRoute allowedPermissions={["subscription.delete"]}>
+                <GymLayout>
+                  <CancellationRequests />
                 </GymLayout>
               </ProtectedRoute>
             }

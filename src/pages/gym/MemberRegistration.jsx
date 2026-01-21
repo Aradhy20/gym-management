@@ -245,6 +245,7 @@ const MemberRegistration = () => {
     designation: "",
     department: "",
     dateOfJoining: "",
+    fatherName: "",
   });
 
   const [heightUnit, setHeightUnit] = useState("cm"); // 'cm' or 'ft'
@@ -378,8 +379,8 @@ const MemberRegistration = () => {
         formData.memberType === "Student"
           ? formData.universityCode
           : formData.memberType === "Employee"
-          ? formData.employeeCode
-          : "";
+            ? formData.employeeCode
+            : "";
       const type = formData.memberType === "Student" ? "student" : "employee";
 
       if (
@@ -391,7 +392,7 @@ const MemberRegistration = () => {
       ) {
         try {
           const res = await apiClient.get(
-            `/integrations/search-list?type=${type}&query=${query}`
+            `/integrations/search-list?type=${type}&query=${query}`,
           );
           if (res.data.success) {
             setSearchResults(res.data.data);
@@ -464,7 +465,7 @@ const MemberRegistration = () => {
     if (!value) return;
     try {
       const response = await apiClient.get(
-        `/validation/check-user?${field}=${value}`
+        `/validation/check-user?${field}=${value}`,
       );
       if (response.data.success) {
         if (field === "email" && response.data.data.emailExists) {
@@ -531,7 +532,7 @@ const MemberRegistration = () => {
             user.phone ||
               user.userDetails?.phone ||
               user.user?.phone ||
-              prev.phone
+              prev.phone,
           ),
 
           dob:
@@ -547,7 +548,7 @@ const MemberRegistration = () => {
             user.gender ||
               user.userDetails?.gender ||
               user.user?.gender ||
-              prev.gender
+              prev.gender,
           ),
 
           // Blood Group
@@ -570,7 +571,7 @@ const MemberRegistration = () => {
           currentYear: user.year || user.userDetails?.year || prev.currentYear,
           admissionDate:
             (user.admissionDate || user.userDetails?.admissionDate || "").split(
-              "T"
+              "T",
             )[0] || prev.admissionDate,
           // Employee
           designation:
@@ -581,8 +582,11 @@ const MemberRegistration = () => {
             user.department || user.userDetails?.department || prev.department,
           dateOfJoining:
             (user.dateOfJoining || user.userDetails?.dateOfJoining || "").split(
-              "T"
+              "T",
             )[0] || prev.dateOfJoining,
+
+          fatherName:
+            user.fatherName || user.userDetails?.fatherName || prev.fatherName,
 
           // Auto-fill password with DOB for Gym App validation
           password:
@@ -606,7 +610,7 @@ const MemberRegistration = () => {
       // If 404, just unlock and let them type?
       if (err.statusCode === 404) {
         setError(
-          "User not found in University System. Please enter details manually."
+          "User not found in University System. Please enter details manually.",
         );
         setIsLocked(false);
       } else {
@@ -713,7 +717,7 @@ const MemberRegistration = () => {
           // Sending as JSON string is safer for complex arrays in FormData if not using qs
           formDataToSend.append(
             "branchIds",
-            JSON.stringify(formData.branchIds)
+            JSON.stringify(formData.branchIds),
           );
         } else if (key === "heightCm" && heightUnit === "ft") {
           formDataToSend.append("heightCm", "");
@@ -780,6 +784,7 @@ const MemberRegistration = () => {
       heightCm,
       heightFt,
       heightIn,
+      fatherName,
     } = formData;
 
     if (
@@ -888,7 +893,7 @@ const MemberRegistration = () => {
                       top: "4px",
                       left: `calc(4px + ${
                         ["Student", "Employee", "Relative"].indexOf(
-                          formData.memberType || "Student"
+                          formData.memberType || "Student",
                         ) * 33.333
                       }%)`,
                       width: "calc(33.333% - 8px)", // approximate, simplified for p-1
@@ -1342,6 +1347,20 @@ const MemberRegistration = () => {
                   value={formData.lastName}
                   onChange={handleChange}
                   disabled={loading || (isLocked && !!formData.lastName)}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                  Father's Name
+                </label>
+                <input
+                  type="text"
+                  name="fatherName"
+                  className="form-control radius-8"
+                  placeholder="Enter father's name"
+                  value={formData.fatherName}
+                  onChange={handleChange}
+                  disabled={loading}
                 />
               </div>
               <div className="col-md-6">

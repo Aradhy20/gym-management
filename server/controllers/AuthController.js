@@ -37,6 +37,57 @@ class AuthController {
         { timeout: 15000 }
       );
 
+      // --- SYNC PROFILE START ---
+      try {
+        const appResponse = r.data;
+        // Expecting appResponse to have { user: { id: 'uuid' }, token: '...' or { accessToken: '...' } }
+        const authUserId = appResponse.user?.id;
+        const accessToken = appResponse.token?.accessToken || appResponse.token;
+
+        if (authUserId && accessToken) {
+          const MainAppService = require('../services/MainAppService');
+          const service = new MainAppService(accessToken);
+          const fullDetails = await service.getUserDetails(authUserId);
+
+          if (fullDetails && fullDetails.details) {
+            const d = fullDetails.details;
+            // Update local user if exists
+            // We use updateMany because auth_user_id is unique but prisma findUnique requires unique input,
+            // and sometimes we might want to be careful. But 'auth_user_id' IS unique in schema.
+            // So update is fine.
+            const localUser = await prisma.users.findUnique({ where: { auth_user_id: authUserId } });
+
+            if (localUser) {
+              console.log(`Syncing profile for user ${localUser.id} (${authUserId})`);
+              await prisma.users.update({
+                where: { id: localUser.id }, // Update by PK
+                data: {
+                  first_name: d.firstName || localUser.first_name,
+                  last_name: d.lastName || localUser.last_name,
+                  email: fullDetails.user.email || localUser.email,
+                  phone: fullDetails.user.phone || localUser.phone,
+                  dob: d.dateOfBirth ? new Date(d.dateOfBirth) : localUser.dob,
+                  gender: d.gender || localUser.gender,
+                  // Reporting fields
+                  department: d.department || localUser.department,
+                  designation: d.designation || localUser.designation,
+                  program: d.programme || d.program || localUser.program,
+                  current_year: d.year || d.currentYear || localUser.current_year,
+                  father_name: d.fatherName || localUser.father_name,
+                  enrollment_no: d.enrollmentNo || d.studentId || d.employeeId || localUser.enrollment_no,
+                  // Optional: Update photo if needed
+                  // profile_photo_url: ...
+                }
+              });
+            }
+          }
+        }
+      } catch (syncErr) {
+        console.error('Profile sync warning:', syncErr.message);
+        // Do not block login if sync fails
+      }
+      // --- SYNC PROFILE END ---
+
       // Return app response as-is (it includes token + user)
       return success(res, r.data, 'Login successful');
     } catch (err) {

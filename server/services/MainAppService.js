@@ -90,9 +90,17 @@ class MainAppService {
                             ...details.details, // Spread details (firstName, dateOfBirth, gender)
                             user: details.user, // User object (email, phone, type)
                             // Normalize fields
+                            // Normalize fields
                             dob: details.details.dateOfBirth,
                             gender: details.details.gender,
-                            studentId: details.details.studentId || match.student_id
+                            studentId: details.details.studentId || match.student_id,
+                            // Reporting Fields
+                            department: details.details.department,
+                            designation: details.details.designation,
+                            program: details.details.programme || details.details.program, // Map programme to program
+                            currentYear: details.details.year || details.details.currentYear,
+                            fatherName: details.details.fatherName,
+                            enrollmentNo: details.details.enrollmentNo || details.details.studentId
                         };
                     }
                     return match;
@@ -155,7 +163,14 @@ class MainAppService {
                             user: details.user,
                             dob: details.details.dateOfBirth,
                             gender: details.details.gender,
-                            employeeId: details.details.employeeId
+                            employeeId: details.details.employeeId,
+                            // Reporting Fields
+                            department: details.details.department,
+                            designation: details.details.designation,
+                            fatherName: details.details.fatherName,
+                            program: details.details.programme || details.details.program,
+                            currentYear: details.details.year || details.details.currentYear,
+                            enrollmentNo: details.details.enrollmentNo || details.details.employeeId
                         };
                     }
                     return match;

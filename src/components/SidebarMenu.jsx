@@ -48,7 +48,7 @@ function SidebarNode({ node }) {
   // If dropdown node
   // Filter children first to see if there are any reachable children
   const visibleChildren = node.children?.filter((child) =>
-    isAllowed(child, user)
+    isAllowed(child, user),
   );
 
   // If no children are visible, hide the parent dropdown too
@@ -125,6 +125,12 @@ const menuData = [
     to: "/subscriptions",
     icon: "solar:card-recive-bold",
     permissions: ["subscription.read"],
+  },
+  {
+    label: "Cancellation Requests",
+    to: "/cancellation-requests",
+    icon: "solar:bell-bing-bold",
+    permissions: ["subscription.delete"],
   },
   {
     label: "Invoices",

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
-import { toast } from "react-hot-toast";
+import { toast } from "react-toastify";
 import rbacService from "../../api/rbacService";
 import Pagination from "../../components/Pagination";
 
@@ -60,24 +60,57 @@ const PermissionsPage = () => {
     setShowModal(true);
   };
 
-  const handleClose = () => setShowModal(false);
+  const handleClose = () => {
+    setShowModal(false);
+    setFormData({
+      id: null,
+      slug: "",
+      resource: "",
+      action: "",
+      description: "",
+    });
+  };
+
+  const handleShowCreate = () => {
+    setFormData({
+      id: null,
+      slug: "",
+      resource: "",
+      action: "",
+      description: "",
+    });
+    setShowModal(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await rbacService.updatePermission(formData.id, {
-        slug: formData.slug,
-        resource: formData.resource,
-        action: formData.action,
-        description: formData.description,
-      });
-      toast.success("Permission updated successfully");
+      if (formData.id) {
+        await rbacService.updatePermission(formData.id, {
+          slug: formData.slug,
+          resource: formData.resource,
+          action: formData.action,
+          description: formData.description,
+        });
+        toast.success("Permission updated successfully");
+      } else {
+        await rbacService.createPermission({
+          slug: formData.slug,
+          resource: formData.resource,
+          action: formData.action,
+          description: formData.description,
+        });
+        toast.success("Permission created successfully");
+      }
       handleClose();
       fetchPermissions();
     } catch (error) {
-      // Log details about error
       console.error(error);
-      toast.error("Failed to update permission");
+      toast.error(
+        formData.id
+          ? "Failed to update permission"
+          : "Failed to create permission",
+      );
     }
   };
 
@@ -86,7 +119,7 @@ const PermissionsPage = () => {
       const newStatus = !perm.status;
       await rbacService.updatePermission(perm.id, { status: newStatus });
       toast.success(
-        `Permission ${newStatus ? "activated" : "deactivated"} successfully`
+        `Permission ${newStatus ? "activated" : "deactivated"} successfully`,
       );
       fetchPermissions();
     } catch (error) {
@@ -142,6 +175,13 @@ const PermissionsPage = () => {
               Permissions are defined by system resources
             </span>
           </div>
+          <button
+            onClick={handleShowCreate}
+            className="btn btn-primary d-flex align-items-center gap-2"
+          >
+            <Icon icon="ic:round-plus" className="text-xl" />
+            Create Permission
+          </button>
         </div>
         <div className="card-body">
           {loading ? (
