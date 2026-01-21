@@ -34,12 +34,13 @@ async function restore() {
         await client.connect();
         console.log('Connected to database.');
 
-        const sql = fs.readFileSync(backupFile, 'utf8');
+        const fileContent = fs.readFileSync(backupFile, 'utf8');
 
-        // Split operations if necessary? 
-        // pg's execution of multiple statements in one query string works, but "COPY" acts differently.
-        // Since we used --inserts, it should be fine as one large string.
-        // However, large files might timeout. Let's try executing.
+        // Remove psql meta-commands (lines starting with backslash)
+        const sql = fileContent
+            .split('\n')
+            .filter(line => !line.trim().startsWith('\\'))
+            .join('\n');
 
         console.log('Restoring data... this may take a moment.');
 
