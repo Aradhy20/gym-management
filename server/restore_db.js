@@ -38,11 +38,18 @@ async function restore() {
 
         // Remove psql meta-commands (lines starting with backslash)
         // AND remove 'transaction_timeout' which fails on older Postgres versions
+        // Remove psql meta-commands (lines starting with backslash)
+        // AND remove 'transaction_timeout' which fails on older Postgres versions
+        // AND remove 'SCHEMA public' modifications which cause permission errors
+        // AND remove 'row_security' which might not be needed/supported or cause noise
         const sql = fileContent
             .split('\n')
             .filter(line => {
                 const trimmed = line.trim();
-                return !trimmed.startsWith('\\') && !trimmed.includes('transaction_timeout');
+                return !trimmed.startsWith('\\') &&
+                    !trimmed.includes('transaction_timeout') &&
+                    !trimmed.includes('SCHEMA public') &&
+                    !trimmed.includes('row_security');
             })
             .join('\n')
             // Add CASCADE to drops to handle execution order issues
