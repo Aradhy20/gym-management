@@ -29,7 +29,11 @@ We have created a script that runs using Node.js, so you don't need to install a
 
 1.  **Get your Live Database URL** from your live server's `.env` file or hosting dashboard.
 2.  Open a terminal in your local `server` directory.
-3.  Run the restore script:
+3.  **Important:** Run module installation to ensure all dependencies are ready. You must do this on the server:
+    ```bash
+    npm install
+    ```
+4.  Run the restore script:
 
 ```bash
 # Syntax
@@ -39,7 +43,7 @@ node restore_db.js "YOUR_LIVE_DATABASE_URL"
 node restore_db.js "postgresql://user:password@live-server-ip:5432/gym_erp"
 ```
 
-4.  Type `yes` when prompted to confirm the overwrite.
+5.  Type `yes` when prompted to confirm the overwrite.
 
 This script executes the `backup_gym_erp.sql` file directly against your live database using the project's existing dependencies.
 

@@ -56,17 +56,24 @@ async function restore() {
 }
 
 // Confirmation
-const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
-});
+// Confirmation
+const skipConfirmation = process.argv.includes('--yes') || process.argv.includes('-y');
 
-rl.question('⚠️  WARNING: This will OVERWRITE the target database with local data. Are you sure? (yes/no): ', (answer) => {
-    if (answer.toLowerCase() === 'yes') {
-        restore();
-    } else {
-        console.log('Operation cancelled.');
-        process.exit(0);
-    }
-    rl.close();
-});
+if (skipConfirmation) {
+    restore();
+} else {
+    const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout
+    });
+
+    rl.question('⚠️  WARNING: This will OVERWRITE the target database with local data. Are you sure? (yes/no): ', (answer) => {
+        if (answer.toLowerCase() === 'yes') {
+            restore();
+        } else {
+            console.log('Operation cancelled.');
+            process.exit(0);
+        }
+        rl.close();
+    });
+}
