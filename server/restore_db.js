@@ -37,9 +37,13 @@ async function restore() {
         const fileContent = fs.readFileSync(backupFile, 'utf8');
 
         // Remove psql meta-commands (lines starting with backslash)
+        // AND remove 'transaction_timeout' which fails on older Postgres versions
         const sql = fileContent
             .split('\n')
-            .filter(line => !line.trim().startsWith('\\'))
+            .filter(line => {
+                const trimmed = line.trim();
+                return !trimmed.startsWith('\\') && !trimmed.includes('transaction_timeout');
+            })
             .join('\n');
 
         console.log('Restoring data... this may take a moment.');
