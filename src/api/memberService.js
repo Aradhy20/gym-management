@@ -10,7 +10,11 @@ const memberService = {
      * @returns {Promise}
      */
     create: async (memberData) => {
-        const response = await apiClient.post('/members', memberData);
+        const config = {};
+        if (memberData instanceof FormData) {
+            config.headers = { 'Content-Type': 'multipart/form-data' };
+        }
+        const response = await apiClient.post('/members', memberData, config);
         return response.data;
     },
 

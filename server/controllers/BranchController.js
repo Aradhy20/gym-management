@@ -300,7 +300,11 @@ class BranchController {
             const memberCount = await prisma.users.count({
                 where: {
                     user_roles: { some: { roles: { name: 'member' } } },
-                    home_branch_id: branchId,
+                    user_branches: {
+                        some: {
+                            branch_id: branchId
+                        }
+                    },
                     is_active: true
                 }
             });

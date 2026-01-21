@@ -336,14 +336,24 @@ const MemberRegistration = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
 
-    // If locked, prevent changing locked fields?
-    // Usually <input readOnly> handles it.
-    // But if we want to reset lock when Member Type changes:
+    setFormData((prev) => {
+      const updated = {
+        ...prev,
+        [name]: value,
+      };
+
+      // Auto-generate password from DOB if DOB changes
+      if (name === "dob" && value) {
+        // value is YYYY-MM-DD, convert to DDMMYYYY
+        const parts = value.split("-");
+        if (parts.length === 3) {
+          updated.password = `${parts[2]}${parts[1]}${parts[0]}`;
+        }
+      }
+
+      return updated;
+    });
 
     // Clear member-type specific fields when member type changes
     if (name === "memberType") {
@@ -354,11 +364,10 @@ const MemberRegistration = () => {
         employeeCode: "",
         sponsorEmployeeCode: "",
         relationshipType: "",
+        password: "", // Reset password on type change? Maybe not needed if DOB stays.
+        // Actually, let's keep DOB if it stays.
       }));
-      // Reset lock when changing type
       setIsLocked(false);
-      // Optional: clear standard fields if needed?
-      // setFormData({ ... })
     }
 
     setError("");
