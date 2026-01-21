@@ -358,6 +358,8 @@ class DashboardController {
                 },
                 select: { id: true, first_name: true, last_name: true, dob: true, created_at: true, profile_photo_url: true }
             });
+
+            // Fix image paths
             activeUsersForBirthdays.forEach(u => {
                 if (u.profile_photo_url) {
                     u.profile_photo_url = u.profile_photo_url.replace('/api/uploads', '/uploads');
@@ -366,27 +368,84 @@ class DashboardController {
 
             const upcomingBirthdays = [];
             const upcomingAnniversaries = []; // Membership anniversary
+
+            // Birthday window: next 7 days
             const next7Days = new Date();
             next7Days.setDate(next7Days.getDate() + 7);
+
+            const currentYear = now.getFullYear();
 
             activeUsersForBirthdays.forEach(u => {
                 if (u.dob) {
                     const dob = new Date(u.dob);
-                    const currentYearDob = new Date(now.getFullYear(), dob.getMonth(), dob.getDate());
-                    if (currentYearDob >= startOfToday && currentYearDob <= next7Days) {
-                        upcomingBirthdays.push(u);
+                    // Check current year birthday
+                    let nextBirthday = new Date(currentYear, dob.getMonth(), dob.getDate());
+
+                    // If birthday has passed this year, check next year (handle year wrap-around)
+                    if (nextBirthday < startOfToday) {
+                        nextBirthday.setFullYear(currentYear + 1);
+                    }
+
+                    if (nextBirthday >= startOfToday && nextBirthday <= next7Days) {
+                        upcomingBirthdays.push({ ...u, nextBirthday }); // Store computed date for sorting if needed
                     }
                 }
+
                 if (u.created_at) {
                     const joined = new Date(u.created_at);
-                    const currentYearAnniv = new Date(now.getFullYear(), joined.getMonth(), joined.getDate());
-                    if (currentYearAnniv >= startOfToday && currentYearAnniv <= next7Days && joined.getFullYear() !== now.getFullYear()) {
+                    let nextAnniv = new Date(currentYear, joined.getMonth(), joined.getDate());
+
+                    if (nextAnniv < startOfToday) {
+                        nextAnniv.setFullYear(currentYear + 1);
+                    }
+
+                    // Only count if it's not the join date itself (next year onwards)
+                    if (u.created_at < startOfToday && nextAnniv >= startOfToday && nextAnniv <= next7Days) {
                         upcomingAnniversaries.push(u);
                     }
                 }
             });
 
-            // 11. Mock Data for Expenses Chart
+            // 11. Upcoming Expiries (Next 5 days as requested)
+            const next5Days = new Date();
+            next5Days.setDate(next5Days.getDate() + 5);
+            next5Days.setHours(23, 59, 59, 999);
+
+            const upcomingExpiriesRaw = await prisma.subscriptions.findMany({
+                where: {
+                    status: 'active',
+                    end_date: {
+                        gte: startOfToday,
+                        lte: next5Days
+                    },
+                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { home_branch_id: branchId } } : {}))
+                },
+                include: {
+                    users: {
+                        select: {
+                            id: true,
+                            first_name: true,
+                            last_name: true,
+                            profile_photo_url: true
+                        }
+                    },
+                    packages: {
+                        select: { name: true }
+                    }
+                },
+                orderBy: { end_date: 'asc' }
+            });
+
+            const upcomingExpiries = upcomingExpiriesRaw.map(sub => ({
+                id: sub.users.id,
+                first_name: sub.users.first_name,
+                last_name: sub.users.last_name,
+                profile_photo_url: sub.users.profile_photo_url ? sub.users.profile_photo_url.replace('/api/uploads', '/uploads') : null,
+                package_name: sub.packages?.name,
+                expiry_date: sub.end_date
+            }));
+
+            // 12. Mock Data for Expenses Chart
             // Generate some random expense data for the last 7 days to match collection
             const expensesTrend = trends.map(t => ({
                 date: t.date,
@@ -403,6 +462,7 @@ class DashboardController {
                 pendingBalance,
                 upcomingBirthdays: upcomingBirthdays.slice(0, 5),
                 upcomingAnniversaries: upcomingAnniversaries.slice(0, 5),
+                upcomingExpiries: upcomingExpiries, // Return the list
                 expensesTrend // Mocked (empty for members)
             };
 

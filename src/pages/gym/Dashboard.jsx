@@ -284,7 +284,7 @@ const GymDashboard = () => {
                           revenueTimeRange === "today" ||
                           revenueTimeRange === "year"
                             ? t.date
-                            : formatDate(t.date, false)
+                            : formatDate(t.date, false),
                         ) || [],
                       labels: {
                         style: {
@@ -382,22 +382,63 @@ const GymDashboard = () => {
               </small>
             </div>
             <div className="card-body p-0">
-              {/* Placeholder for now as we don't have the full list in stats, reusing expiring count visualization or mock list */}
-              <div className="d-flex flex-column align-items-center justify-content-center py-5 text-center min-vh-25">
-                <div className="bg-base-50 rounded-circle p-4 mb-4">
-                  <Icon
-                    icon="solar:clipboard-check-bold"
-                    className="text-5xl text-secondary-light"
-                    width="48"
-                  />
-                </div>
-                <h5 className="text-xl fw-bold mb-2">
-                  No membership expiry today
-                </h5>
-                <p className="text-secondary-light text-md">
-                  Great! All memberships are up to date.
-                </p>
-              </div>
+              <ul className="list-group list-group-flush">
+                {stats?.extra?.upcomingExpiries?.length > 0 ? (
+                  stats.extra.upcomingExpiries.map((user) => (
+                    <li
+                      key={user.id + user.package_name} // Unique key composite
+                      className="list-group-item d-flex align-items-center gap-3 px-24 py-16 border-bottom-0"
+                    >
+                      <div className="flex-shrink-0 w-48-px h-48-px rounded-circle overflow-hidden">
+                        <img
+                          src={
+                            user.profile_photo_url
+                              ? `${import.meta.env.VITE_API_BASE_URL.replace(
+                                  /\/api\/?$/,
+                                  "",
+                                )}${user.profile_photo_url?.replace(
+                                  /^\/api/,
+                                  "",
+                                )}`
+                              : `https://ui-avatars.com/api/?name=${user.first_name}+${user.last_name}`
+                          }
+                          alt="user"
+                          className="w-100 h-100 object-fit-cover"
+                        />
+                      </div>
+                      <div className="flex-grow-1">
+                        <h6 className="text-md fw-semibold mb-1">
+                          {user.first_name} {user.last_name}
+                        </h6>
+                        <small className="text-secondary-light text-sm">
+                          {user.package_name} • Expires:{" "}
+                          {formatDate(user.expiry_date)}
+                        </small>
+                      </div>
+                      <Icon
+                        icon="solar:clipboard-remove-bold"
+                        className="text-danger-500 text-2xl"
+                      />
+                    </li>
+                  ))
+                ) : (
+                  <div className="d-flex flex-column align-items-center justify-content-center py-5 text-center min-vh-25">
+                    <div className="bg-base-50 rounded-circle p-4 mb-4">
+                      <Icon
+                        icon="solar:clipboard-check-bold"
+                        className="text-5xl text-secondary-light"
+                        width="48"
+                      />
+                    </div>
+                    <h5 className="text-xl fw-bold mb-2">
+                      No membership expiry soon
+                    </h5>
+                    <p className="text-secondary-light text-md">
+                      Great! No memberships expiring in next 5 days.
+                    </p>
+                  </div>
+                )}
+              </ul>
             </div>
           </div>
         </div>
@@ -428,10 +469,10 @@ const GymDashboard = () => {
                             user.profile_photo_url
                               ? `${import.meta.env.VITE_API_BASE_URL.replace(
                                   /\/api\/?$/,
-                                  ""
+                                  "",
                                 )}${user.profile_photo_url?.replace(
                                   /^\/api/,
-                                  ""
+                                  "",
                                 )}`
                               : `https://ui-avatars.com/api/?name=${user.first_name}+${user.last_name}`
                           }
