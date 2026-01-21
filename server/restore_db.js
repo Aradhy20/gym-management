@@ -44,7 +44,12 @@ async function restore() {
                 const trimmed = line.trim();
                 return !trimmed.startsWith('\\') && !trimmed.includes('transaction_timeout');
             })
-            .join('\n');
+            .join('\n')
+            // Add CASCADE to drops to handle execution order issues
+            .replace(/DROP CONSTRAINT IF EXISTS (.+?);/g, 'DROP CONSTRAINT IF EXISTS $1 CASCADE;')
+            .replace(/DROP TABLE IF EXISTS (.+?);/g, 'DROP TABLE IF EXISTS $1 CASCADE;')
+            .replace(/DROP TYPE IF EXISTS (.+?);/g, 'DROP TYPE IF EXISTS $1 CASCADE;')
+            .replace(/DROP SEQUENCE IF EXISTS (.+?);/g, 'DROP SEQUENCE IF EXISTS $1 CASCADE;');
 
         console.log('Restoring data... this may take a moment.');
 
