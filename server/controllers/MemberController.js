@@ -115,7 +115,33 @@ class MemberController {
                 return error(res, 'Validation Failed', 400, errors);
             }
 
-            // Check if email or phone already exists
+            // Check Main App Database for duplicates first
+            try {
+                const mainAppService = new MainAppService(req.headers.authorization);
+
+                // Check email in main app
+                const emailCheck = await mainAppService.checkUserExists(email);
+                if (emailCheck.exists) {
+                    return error(res, 'Validation Failed: Duplicate Entry', 400, [
+                        `Email '${email}' is already registered in the main application database`
+                    ]);
+                }
+
+                // Check phone in main app
+                if (phone) {
+                    const phoneCheck = await mainAppService.checkUserExists(phone);
+                    if (phoneCheck.exists) {
+                        return error(res, 'Validation Failed: Duplicate Entry', 400, [
+                            `Phone '${phone}' is already registered in the main application database`
+                        ]);
+                    }
+                }
+            } catch (mainAppCheckErr) {
+                console.error('[MemberCreate] Main App Check Failed:', mainAppCheckErr.message);
+                // Continue with local check if main app check fails
+            }
+
+            // Check if email or phone already exists in local database
             const existingUsers = await prisma.users.findMany({
                 where: {
                     OR: [
@@ -174,6 +200,7 @@ class MemberController {
                     }));
                 }
             }
+
 
 
             // Hash password
@@ -322,6 +349,12 @@ class MemberController {
                         }
                     }
 
+                    // Link user to role in Main App
+                    if (authUserId) {
+                        console.log(`[MemberCreate] Linking role in Main App for user ${authUserId}`);
+                        await mainAppService.linkUserRole(authUserId, 'fa9a8e85-3bd0-47b5-b1b4-4b5cb6af282b');
+                    }
+
                 } catch (mainAppErr) {
                     console.error('[MemberCreate] Main App Sync Failed:', mainAppErr.message);
                     // Decide: Block registration or allow without auth_user_id?
@@ -456,6 +489,8 @@ class MemberController {
                 }
 
                 // Auto-generate numeric ID for Bio-metric (if not provided)
+                // REMOVED at user request (Manual Entry Only)
+                /*
                 if (!universityCode && !employeeCode) {
                     // Format: 4 + 5-digit padded user ID (e.g., id 10 -> 400010)
                     const paddedId = String(newUser.id).padStart(5, '0');
@@ -467,6 +502,7 @@ class MemberController {
                     });
                     newUser.university_code = bioMetricId; // Update local object
                 }
+                */
 
                 return newUser;
             });
@@ -679,6 +715,7 @@ class MemberController {
                 phone: member.phone,
                 memberType: member.member_type,
                 universityCode: member.university_code,
+                biometricId: member.biometric_id, // Added this line
                 sponsorEmployeeCode: member.sponsor_employee_code,
                 relationshipType: member.relationship_type,
                 homeBranchId: member.user_branches?.[0]?.branch_id || null,
@@ -809,6 +846,7 @@ class MemberController {
             if (phone) updates.phone = phone;
             if (memberType) updates.member_type = memberType;
             if (universityCode !== undefined) updates.university_code = universityCode;
+            if (req.body.biometricId !== undefined) updates.biometric_id = req.body.biometricId;
             if (sponsorEmployeeCode !== undefined) updates.sponsor_employee_code = sponsorEmployeeCode;
             if (relationshipType !== undefined) updates.relationship_type = relationshipType;
             if (dob) updates.dob = new Date(dob);
@@ -820,6 +858,7 @@ class MemberController {
             if (emergencyContactPhone !== undefined) updates.emergency_contact_phone = emergencyContactPhone;
             if (finalHeightCm !== undefined) updates.height_cm = finalHeightCm ? parseFloat(finalHeightCm) : null;
             else if (heightCm !== undefined) updates.height_cm = parseFloat(heightCm);
+            if (weightKg !== undefined) updates.weight_kg = weightKg ? parseFloat(weightKg) : null;
             if (bloodGroup !== undefined) updates.blood_group = bloodGroup;
             if (medicalHistory !== undefined) updates.medical_history = medicalHistory;
             if (isActive !== undefined) updates.is_active = (isActive === 'true' || isActive === true);

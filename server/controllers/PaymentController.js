@@ -353,6 +353,62 @@ class PaymentController {
                 }
             });
 
+            // Generate and save PDF
+            try {
+                const InvoicePdfService = require('../services/InvoicePdfService');
+
+                // Prepare invoice data for PDF
+                const invoiceData = {
+                    id: invoice.id,
+                    invoiceNumber: invoice.invoice_number,
+                    generatedAt: invoice.generated_at,
+                    status: invoice.status,
+                    member: {
+                        name: `${sub.users.first_name} ${sub.users.last_name}`,
+                        email: sub.users.email,
+                        phone: sub.users.phone,
+                        address: sub.users.address
+                    },
+                    branch: {
+                        name: sub.packages.gym_branches.name,
+                        address: sub.packages.gym_branches.address || ''
+                    },
+                    subscription: {
+                        startDate: sub.start_date,
+                        endDate: sub.end_date
+                    },
+                    package: {
+                        name: sub.packages.name,
+                        basePrice: parseFloat(sub.packages.base_price),
+                        durationDays: sub.packages.duration_days
+                    },
+                    amounts: {
+                        subtotal: parseFloat(invoice.subtotal),
+                        taxAmount: parseFloat(invoice.tax_amount || 0),
+                        discountAmount: parseFloat(invoice.discount_amount || 0),
+                        totalAmount: parseFloat(invoice.total_amount),
+                        taxes: invoice.taxes || []
+                    }
+                };
+
+                const pdfPath = await InvoicePdfService.generateAndSaveInvoicePdf(
+                    invoiceData,
+                    invoice.id,
+                    invoice.invoice_number
+                );
+
+                // Update invoice with PDF path
+                await prisma.invoices.update({
+                    where: { id: invoice.id },
+                    data: { pdf_file_path: pdfPath }
+                });
+
+                console.log(`PDF generated and saved for invoice ${invoice.id}`);
+            } catch (pdfError) {
+                // Log error but don't fail the invoice creation
+                console.error('Failed to generate PDF for invoice:', pdfError);
+            }
+
             return success(res, {
                 id: invoice.id,
                 invoiceNumber: invoice.invoice_number,
@@ -469,6 +525,7 @@ class PaymentController {
             return paginated(res, invoices.map(inv => ({
                 id: inv.id,
                 invoiceNumber: inv.invoice_number,
+                subscriptionId: inv.subscription_id,
                 memberName: `${inv.users?.first_name} ${inv.users?.last_name}`,
                 email: inv.users?.email,
                 branchName: inv.subscriptions?.packages?.gym_branches?.name,
@@ -756,8 +813,23 @@ class PaymentController {
                 throw new ForbiddenError('Access denied');
             }
 
+            const InvoicePdfService = require('../services/InvoicePdfService');
+
+            // Check if PDF exists on disk (hybrid approach)
+            if (invoice.pdf_file_path && InvoicePdfService.pdfExists(invoice.pdf_file_path)) {
+                // Serve existing file - much faster!
+                const absolutePath = InvoicePdfService.getAbsolutePath(invoice.pdf_file_path);
+
+                res.setHeader('Content-Type', 'application/pdf');
+                res.setHeader('Content-Disposition', `attachment; filename="invoice-${invoice.invoice_number}.pdf"`);
+
+                return res.sendFile(absolutePath);
+            }
+
+            // Fallback: Generate PDF on-demand (for legacy invoices or if file was deleted)
+            console.log(`Generating PDF on-demand for invoice ${invoice.id}`);
+
             // Prepare data object matching the structure expected by GymInvoicePDF
-            // Note: The template expects specific structure: invoice.member, invoice.branch, etc.
             const invoiceData = {
                 id: invoice.id,
                 invoiceNumber: invoice.invoice_number,
@@ -791,7 +863,6 @@ class PaymentController {
                 }
             };
 
-            const InvoicePdfService = require('../services/InvoicePdfService');
             const stream = await InvoicePdfService.generateInvoicePdf(invoiceData);
 
             res.setHeader('Content-Type', 'application/pdf');

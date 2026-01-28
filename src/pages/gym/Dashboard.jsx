@@ -15,8 +15,13 @@ const GymDashboard = () => {
   const [revenueTimeRange, setRevenueTimeRange] = useState("week");
 
   useEffect(() => {
+    // Redirect members to their attendance page
+    if (user?.roles?.includes("member")) {
+      navigate("/my-attendance");
+      return;
+    }
     fetchStats();
-  }, []);
+  }, [user]);
 
   const fetchStats = async (timeRange = revenueTimeRange) => {
     try {

@@ -108,6 +108,8 @@ const EmployeeProfile = () => {
           emergencyContactName: response.data.emergency_contact_name || "",
           emergencyContactPhone: response.data.emergency_contact_phone || "",
           shiftId: response.data.shift_id || "",
+          universityCode: response.data.universityCode || "",
+          biometricId: response.data.biometricId || "",
         });
       } else {
         toast.error("Failed to fetch employee details");
@@ -343,6 +345,18 @@ const EmployeeProfile = () => {
 
               <div className="mt-24 pt-24 border-top">
                 <div className="d-flex align-items-center justify-content-between mb-16">
+                  <span className="text-secondary-light">Biometric ID:</span>
+                  <span className="fw-medium">
+                    {employee.biometricId || "Not Set"}
+                  </span>
+                </div>
+                <div className="d-flex align-items-center justify-content-between mb-16">
+                  <span className="text-secondary-light">University Code:</span>
+                  <span className="fw-medium">
+                    {employee.universityCode || "N/A"}
+                  </span>
+                </div>
+                <div className="d-flex align-items-center justify-content-between mb-16">
                   <span className="text-secondary-light">Email:</span>
                   <span className="fw-medium">{employee.email}</span>
                 </div>
@@ -466,6 +480,35 @@ const EmployeeProfile = () => {
 
             <form onSubmit={handleUpdate}>
               <div className="row g-3">
+                <div className="col-12">
+                  <div
+                    className="alert alert-light border d-flex align-items-center"
+                    role="alert"
+                  >
+                    <Icon
+                      icon="solar:card-id-bold-duotone"
+                      className="text-primary me-2 f-24"
+                    />
+                    <div>
+                      <strong>Biometric ID</strong>
+                      <div className="text-secondary text-sm">
+                        Required for gym access and attendance.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Biometric ID</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="biometricId"
+                    value={formData.biometricId || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                    placeholder="Enter Biometric ID"
+                  />
+                </div>
                 <div className="col-md-6">
                   <label className="form-label">First Name</label>
                   <input

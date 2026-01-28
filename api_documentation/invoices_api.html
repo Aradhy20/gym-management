@@ -226,6 +226,7 @@
     {
       "id": 105,
       "invoiceNumber": "INV-1-171562300",
+      "subscriptionId": 25,
       "memberName": "John Doe",
       "email": "john@example.com",
       "branchName": "Main Branch",
@@ -276,6 +277,8 @@
     "status": "Unpaid",
     "member": {
       "id": 50,
+      "firstName": "John",
+      "lastName": "Doe",
       "name": "John Doe",
       "email": "john@example.com",
       "phone": "9876543210",
@@ -393,6 +396,21 @@ Content-Disposition: attachment; filename="invoice-INV-1-171562300.pdf"</code></
   "data": {
     "id": 106,
     "invoiceNumber": "INV-1-171562999",
+    "subscriptionId": 25,
+    "member": {
+      "id": 50,
+      "name": "John Doe",
+      "email": "john@example.com",
+      "phone": "9876543210"
+    },
+    "package": {
+      "name": "Monthly Gold",
+      "price": 5000,
+      "durationMonths": 1
+    },
+    "branch": {
+      "name": "Main Branch"
+    },
     "amount": 5000,
     "status": "Unpaid",
     "createdAt": "2024-05-15T10:05:00.000Z"
@@ -469,10 +487,13 @@ Content-Disposition: attachment; filename="invoice-INV-1-171562300.pdf"</code></
       "id": 88,
       "memberId": 50,
       "memberName": "John Doe",
+      "memberEmail": "john@example.com",
+      "subscriptionId": 25,
       "amount": 2000,
       "paymentMethod": "cash",
       "transactionId": null,
-      "paymentDate": "2024-05-16T12:30:00.000Z"
+      "paymentDate": "2024-05-16T12:30:00.000Z",
+      "createdAt": "2024-05-16T12:30:00.000Z"
     }
   ],
   "pagination": { ... }

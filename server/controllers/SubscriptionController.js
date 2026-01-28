@@ -66,7 +66,8 @@ class SubscriptionController {
                             select: {
                                 name: true,
                                 base_price: true,
-                                duration_days: true
+                                duration_days: true,
+                                branch_id: true
                             }
                         },
                         invoices: {
@@ -93,6 +94,7 @@ class SubscriptionController {
                 packageName: sub.packages?.name,
                 price: parseFloat(sub.packages?.base_price || 0),
                 durationDays: sub.packages?.duration_days,
+                branchId: sub.packages?.branch_id,
                 startDate: sub.start_date,
                 endDate: sub.end_date,
                 status: sub.status,
@@ -245,6 +247,11 @@ class SubscriptionController {
                 throw new ValidationError('Member not found');
             }
 
+            // Check if member has Biometric ID
+            if (!member.biometric_id) {
+                throw new ValidationError('Member does not have a Biometric ID set. Please update their profile before assigning a subscription.');
+            }
+
             // Check if member belongs to the package's branch (Home Branch check)
             // member.user_branches should contain the home branch assignment
             const memberHomeBranch = member.user_branches[0]?.branch_id;
@@ -253,19 +260,9 @@ class SubscriptionController {
                 throw new ValidationError('Member and package must be from the same branch');
             }
 
-            // Check active/frozen subscription
-            const existingSub = await prisma.subscriptions.findFirst({
-                where: {
-                    user_id: parseInt(memberId),
-                    status: { in: ['active', 'frozen'] }
-                }
-            });
-
-            if (existingSub) {
-                throw new ValidationError(
-                    `Member already has ${existingSub.status === 'active' ? 'an active' : 'a frozen'} subscription. ` +
-                    `Please ${existingSub.status === 'frozen' ? 'unfreeze or cancel' : 'cancel'} the existing subscription before assigning a new one.`
-                );
+            // Validation: Ensure member has a shift assigned or one is provided
+            if (!req.body.shiftId && !member.shift_id) {
+                throw new ValidationError('A shift must be assigned to the member before creating a subscription.');
             }
 
             // Calculate amounts
@@ -301,6 +298,32 @@ class SubscriptionController {
                 const end = new Date(start);
                 end.setDate(end.getDate() + pkg.duration_days);
 
+                // Determine status based on start date
+                const todayDate = new Date();
+                todayDate.setHours(0, 0, 0, 0);
+                const startDateObj = new Date(start);
+                startDateObj.setHours(0, 0, 0, 0);
+
+                const newStatus = startDateObj > todayDate ? 'upcoming' : 'active';
+
+                // Validation: User can have max 1 active and 1 upcoming subscription
+                // Check if user already has a subscription with the same status
+                // IMPORTANT: This check is inside the transaction to prevent race conditions
+                const existingSameStatusSubscription = await tx.subscriptions.findFirst({
+                    where: {
+                        user_id: parseInt(memberId),
+                        status: newStatus
+                    }
+                });
+
+                if (existingSameStatusSubscription) {
+                    if (newStatus === 'active') {
+                        throw new ValidationError('User already has an active subscription. Please wait for it to expire or cancel it before assigning a new one.');
+                    } else {
+                        throw new ValidationError('User already has an upcoming subscription. Please cancel it first before creating a new one.');
+                    }
+                }
+
                 // Update User's Shift if provided
                 if (req.body.shiftId) {
                     await tx.users.update({
@@ -316,7 +339,7 @@ class SubscriptionController {
                         package_id: parseInt(packageId),
                         start_date: start,
                         end_date: end,
-                        status: 'active'
+                        status: newStatus
                     }
                 });
 
@@ -484,6 +507,36 @@ class SubscriptionController {
                     }
                 })
             ]);
+
+            // Biometric Blocking Hook
+            try {
+                const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+                const user = await prisma.users.findUnique({ where: { id: sub.user_id } });
+                const userCode = user?.university_code || sub.user_id.toString();
+
+                const devices = await prisma.biometric_devices.findMany({
+                    where: {
+                        is_active: true,
+                        branch_devices: { some: { branch_id: sub.packages.branch_id } }
+                    },
+                    include: {
+                        branch_devices: { where: { branch_id: sub.packages.branch_id } }
+                    }
+                });
+
+                for (const dev of devices) {
+                    const associatedBranchId = dev.branch_devices[0]?.branch_id;
+                    SubscriptionEnforcementService.enqueue({
+                        type: 'block',
+                        userId: sub.user_id,
+                        userCode: userCode,
+                        deviceId: dev.id,
+                        branchId: associatedBranchId
+                    });
+                }
+            } catch (e) {
+                console.error('Auto-biometric hook error (freeze):', e);
+            }
 
             return success(res, { id: sub.id, status: 'frozen' }, 'Subscription frozen successfully');
 
@@ -660,7 +713,7 @@ class SubscriptionController {
     static async renew(req, res) {
         try {
             const { id } = req.params;
-            const { paymentMethod = 'cash', discountAmount = 0, taxes = [] } = req.body;
+            const { packageId, paymentMethod = 'cash', discountAmount = 0, taxes = [] } = req.body;
 
             const sub = await prisma.subscriptions.findUnique({
                 where: { id: parseInt(id) },
@@ -675,14 +728,50 @@ class SubscriptionController {
                 throw new ForbiddenError('Access denied');
             }
 
-            const oldEndDate = new Date(sub.end_date);
-            const newStartDate = oldEndDate > new Date() ? oldEndDate : new Date();
+            // Determine which package to use
+            let targetPackage = sub.packages;
+            if (packageId && parseInt(packageId) !== sub.package_id) {
+                // User wants to change package
+                const newPkg = await prisma.packages.findFirst({
+                    where: { id: parseInt(packageId), status: true }
+                });
+
+                if (!newPkg) {
+                    throw new ValidationError('Selected package not found or inactive');
+                }
+
+                // Verify package is from same branch
+                if (newPkg.branch_id !== sub.packages.branch_id) {
+                    throw new ValidationError('New package must be from the same branch');
+                }
+
+                targetPackage = newPkg;
+            }
+
+            // Determine start date
+            // If current subscription is active/future (end_date >= today), start the new one the next day
+            // If current subscription is expired, start from today
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            const currentSubEnd = new Date(sub.end_date);
+            currentSubEnd.setHours(0, 0, 0, 0);
+
+            let newStartDate;
+
+            if (currentSubEnd >= today) {
+                // Starts the day after the current one ends
+                newStartDate = new Date(currentSubEnd);
+                newStartDate.setDate(newStartDate.getDate() + 1);
+            } else {
+                // Expired, start today
+                newStartDate = today;
+            }
+
             const newEndDate = new Date(newStartDate);
-            newEndDate.setDate(newEndDate.getDate() + sub.packages.duration_days);
+            newEndDate.setDate(newEndDate.getDate() + targetPackage.duration_days);
 
-            const finalAmount = sub.packages.base_price - discountAmount;
-
-            // Determine status
+            // Determine status for the new subscription
             const todayDate = new Date();
             todayDate.setHours(0, 0, 0, 0);
             const startDateObj = new Date(newStartDate);
@@ -691,10 +780,28 @@ class SubscriptionController {
             const newStatus = startDateObj > todayDate ? 'upcoming' : 'active';
 
             const result = await prisma.$transaction(async (tx) => {
+                // Validation: User can have max 1 active and 1 upcoming subscription
+                // Check if user already has a subscription with the same status
+                // IMPORTANT: This check is inside the transaction to prevent race conditions
+                const existingSameStatusSubscription = await tx.subscriptions.findFirst({
+                    where: {
+                        user_id: sub.user_id,
+                        status: newStatus,
+                        id: { not: sub.id } // Exclude the current subscription being renewed
+                    }
+                });
+
+                if (existingSameStatusSubscription) {
+                    if (newStatus === 'active') {
+                        throw new ValidationError('User already has an active subscription. Please wait for it to expire or cancel it before renewing.');
+                    } else {
+                        throw new ValidationError('User already has an upcoming subscription. Please cancel it first before creating a new one.');
+                    }
+                }
                 const newSubscription = await tx.subscriptions.create({
                     data: {
                         user_id: sub.user_id,
-                        package_id: sub.package_id,
+                        package_id: targetPackage.id,
                         start_date: newStartDate,
                         end_date: newEndDate,
                         status: newStatus
@@ -721,8 +828,8 @@ class SubscriptionController {
                 }
                 const invoiceNumber = `${prefix}-${String(sequence).padStart(4, '0')}`;
 
-                // Calculate Amount
-                const subtotal = Number(sub.packages.base_price);
+                // Calculate Amount - Use targetPackage price
+                const subtotal = Number(targetPackage.base_price);
                 const discount = Number(discountAmount) || 0;
 
                 let totalTaxAmount = 0;
@@ -771,10 +878,10 @@ class SubscriptionController {
                     }
                 });
 
-                return { newSubscription, invoice };
+                return { newSubscription, invoice, totalAmount };
             });
 
-            const { newSubscription, invoice } = result;
+            const { newSubscription, invoice, totalAmount } = result;
 
             // Auto-biometric hook (Renew)
             try {
@@ -820,7 +927,7 @@ class SubscriptionController {
                 startDate: newSubscription.start_date,
                 endDate: newSubscription.end_date,
                 status: newSubscription.status,
-                amount: finalAmount, // Note: This variable (finalAmount) is calculated outside transaction based on base-discount. Ideally should be totalAmount.
+                amount: totalAmount,
                 createdAt: newSubscription.created_at,
                 invoice: {
                     id: invoice.id,
@@ -1124,7 +1231,7 @@ class SubscriptionController {
             }
 
             // Check permission: Must be super_admin or have special permission
-            const isAuthorized = req.user.roles.includes('super_admin') || req.user.roles.includes('head_manager') || req.user.permissions.includes('subscription.delete');
+            const isAuthorized = req.user.roles.includes('super_admin') || req.user.roles.includes('head_manager') || req.user.permissions.includes('subscription.cancel');
 
             if (!isAuthorized) {
                 if (proofFile) fs.unlinkSync(proofFile.path);

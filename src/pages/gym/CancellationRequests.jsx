@@ -22,7 +22,7 @@ const CancellationRequests = () => {
   const [approvalFile, setApprovalFile] = useState(null);
 
   // For filtering locally if needed, but API returns all pending by default
-  const [statusFilter, setStatusFilter] = useState("pending");
+  const [statusFilter, setStatusFilter] = useState("");
 
   useEffect(() => {
     fetchRequests();

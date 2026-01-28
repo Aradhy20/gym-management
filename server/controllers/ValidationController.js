@@ -1,5 +1,6 @@
 const prisma = require('../config/prismaClient');
 const { success, error } = require('../utils/response');
+const MainAppService = require('../services/MainAppService');
 
 class ValidationController {
     /**
@@ -16,15 +17,46 @@ class ValidationController {
             }
 
             const results = {};
+            let emailExistsInMainApp = false;
+            let phoneExistsInMainApp = false;
+            let emailExistsInLocalDB = false;
+            let phoneExistsInLocalDB = false;
 
+            // Check Main App Database first
+            try {
+                const mainAppService = new MainAppService(req.headers.authorization);
+
+                if (email) {
+                    const emailCheck = await mainAppService.checkUserExists(email);
+                    emailExistsInMainApp = emailCheck.exists;
+                }
+
+                if (phone) {
+                    const phoneCheck = await mainAppService.checkUserExists(phone);
+                    phoneExistsInMainApp = phoneCheck.exists;
+                }
+            } catch (mainAppErr) {
+                console.error('[ValidationController] Main App Check Failed:', mainAppErr.message);
+                // Continue with local check if main app check fails
+            }
+
+            // Check Local Database
             if (email) {
                 const user = await prisma.users.findUnique({ where: { email } });
-                results.emailExists = !!user;
+                emailExistsInLocalDB = !!user;
             }
 
             if (phone) {
                 const user = await prisma.users.findFirst({ where: { phone } });
-                results.phoneExists = !!user;
+                phoneExistsInLocalDB = !!user;
+            }
+
+            // Return simple response (exists in either database)
+            if (email) {
+                results.emailExists = emailExistsInMainApp || emailExistsInLocalDB;
+            }
+            if (phone) {
+                results.phoneExists = phoneExistsInMainApp || phoneExistsInLocalDB;
             }
 
             return success(res, results, 'Validation check complete');

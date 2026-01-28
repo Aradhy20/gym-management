@@ -35,6 +35,18 @@ const attendanceService = {
             throw error.response?.data?.message || "Sync failed";
         }
     },
+
+    // Get member attendance
+    getMemberAttendance: async (memberId, params) => {
+        try {
+            const response = await apiClient.get(`/attendance/member/${memberId}`, {
+                params,
+            });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data?.message || "Failed to fetch member attendance";
+        }
+    },
 };
 
 export default attendanceService;

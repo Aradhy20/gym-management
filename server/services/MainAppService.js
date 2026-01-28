@@ -35,6 +35,30 @@ class MainAppService {
     }
 
     /**
+     * Check if a user exists in Main App by email or phone
+     * @param {string} contact - Email or phone number to check
+     * @returns {Promise<Object>} { exists: boolean, isActive: boolean }
+     */
+    async checkUserExists(contact) {
+        try {
+            const response = await axios.get(`${this.baseUrl}/admin/user/check`, {
+                headers: this._headers,
+                params: { contact }
+            });
+
+            // Response format: { exists: true/false, is_active: true/false }
+            return {
+                exists: response.data?.exists || false,
+                isActive: response.data?.is_active || false
+            };
+        } catch (error) {
+            console.error('[MainAppService] Check User Error:', error.message);
+            // If endpoint fails, return false to not block registration
+            return { exists: false, isActive: false };
+        }
+    }
+
+    /**
      * Search for a student in Main App and fetch full details
      * @param {Object} query - { email, phone }
      * @returns {Promise<Object|null>} Student object if found, null otherwise
@@ -299,6 +323,29 @@ class MainAppService {
             }
             const mainAppError = error.response?.data?.message || JSON.stringify(error.response?.data) || error.message;
             throw new Error(`Main App Error: ${mainAppError}`);
+        }
+    }
+
+    /**
+     * Link a user to a role in Main App
+     * @param {string} userId - The auth_user_id (UUID) from Main App
+     * @param {string} roleId - The role UUID to link
+     * @returns {Promise<Object>} Response from Main App
+     */
+    async linkUserRole(userId, roleId) {
+        try {
+            const response = await axios.post(`${this.baseUrl}/admin/role/link`, {
+                userId,
+                roleId
+            }, {
+                headers: this._headers
+            });
+            console.log(`[MainAppService] Role linked successfully for user ${userId}`);
+            return response.data;
+        } catch (error) {
+            console.error('[MainAppService] Link User Role Error:', error.response?.data || error.message);
+            // Don't throw - log the error but allow registration to continue
+            return null;
         }
     }
 }

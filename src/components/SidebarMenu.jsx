@@ -112,7 +112,7 @@ const menuData = [
     label: "Branches",
     to: "/branches",
     icon: "solar:buildings-bold",
-    permissions: [], // All authenticated
+    permissions: ["branch.read"],
   },
   {
     label: "Packages",
@@ -127,10 +127,16 @@ const menuData = [
     permissions: ["subscription.read"],
   },
   {
+    label: "My Attendance",
+    to: "/my-attendance",
+    icon: "solar:calendar-mark-bold",
+    permissions: [], // Available to all authenticated users
+  },
+  {
     label: "Cancellation Requests",
     to: "/cancellation-requests",
     icon: "solar:bell-bing-bold",
-    permissions: ["subscription.delete"],
+    permissions: ["subscription.cancel"],
   },
   {
     label: "Invoices",

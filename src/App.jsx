@@ -20,6 +20,7 @@ import CancellationRequests from "./pages/gym/CancellationRequests";
 import GymInvoice from "./pages/gym/GymInvoice";
 import Biometrics from "./pages/Biometrics";
 import Attendance from "./pages/Attendance";
+import MemberAttendance from "./pages/gym/MemberAttendance";
 import Shifts from "./pages/Shifts";
 import Reports from "./pages/Reports";
 
@@ -229,6 +230,17 @@ function App() {
               <ProtectedRoute allowedPermissions={["biometric.manage"]}>
                 <GymLayout>
                   <Attendance />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/my-attendance"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <MemberAttendance />
                 </GymLayout>
               </ProtectedRoute>
             }

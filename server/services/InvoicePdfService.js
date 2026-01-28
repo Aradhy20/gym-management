@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const React = require('react');
 
 // Configure Babel to transpile JSX and ES6 imports on the fly for the template
@@ -9,9 +10,39 @@ require('@babel/register')({
 
 // Import the component after babel registration
 const GymInvoicePDF = require('../templates/GymInvoicePDF').default;
-const { renderToStream } = require('@react-pdf/renderer');
+const { renderToStream, renderToBuffer } = require('@react-pdf/renderer');
 
 class InvoicePdfService {
+    /**
+     * Get the upload directory path for invoice PDFs
+     * @returns {string}
+     */
+    static getUploadDirectory() {
+        return path.join(__dirname, '..', 'uploads', 'invoices');
+    }
+
+    /**
+     * Ensure the upload directory exists
+     */
+    static ensureUploadDirectory() {
+        const uploadDir = this.getUploadDirectory();
+        if (!fs.existsSync(uploadDir)) {
+            fs.mkdirSync(uploadDir, { recursive: true });
+        }
+    }
+
+    /**
+     * Get the file path for an invoice PDF
+     * @param {number} invoiceId - The invoice ID
+     * @param {string} invoiceNumber - The invoice number
+     * @returns {string}
+     */
+    static getInvoicePdfPath(invoiceId, invoiceNumber) {
+        const sanitizedNumber = invoiceNumber.replace(/[^a-zA-Z0-9-]/g, '_');
+        const filename = `invoice_${invoiceId}_${sanitizedNumber}.pdf`;
+        return path.join(this.getUploadDirectory(), filename);
+    }
+
     /**
      * Generate PDF stream for an invoice
      * @param {Object} invoice - The invoice data object
@@ -19,16 +50,6 @@ class InvoicePdfService {
      */
     static async generateInvoicePdf(invoice) {
         try {
-            // Determine logo path
-            // Assuming the logo is in public/assets/images or similar
-            // Adjust based on actual project structure.
-            // In frontend it was: window.location.origin + "/assets/images/logo-dark.png"
-            // Start with a fallback or absolute path on server if possible.
-            // If the server serves static files from 'public' or 'client/dist', point there.
-            // For now, let's assume we can pass null and the template handles it, 
-            // OR simpler: pass a null logoPath and let the template skip rendering if missing, 
-            // or point to a local file if we can find one.
-            // I'll leave logoPath null for now to avoid broken image errors if file missing.
             const logoPath = null;
 
             // Render to stream
@@ -41,6 +62,64 @@ class InvoicePdfService {
             console.error('PDF Generation Error:', error);
             throw new Error('Failed to generate PDF');
         }
+    }
+
+    /**
+     * Generate PDF and save to disk
+     * @param {Object} invoice - The invoice data object
+     * @param {number} invoiceId - The invoice ID
+     * @param {string} invoiceNumber - The invoice number
+     * @returns {Promise<string>} - Returns the relative path to the saved PDF
+     */
+    static async generateAndSaveInvoicePdf(invoice, invoiceId, invoiceNumber) {
+        try {
+            // Ensure directory exists
+            this.ensureUploadDirectory();
+
+            const logoPath = null;
+
+            // Render to buffer
+            const pdfBuffer = await renderToBuffer(
+                React.createElement(GymInvoicePDF, { invoice, logoPath })
+            );
+
+            // Get file path
+            const filePath = this.getInvoicePdfPath(invoiceId, invoiceNumber);
+
+            // Write to disk
+            fs.writeFileSync(filePath, pdfBuffer);
+
+            // Return relative path for database storage
+            const relativePath = path.relative(
+                path.join(__dirname, '..'),
+                filePath
+            );
+
+            return relativePath;
+        } catch (error) {
+            console.error('PDF Save Error:', error);
+            throw new Error('Failed to save PDF');
+        }
+    }
+
+    /**
+     * Check if a PDF file exists
+     * @param {string} pdfPath - The relative path to the PDF
+     * @returns {boolean}
+     */
+    static pdfExists(pdfPath) {
+        if (!pdfPath) return false;
+        const absolutePath = path.join(__dirname, '..', pdfPath);
+        return fs.existsSync(absolutePath);
+    }
+
+    /**
+     * Get absolute path from relative path
+     * @param {string} relativePath - The relative path stored in database
+     * @returns {string}
+     */
+    static getAbsolutePath(relativePath) {
+        return path.join(__dirname, '..', relativePath);
     }
 }
 

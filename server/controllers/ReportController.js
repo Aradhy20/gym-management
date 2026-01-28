@@ -130,7 +130,11 @@ class ReportController {
                 include: {
                     invoices: {
                         include: {
-                            users: true,
+                            users: {
+                                include: {
+                                    user_branches: { include: { gym_branches: true } }
+                                }
+                            },
                             subscriptions: { include: { packages: true } }
                         }
                     }
@@ -176,7 +180,7 @@ class ReportController {
                     Number(p.amount),
                     p.method,
                     user ? `${user.first_name} ${user.last_name || ''}` : 'Unknown',
-                    user?.gym_branches?.name || 'N/A',
+                    user?.user_branches?.[0]?.gym_branches?.name || 'N/A',
                     inv?.subscriptions?.packages?.name || 'Manual Billing'
                 ];
                 ExcelService.styleDataRow(row, index % 2 === 0);
@@ -209,7 +213,9 @@ class ReportController {
 
             const inactiveUsers = await prisma.users.findMany({
                 where,
-                select: { id: true, first_name: true, last_name: true, email: true, phone: true },
+                include: {
+                    user_branches: { include: { gym_branches: true } }
+                },
                 orderBy: { updated_at: 'desc' }
             });
 
@@ -241,7 +247,7 @@ class ReportController {
                     `${u.first_name} ${u.last_name || ''}`,
                     u.email,
                     u.phone,
-                    u.gym_branches?.name || 'N/A',
+                    u.user_branches?.[0]?.gym_branches?.name || 'N/A',
                     u.member_type
                 ];
                 ExcelService.styleDataRow(row, index % 2 === 0);
@@ -280,7 +286,11 @@ class ReportController {
                 where: subWhere,
                 include: {
                     packages: true,
-                    users: true
+                    users: {
+                        include: {
+                            user_branches: { include: { gym_branches: true } }
+                        }
+                    }
                 },
                 orderBy: { end_date: 'asc' }
             });
@@ -328,7 +338,7 @@ class ReportController {
                     diffDays,
                     `${user.first_name} ${user.last_name || ''}`,
                     user.phone,
-                    user.gym_branches?.name,
+                    user.user_branches?.[0]?.gym_branches?.name || 'N/A',
                     sub.packages?.name
                 ];
                 ExcelService.styleDataRow(row, index % 2 === 0);
@@ -363,7 +373,11 @@ class ReportController {
             const logs = await prisma.attendance_logs.findMany({
                 where,
                 include: {
-                    users: true
+                    users: {
+                        include: {
+                            user_branches: { include: { gym_branches: true } }
+                        }
+                    }
                 },
                 orderBy: { punch_time: 'asc' }
             });
@@ -424,7 +438,7 @@ class ReportController {
                 const row = sheet.getRow(currentRow + index);
                 row.values = [
                     `${stat.user.first_name} ${stat.user.last_name || ''}`,
-                    stat.user.gym_branches?.name,
+                    stat.user.user_branches?.[0]?.gym_branches?.name || 'N/A',
                     stat.visits,
                     new Date(stat.lastVisit).toLocaleString(),
                     stat.user.member_type

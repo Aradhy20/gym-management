@@ -10,6 +10,7 @@ import packageService from "../../api/packageService";
 import memberService from "../../api/memberService";
 import branchService from "../../api/branchService";
 import Pagination from "../../components/Pagination";
+import MemberSearchInput from "../../components/MemberSearchInput";
 
 const SubscriptionList = () => {
   const { user } = useAuth();
@@ -20,6 +21,7 @@ const SubscriptionList = () => {
   const [branches, setBranches] = useState([]);
   const [shifts, setShifts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [renewLoading, setRenewLoading] = useState(false);
   // Removed local error/success state in favor of toasts
 
   // Pagination
@@ -51,14 +53,15 @@ const SubscriptionList = () => {
     shiftId: "",
     startDate: new Date().toISOString().split("T")[0],
     paymentMethod: "cash",
-    discountAmount: 0,
+    discountAmount: "",
     transactionRef: "",
     taxes: [], // Array of { type: '', percentage: 0 }
   });
 
   const [renewForm, setRenewForm] = useState({
+    packageId: "",
     paymentMethod: "cash",
-    discountAmount: 0,
+    discountAmount: "",
     taxes: [],
   });
 
@@ -206,7 +209,11 @@ const SubscriptionList = () => {
   const handleAssign = async (e) => {
     e.preventDefault();
     try {
-      const response = await subscriptionService.assign(assignForm);
+      const payload = {
+        ...assignForm,
+        discountAmount: parseFloat(assignForm.discountAmount) || 0,
+      };
+      const response = await subscriptionService.assign(payload);
       if (response.success) {
         toast.success("Subscription assigned successfully");
         setShowAssignModal(false);
@@ -222,21 +229,33 @@ const SubscriptionList = () => {
 
   const handleRenew = async (e) => {
     e.preventDefault();
+    if (renewLoading) return; // Prevent double submission
+
+    setRenewLoading(true);
     try {
+      const payload = {
+        ...renewForm,
+        discountAmount: parseFloat(renewForm.discountAmount) || 0,
+      };
       const response = await subscriptionService.renew(
         selectedSubscription.id,
-        renewForm,
+        payload,
       );
       if (response.success) {
         toast.success("Subscription renewed successfully");
         setShowRenewModal(false);
         resetRenewForm();
         fetchSubscriptions();
+      } else {
+        toast.error(response.message || "Failed to renew subscription");
       }
     } catch (err) {
+      console.error("Renew error:", err);
       toast.error(
         err.response?.data?.message || "Failed to renew subscription",
       );
+    } finally {
+      setRenewLoading(false);
     }
   };
 
@@ -281,61 +300,49 @@ const SubscriptionList = () => {
   const handleCancel = async (e) => {
     e.preventDefault();
     try {
-      const isSuperAdmin = user?.roles?.includes("super_admin");
-
       const formData = new FormData();
       formData.append("reason", cancelForm.reason);
       if (cancelForm.proof) {
         formData.append("proof", cancelForm.proof);
       }
 
-      let response;
-      if (isSuperAdmin) {
-        // Direct cancel
-        // Note: cancel endpoint might need update if admins also want to upload proof?
-        // Current requirement: "upload a photo during the request and approval"
-        // Direct cancel usually bypasses request. But let's stick to request flow or just reason for direct.
-        // If super admin wants to attach proof, they might use the request flow -> approve flow,
-        // or we need to update direct cancel.
-        // For now, let's assume direct cancel doesn't need proof or we just send reason.
-        response = await subscriptionService.cancel(
-          selectedSubscription.id,
-          cancelForm.reason, // Direct cancel only takes reason currently
-        );
-        if (response.success) {
-          toast.success("Subscription cancelled successfully");
-        }
-      } else {
-        // Request cancel
-        // valid axios call with FormData needs config
-        // subscriptionService.requestCancellation needs to be checked if it handles FormData
-        // We will update subscriptionService later to handle this or pass FormData directly
-        response = await subscriptionService.requestCancellation(
-          selectedSubscription.id,
-          formData,
-        );
-        if (response.success) {
-          toast.success(
-            "Cancellation requested successfully. Pending approval.",
-          );
-        }
-      }
+      const response = await subscriptionService.requestCancellation(
+        selectedSubscription.id,
+        formData,
+      );
 
       if (response.success) {
+        toast.success("Cancellation requested successfully. Pending approval.");
         setShowCancelModal(false);
         resetCancelForm();
         fetchSubscriptions();
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to process cancellation",
+        err.response?.data?.message || "Failed to request cancellation",
       );
     }
   };
 
-  const openRenewModal = (sub) => {
+  const openRenewModal = async (sub) => {
     setSelectedSubscription(sub);
     setShowRenewModal(true);
+
+    // Fetch packages for the subscription's branch
+    if (sub.branchId) {
+      try {
+        const response = await packageService.getAll({
+          limit: 100,
+          branchId: sub.branchId,
+        });
+        if (response.success) {
+          setPackages(response.data || []);
+        }
+      } catch (err) {
+        console.error("Failed to fetch packages for branch:", err);
+        toast.error("Failed to load packages");
+      }
+    }
   };
 
   const openFreezeModal = (sub) => {
@@ -358,7 +365,9 @@ const SubscriptionList = () => {
       shiftId: "",
       startDate: new Date().toISOString().split("T")[0],
       paymentMethod: "cash",
-      discountAmount: 0,
+      paymentMethod: "cash",
+      discountAmount: "",
+      transactionRef: "",
       transactionRef: "",
       taxes: [],
     });
@@ -366,8 +375,11 @@ const SubscriptionList = () => {
 
   const resetRenewForm = () => {
     setRenewForm({
+      packageId: "",
       paymentMethod: "cash",
-      discountAmount: 0,
+      paymentMethod: "cash",
+      discountAmount: "",
+      taxes: [],
       taxes: [],
     });
   };
@@ -397,10 +409,17 @@ const SubscriptionList = () => {
     });
   };
 
-  const getDaysLeft = (endDate) => {
+  const getDaysLeft = (endDate, startDate = null, status = null) => {
     const end = new Date(endDate);
-    const now = new Date();
-    const diff = Math.ceil((end - now) / (1000 * 60 * 60 * 24));
+    let fromDate = new Date();
+
+    // If subscription is upcoming, calculate days from start date (Total Duration)
+    // Instead of days from today
+    if (status === "upcoming" && startDate) {
+      fromDate = new Date(startDate);
+    }
+
+    const diff = Math.ceil((end - fromDate) / (1000 * 60 * 60 * 24));
     return diff;
   };
 
@@ -434,9 +453,7 @@ const SubscriptionList = () => {
         return <span className="badge bg-info-100 text-info-600">Frozen</span>;
       case "cancelled":
         return (
-          <span className="badge bg-secondary-100 text-secondary-600">
-            Cancelled
-          </span>
+          <span className="badge bg-danger-100 text-danger-600">Cancelled</span>
         );
       default:
         return (
@@ -447,11 +464,16 @@ const SubscriptionList = () => {
     }
   };
 
+  // Check if user is a member
+  const isMember = user?.roles?.includes("member");
+
   return (
     <div className="dashboard-main-body">
       {/* Header */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
-        <h6 className="fw-semibold mb-0">Subscriptions</h6>
+        <h6 className="fw-semibold mb-0">
+          {isMember ? "My Subscriptions" : "Subscriptions"}
+        </h6>
         {user?.permissions?.includes("subscription.create") && (
           <button
             className="btn btn-primary d-flex align-items-center gap-2"
@@ -466,88 +488,90 @@ const SubscriptionList = () => {
       {/* Alerts */}
       {/* Alerts removed in favor of toasts */}
 
-      {/* Filters */}
-      <div className="card mb-24">
-        <div className="card-body">
-          <div className="row g-3">
-            {/* Sort Dropdown */}
-            <div className="col-md-3">
-              <label className="form-label">Sort By</label>
-              <select
-                className="form-select"
-                value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value);
-                  setPage(1); // Reset to first page when changing sort
-                }}
-              >
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-              </select>
-            </div>
+      {/* Filters - Hide for members */}
+      {!isMember && (
+        <div className="card mb-24">
+          <div className="card-body">
+            <div className="row g-3">
+              {/* Sort Dropdown */}
+              <div className="col-md-3">
+                <label className="form-label">Sort By</label>
+                <select
+                  className="form-select"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1); // Reset to first page when changing sort
+                  }}
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                </select>
+              </div>
 
-            {/* Status Filter */}
-            <div className="col-md-3">
-              <label className="form-label">Status</label>
-              <select
-                className="form-select"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setPage(1); // Reset to first page when changing filter
-                }}
-              >
-                <option value="">All Status</option>
-                <option value="active">Active</option>
-                <option value="upcoming">Upcoming</option>
-                <option value="expired">Expired</option>
-                <option value="frozen">Frozen</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </div>
+              {/* Status Filter */}
+              <div className="col-md-3">
+                <label className="form-label">Status</label>
+                <select
+                  className="form-select"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1); // Reset to first page when changing filter
+                  }}
+                >
+                  <option value="">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="upcoming">Upcoming</option>
+                  <option value="expired">Expired</option>
+                  <option value="frozen">Frozen</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
 
-            {/* Package Filter */}
-            <div className="col-md-3">
-              <label className="form-label">Package</label>
-              <select
-                className="form-select"
-                value={packageFilter}
-                onChange={(e) => {
-                  setPackageFilter(e.target.value);
-                  setPage(1); // Reset to first page when changing filter
-                }}
-              >
-                <option value="">All Packages</option>
-                {packages.map((pkg) => (
-                  <option key={pkg.id} value={pkg.id}>
-                    {pkg.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+              {/* Package Filter */}
+              <div className="col-md-3">
+                <label className="form-label">Package</label>
+                <select
+                  className="form-select"
+                  value={packageFilter}
+                  onChange={(e) => {
+                    setPackageFilter(e.target.value);
+                    setPage(1); // Reset to first page when changing filter
+                  }}
+                >
+                  <option value="">All Packages</option>
+                  {packages.map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            {/* Branch Filter - Only for super_admin TO Visible to everyone */}
-            <div className="col-md-3">
-              <label className="form-label">Branch</label>
-              <select
-                className="form-select"
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  setPage(1); // Reset to first page when changing filter
-                }}
-              >
-                <option value="">All Branches</option>
-                {branches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                  </option>
-                ))}
-              </select>
+              {/* Branch Filter */}
+              <div className="col-md-3">
+                <label className="form-label">Branch</label>
+                <select
+                  className="form-select"
+                  value={branchFilter}
+                  onChange={(e) => {
+                    setBranchFilter(e.target.value);
+                    setPage(1); // Reset to first page when changing filter
+                  }}
+                >
+                  <option value="">All Branches</option>
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Subscription Table */}
       <div className="card">
@@ -564,23 +588,29 @@ const SubscriptionList = () => {
                 <table className="table table-hover">
                   <thead>
                     <tr>
-                      <th>Member</th>
+                      {!isMember && <th>Member</th>}
                       <th>Package</th>
                       <th>Start Date</th>
                       <th>End Date</th>
                       <th>Days Left</th>
                       <th>Status</th>
                       <th>Amount</th>
-                      {user?.role !== "member" && <th>Actions</th>}
+                      {!isMember && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {subscriptions.length > 0 ? (
                       subscriptions.map((sub) => {
-                        const daysLeft = getDaysLeft(sub.endDate);
+                        const daysLeft = getDaysLeft(
+                          sub.endDate,
+                          sub.startDate,
+                          sub.status,
+                        );
                         return (
                           <tr key={sub.id}>
-                            <td className="fw-medium">{sub.memberName}</td>
+                            {!isMember && (
+                              <td className="fw-medium">{sub.memberName}</td>
+                            )}
                             <td>{sub.packageName}</td>
                             <td>{formatDate(sub.startDate)}</td>
                             <td>{formatDate(sub.endDate)}</td>
@@ -602,7 +632,7 @@ const SubscriptionList = () => {
                             <td>{getStatusBadge(sub.status, sub.endDate)}</td>
                             <td>{formatCurrency(sub.price)}</td>
                             <td>
-                              {user?.role !== "member" && (
+                              {!isMember && (
                                 <Dropdown>
                                   <Dropdown.Toggle
                                     variant="outline-secondary"
@@ -692,18 +722,28 @@ const SubscriptionList = () => {
 
                                     {/* Cancel */}
                                     {(sub.status === "active" ||
-                                      sub.status === "frozen") && (
-                                      <>
-                                        <Dropdown.Divider className="my-1" />
-                                        <Dropdown.Item
-                                          onClick={() => openCancelModal(sub)}
-                                          className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 text-danger"
-                                        >
-                                          <Icon icon="solar:close-circle-bold" />
-                                          <span>Cancel</span>
-                                        </Dropdown.Item>
-                                      </>
-                                    )}
+                                      sub.status === "frozen" ||
+                                      sub.status === "upcoming") &&
+                                      (user?.permissions?.includes(
+                                        "subscription.cancel_request",
+                                      ) ||
+                                        user?.permissions?.includes(
+                                          "data.access_all",
+                                        ) ||
+                                        user?.roles?.includes(
+                                          "super_admin",
+                                        )) && (
+                                        <>
+                                          <Dropdown.Divider className="my-1" />
+                                          <Dropdown.Item
+                                            onClick={() => openCancelModal(sub)}
+                                            className="d-flex align-items-center gap-2 px-3 py-2 rounded-2 text-danger"
+                                          >
+                                            <Icon icon="solar:close-circle-bold" />
+                                            <span>Cancel</span>
+                                          </Dropdown.Item>
+                                        </>
+                                      )}
                                   </Dropdown.Menu>
                                 </Dropdown>
                               )}
@@ -789,25 +829,18 @@ const SubscriptionList = () => {
                   </div>
                   <div className="mb-3">
                     <label className="form-label">Member *</label>
-                    <select
-                      className="form-select"
+                    <MemberSearchInput
+                      branchId={assignForm.branchId}
                       value={assignForm.memberId}
-                      onChange={(e) =>
+                      onChange={(memberId, memberData) => {
                         setAssignForm({
                           ...assignForm,
-                          memberId: e.target.value,
-                        })
-                      }
-                      required
+                          memberId: memberId,
+                        });
+                      }}
                       disabled={!assignForm.branchId}
-                    >
-                      <option value="">Select Member</option>
-                      {members.map((member) => (
-                        <option key={member.id} value={member.id}>
-                          {member.firstName} {member.lastName} - {member.email}
-                        </option>
-                      ))}
-                    </select>
+                      required={true}
+                    />
                   </div>
                   <div className="mb-3">
                     <label className="form-label">Shift *</label>
@@ -921,13 +954,9 @@ const SubscriptionList = () => {
                         className="form-control"
                         value={assignForm.discountAmount}
                         onChange={(e) => {
-                          const value =
-                            e.target.value === ""
-                              ? 0
-                              : parseFloat(e.target.value);
                           setAssignForm({
                             ...assignForm,
-                            discountAmount: value,
+                            discountAmount: e.target.value,
                           });
                         }}
                         min="0"
@@ -1146,12 +1175,53 @@ const SubscriptionList = () => {
                     <strong>Member:</strong> {selectedSubscription?.memberName}
                   </div>
                   <div className="mb-3">
-                    <strong>Package:</strong>{" "}
+                    <strong>Current Package:</strong>{" "}
                     {selectedSubscription?.packageName}
                   </div>
                   <div className="mb-3">
+                    <label className="form-label">
+                      New Package{" "}
+                      <span className="text-muted">
+                        (Optional - leave blank to renew same package)
+                      </span>
+                    </label>
+                    <select
+                      className="form-select"
+                      value={renewForm.packageId}
+                      onChange={(e) =>
+                        setRenewForm({
+                          ...renewForm,
+                          packageId: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="">
+                        Same Package ({selectedSubscription?.packageName})
+                      </option>
+                      {packages
+                        .filter(
+                          (pkg) =>
+                            pkg.branchId === selectedSubscription?.branchId,
+                        )
+                        .map((pkg) => (
+                          <option key={pkg.id} value={pkg.id}>
+                            {pkg.name} - {formatCurrency(pkg.basePrice)} (
+                            {pkg.durationDays} days)
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
                     <strong>Price:</strong>{" "}
-                    {formatCurrency(selectedSubscription?.price || 0)}
+                    {formatCurrency(
+                      renewForm.packageId
+                        ? packages.find(
+                            (p) => p.id === parseInt(renewForm.packageId),
+                          )?.basePrice ||
+                            selectedSubscription?.price ||
+                            0
+                        : selectedSubscription?.price || 0,
+                    )}
                   </div>
                   <div className="mb-3">
                     <label className="form-label">Payment Method</label>
@@ -1180,7 +1250,7 @@ const SubscriptionList = () => {
                       onChange={(e) =>
                         setRenewForm({
                           ...renewForm,
-                          discountAmount: parseFloat(e.target.value) || 0,
+                          discountAmount: e.target.value,
                         })
                       }
                       min="0"
@@ -1326,8 +1396,12 @@ const SubscriptionList = () => {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="btn btn-success">
-                    Renew Subscription
+                  <button
+                    type="submit"
+                    className="btn btn-success"
+                    disabled={renewLoading}
+                  >
+                    {renewLoading ? "Renewing..." : "Renew Subscription"}
                   </button>
                 </div>
               </form>
@@ -1423,20 +1497,12 @@ const SubscriptionList = () => {
               <form onSubmit={handleCancel}>
                 <div className="modal-body">
                   <p>
-                    {user?.roles?.includes("super_admin")
-                      ? "Are you sure you want to cancel subscription for "
-                      : "Request cancellation for "}
+                    Request cancellation for{" "}
                     <strong>{selectedSubscription?.memberName}</strong>?
                   </p>
-                  {user?.roles?.includes("super_admin") && (
-                    <p className="text-danger">This action cannot be undone.</p>
-                  )}
-                  {!user?.roles?.includes("super_admin") && (
-                    <p className="text-muted small">
-                      This request will be sent to the Head Manager for
-                      approval.
-                    </p>
-                  )}
+                  <p className="text-muted small">
+                    This request will be sent for approval.
+                  </p>
                   <div className="mb-3">
                     <label className="form-label">
                       Reason <span className="text-danger">*</span>
@@ -1451,25 +1517,23 @@ const SubscriptionList = () => {
                       required
                     ></textarea>
                   </div>
-                  {!user?.roles?.includes("super_admin") && (
-                    <div className="mb-3">
-                      <label className="form-label">Proof (Optional)</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        accept="image/*"
-                        onChange={(e) =>
-                          setCancelForm({
-                            ...cancelForm,
-                            proof: e.target.files[0],
-                          })
-                        }
-                      />
-                      <div className="form-text">
-                        Upload an image as proof (optional).
-                      </div>
+                  <div className="mb-3">
+                    <label className="form-label">Proof (Optional)</label>
+                    <input
+                      type="file"
+                      className="form-control"
+                      accept="image/*"
+                      onChange={(e) =>
+                        setCancelForm({
+                          ...cancelForm,
+                          proof: e.target.files[0],
+                        })
+                      }
+                    />
+                    <div className="form-text">
+                      Upload an image as proof (optional).
                     </div>
-                  )}
+                  </div>
                 </div>
                 <div className="modal-footer">
                   <button

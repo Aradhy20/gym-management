@@ -188,6 +188,7 @@ model invoices {
   status          String?        @default("Unpaid") @db.VarChar(20)
   generated_at    DateTime?      @default(now()) @db.Timestamptz(6)
   taxes           Json?          @default("[]")
+  pdf_file_path   String?        @db.VarChar(255)
   subscriptions   subscriptions? @relation(fields: [subscription_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users           users          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   payments        payments[]
@@ -196,6 +197,7 @@ model invoices {
   @@index([subscription_id], map: "idx_invoices_subscription_id")
   @@index([user_id], map: "idx_invoices_user_id")
 }
+
 
 model member_diet_assignments {
   id                                               Int        @id @default(autoincrement())

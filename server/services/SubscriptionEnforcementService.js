@@ -273,14 +273,14 @@ class SubscriptionEnforcementService {
             });
 
             // 3. Find expired users
-            // Users who are members, active, and DO NOT have any active subscription
+            // Users who are members, active, and DO NOT have any active OR frozen subscription
             const expiredUsers = await prisma.users.findMany({
                 where: {
                     role: 'member',
                     is_active: true,
                     subscriptions: {
                         none: {
-                            status: 'active'
+                            status: { in: ['active', 'frozen'] }
                         }
                     }
                 },

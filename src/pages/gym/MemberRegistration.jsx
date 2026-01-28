@@ -666,10 +666,7 @@ const MemberRegistration = () => {
       setError("Gender is required");
       return;
     }
-    if (!formData.weightKg) {
-      setError("Weight is required");
-      return;
-    }
+    // Weight and Height are now optional
     if (!formData.emergencyContactName) {
       setError("Emergency Contact Name is required");
       return;
@@ -677,19 +674,6 @@ const MemberRegistration = () => {
     if (!formData.emergencyContactPhone) {
       setError("Emergency Contact Phone is required");
       return;
-    }
-
-    // Height Validation
-    if (heightUnit === "cm") {
-      if (!formData.heightCm) {
-        setError("Height (cm) is required");
-        return;
-      }
-    } else {
-      if (!formData.heightFt && !formData.heightIn) {
-        setError("Height (ft/in) is required");
-        return;
-      }
     }
 
     // Validations
@@ -802,16 +786,13 @@ const MemberRegistration = () => {
       !phone ||
       !dob ||
       !gender ||
-      !weightKg ||
       !emergencyContactName ||
       !emergencyContactPhone
     )
       return false;
     if (!branchIds || branchIds.length === 0) return false;
 
-    // Height
-    if (heightUnit === "cm" && !heightCm) return false;
-    if (heightUnit === "ft" && (!heightFt || !heightIn)) return false;
+    // Height and Weight are now optional
 
     // Password required if manual entry (not locked)
     if (!isLocked && !formData.password) return false;

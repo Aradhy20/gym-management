@@ -99,12 +99,14 @@ async function protectWithAppToken(req, res, next) {
   });
 
   req.user = {
+    id: gymUser.id, // For backward compatibility
     gymUserId: gymUser.id,
     authUserId,
     email: decoded.email || gymUser.email,
     phone: decoded.phone || gymUser.phone,
     roles: roles,
     role: roles[0] || null, // Backward compatibility
+    role_id: gymUser.user_roles[0]?.role_id || null, // For RBAC middleware
     permissions: buildPermissions(gymUser),
     first_name: gymUser.first_name,
     last_name: gymUser.last_name,

@@ -38,8 +38,8 @@ const subscriptionService = {
         return response.data;
     },
 
-    requestCancellation: async (id, reason) => {
-        const response = await apiClient.post(`/subscriptions/${id}/cancel-request`, { reason });
+    requestCancellation: async (id, data) => {
+        const response = await apiClient.post(`/subscriptions/${id}/cancel-request`, data);
         return response.data;
     },
 
@@ -48,8 +48,8 @@ const subscriptionService = {
         return response.data;
     },
 
-    approveCancellation: async (requestId) => {
-        const response = await apiClient.post(`/subscriptions/cancel-requests/${requestId}/approve`);
+    approveCancellation: async (requestId, data) => {
+        const response = await apiClient.post(`/subscriptions/cancel-requests/${requestId}/approve`, data);
         return response.data;
     },
 

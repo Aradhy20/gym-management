@@ -105,6 +105,8 @@ const MemberProfile = () => {
           emergencyContactName: response.data.emergencyContactName || "",
           emergencyContactPhone: response.data.emergencyContactPhone || "",
           shiftId: response.data.shiftId || "",
+          universityCode: response.data.universityCode || "",
+          biometricId: response.data.biometricId || "",
         });
       }
     } catch (err) {
@@ -316,6 +318,12 @@ const MemberProfile = () => {
                   </span>
                 </div>
                 <div className="d-flex align-items-center justify-content-between mb-16">
+                  <span className="text-secondary-light">Biometric ID:</span>
+                  <span className="fw-medium">
+                    {member.biometricId || "Not Set"}
+                  </span>
+                </div>
+                <div className="d-flex align-items-center justify-content-between mb-16">
                   <span className="text-secondary-light">Email:</span>
                   <span className="fw-medium">{member.email}</span>
                 </div>
@@ -437,8 +445,38 @@ const MemberProfile = () => {
 
             <form onSubmit={handleUpdate}>
               <div className="row g-3">
+                <div className="col-12">
+                  <div
+                    className="alert alert-light border d-flex align-items-center"
+                    role="alert"
+                  >
+                    <Icon
+                      icon="solar:card-id-bold-duotone"
+                      className="text-primary me-2 f-24"
+                    />
+                    <div>
+                      <strong>Biometric ID (For Gym Access)</strong>
+                      <div className="text-secondary text-sm">
+                        Required for gym access and attendance.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Biometric ID</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="biometricId"
+                    value={formData.biometricId || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                    placeholder="Enter Biometric ID"
+                  />
+                </div>
                 <div className="col-md-6">
                   <label className="form-label">First Name</label>
+                  {/* Placeholder spacer or move First Name here if desired, but keeping layout consistent */}
                   <input
                     type="text"
                     className="form-control"

@@ -16,13 +16,13 @@ router.get('/cancel-requests', can('subscription.read'), SubscriptionController.
 
 // Approve cancellation
 // Using subscription.delete as it results in cancellation, or subscription.update
-router.post('/cancel-requests/:requestId/approve', can('subscription.delete'), uploadProof.single('proof'), SubscriptionController.approveCancellation);
+router.post('/cancel-requests/:requestId/approve', can('subscription.cancel'), uploadProof.single('proof'), SubscriptionController.approveCancellation);
 
 // Reject cancellation
 router.post('/cancel-requests/:requestId/reject', can('subscription.update'), SubscriptionController.rejectCancellation);
 
 // Request cancellation
-router.post('/:id/cancel-request', can('subscription.update'), uploadProof.single('proof'), SubscriptionController.requestCancellation);
+router.post('/:id/cancel-request', can('subscription.cancel_request'), uploadProof.single('proof'), SubscriptionController.requestCancellation);
 
 // Get subscription by ID
 router.get('/:id', can('subscription.read'), SubscriptionController.getById);
@@ -40,7 +40,7 @@ router.post('/:id/unfreeze', can('subscription.update'), SubscriptionController.
 router.post('/:id/renew', can('subscription.create'), SubscriptionController.renew);
 
 // Cancel subscription (soft delete)
-router.delete('/:id', can('subscription.delete'), SubscriptionController.cancel);
+router.delete('/:id', can('subscription.cancel'), SubscriptionController.cancel);
 
 // Get member's active subscription
 router.get('/member/:memberId', can('subscription.read'), SubscriptionController.getMemberSubscription);
