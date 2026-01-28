@@ -173,30 +173,7 @@ class EmployeeController {
             }
 
             // Check Main App Database for duplicates first
-            try {
-                const mainAppService = new MainAppService(req.headers.authorization);
-
-                // Check email in main app
-                const emailCheck = await mainAppService.checkUserExists(email);
-                if (emailCheck.exists) {
-                    throw new ValidationError(`Email '${email}' is already registered in the main application database`);
-                }
-
-                // Check phone in main app
-                if (phone) {
-                    const phoneCheck = await mainAppService.checkUserExists(phone);
-                    if (phoneCheck.exists) {
-                        throw new ValidationError(`Phone '${phone}' is already registered in the main application database`);
-                    }
-                }
-            } catch (mainAppCheckErr) {
-                console.error('[EmployeeCreate] Main App Check Failed:', mainAppCheckErr.message);
-                // If it's a ValidationError, rethrow it
-                if (mainAppCheckErr instanceof ValidationError) {
-                    throw mainAppCheckErr;
-                }
-                // Continue with local check if main app check fails for other reasons
-            }
+            // Start Local Duplicate Check
 
             // Uniqueness Check in local database
             const existing = await prisma.users.findFirst({

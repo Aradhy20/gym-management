@@ -365,9 +365,7 @@ const SubscriptionList = () => {
       shiftId: "",
       startDate: new Date().toISOString().split("T")[0],
       paymentMethod: "cash",
-      paymentMethod: "cash",
       discountAmount: "",
-      transactionRef: "",
       transactionRef: "",
       taxes: [],
     });
@@ -377,9 +375,7 @@ const SubscriptionList = () => {
     setRenewForm({
       packageId: "",
       paymentMethod: "cash",
-      paymentMethod: "cash",
       discountAmount: "",
-      taxes: [],
       taxes: [],
     });
   };

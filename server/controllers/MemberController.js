@@ -90,8 +90,6 @@ class MemberController {
             if (!phone) errors.push('Phone number is required');
             if (!dob) errors.push('Date of Birth is required');
             if (!gender) errors.push('Gender is required');
-            if (!finalHeightCm) errors.push('Height is required');
-            if (!weightKg) errors.push('Weight is required');
             if (!emergencyContactName) errors.push('Emergency Contact Name is required');
             if (!emergencyContactPhone) errors.push('Emergency Contact Phone is required');
 
@@ -115,31 +113,8 @@ class MemberController {
                 return error(res, 'Validation Failed', 400, errors);
             }
 
-            // Check Main App Database for duplicates first
-            try {
-                const mainAppService = new MainAppService(req.headers.authorization);
-
-                // Check email in main app
-                const emailCheck = await mainAppService.checkUserExists(email);
-                if (emailCheck.exists) {
-                    return error(res, 'Validation Failed: Duplicate Entry', 400, [
-                        `Email '${email}' is already registered in the main application database`
-                    ]);
-                }
-
-                // Check phone in main app
-                if (phone) {
-                    const phoneCheck = await mainAppService.checkUserExists(phone);
-                    if (phoneCheck.exists) {
-                        return error(res, 'Validation Failed: Duplicate Entry', 400, [
-                            `Phone '${phone}' is already registered in the main application database`
-                        ]);
-                    }
-                }
-            } catch (mainAppCheckErr) {
-                console.error('[MemberCreate] Main App Check Failed:', mainAppCheckErr.message);
-                // Continue with local check if main app check fails
-            }
+            // Start Local Duplicate Check
+            // Check if email or phone already exists in local database
 
             // Check if email or phone already exists in local database
             const existingUsers = await prisma.users.findMany({
@@ -495,7 +470,7 @@ class MemberController {
                     // Format: 4 + 5-digit padded user ID (e.g., id 10 -> 400010)
                     const paddedId = String(newUser.id).padStart(5, '0');
                     const bioMetricId = `4${paddedId}`;
-
+ 
                     await tx.users.update({
                         where: { id: newUser.id },
                         data: { university_code: bioMetricId }

@@ -167,14 +167,15 @@ const menuData = [
     ],
   },
   {
+    label: "Shifts",
+    to: "/shifts",
+    icon: "solar:clock-circle-bold",
+    permissions: ["shift.manage"],
+  },
+  {
     label: "Gym Operations",
     icon: "solar:settings-bold",
     children: [
-      {
-        label: "Shifts",
-        to: "/shifts",
-        permissions: ["shift.manage"],
-      },
       {
         label: "Biometrics",
         to: "/biometrics",
