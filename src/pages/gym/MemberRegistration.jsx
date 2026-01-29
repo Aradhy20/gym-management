@@ -245,7 +245,11 @@ const MemberRegistration = () => {
     designation: "",
     department: "",
     dateOfJoining: "",
+    designation: "",
+    department: "",
+    dateOfJoining: "",
     fatherName: "",
+    biometricId: "", // Added biometricId
   });
 
   const [heightUnit, setHeightUnit] = useState("cm"); // 'cm' or 'ft'
@@ -598,6 +602,9 @@ const MemberRegistration = () => {
             user.fatherName || user.userDetails?.fatherName || prev.fatherName,
 
           // Auto-fill password with DOB for Gym App validation
+          // Also set biometric Id if available in the user object
+          biometricId: user.biometricId || prev.biometricId, // Added support to pre-fill if available
+
           password:
             user.dateOfBirth || user.userDetails?.dateOfBirth || user.user?.dob
               ? (
@@ -1542,6 +1549,23 @@ const MemberRegistration = () => {
             <div className="row gy-3">
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
+                  Biometric ID
+                  <span className="text-xs text-secondary-light ms-2">
+                    (Optional)
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  name="biometricId"
+                  className="form-control radius-8"
+                  placeholder="Enter biometric ID"
+                  value={formData.biometricId}
+                  onChange={handleChange}
+                  disabled={loading}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-semibold text-primary-light text-sm mb-8">
                   Date of Birth <span className="text-danger-600">*</span>
                 </label>
                 <input
@@ -1578,7 +1602,7 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Height <span className="text-danger-600">*</span>
+                  Height
                 </label>
                 <div className="d-flex gap-2 mb-2">
                   <div className="form-check">
@@ -1649,7 +1673,7 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Weight (kg) <span className="text-danger-600">*</span>
+                  Weight (kg)
                 </label>
                 <input
                   type="number"

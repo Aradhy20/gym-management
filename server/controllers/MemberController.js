@@ -31,6 +31,7 @@ class MemberController {
                 weightKg,
                 bloodGroup,
                 medicalHistory,
+                biometricId, // Added biometricId
                 heightFt,
                 heightIn,
                 // Main App Fields
@@ -427,7 +428,8 @@ class MemberController {
                         program: programme || null,
                         current_year: currentYear ? String(currentYear) : null,
                         father_name: fatherName || null,
-                        enrollment_no: enrollmentNo || null
+                        enrollment_no: enrollmentNo || null,
+                        biometric_id: biometricId || null // Added biometric_id
                     }
                 });
 
