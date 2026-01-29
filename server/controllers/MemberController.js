@@ -414,8 +414,8 @@ class MemberController {
                         dob: dob ? new Date(dob) : null,
                         gender: gender || null,
                         address: address || null,
-                        emergency_contact_name: emergencyContactName,
-                        emergency_contact_phone: emergencyContactPhone,
+                        emergency_contact_name: emergencyContactName || null,
+                        emergency_contact_phone: emergencyContactPhone || null,
                         height_cm: finalHeightCm ? parseFloat(finalHeightCm) : null,
                         weight_kg: weightKg ? parseFloat(weightKg) : null,
                         blood_group: bloodGroup || null,
@@ -1135,6 +1135,321 @@ class MemberController {
             if (err.code === 'P2025') return error(res, 'User not found', 404);
             console.error('Upload profile picture error:', err);
             return error(res, 'Failed to upload profile picture');
+        }
+    }
+
+    /**
+     * Download Bulk Upload Template
+     * GET /api/members/bulk-template
+     */
+    static async downloadBulkTemplate(req, res) {
+        try {
+            const ExcelJS = require('exceljs');
+            const workbook = new ExcelJS.Workbook();
+            const worksheet = workbook.addWorksheet('Members Template');
+
+            worksheet.columns = [
+                { header: 'FirstName', key: 'firstName', width: 15 },
+                { header: 'LastName', key: 'lastName', width: 15 },
+                { header: 'Email', key: 'email', width: 25 },
+                { header: 'Phone', key: 'phone', width: 15 },
+                { header: 'MemberType', key: 'memberType', width: 15 }, // Student, Employee, Relative
+                { header: 'Gender', key: 'gender', width: 10 },
+                { header: 'DOB', key: 'dob', width: 15 }, // YYYY-MM-DD
+                { header: 'Code', key: 'code', width: 15 }, // University Code or Employee Code
+                { header: 'HomeBranchID', key: 'homeBranchId', width: 15 },
+                { header: 'Designation', key: 'designation', width: 15 }, // Staff/Employee Only
+                { header: 'Department', key: 'department', width: 15 }, // Staff/Employee Only
+                { header: 'BiometricID', key: 'biometricId', width: 15 },
+                { header: 'SponsorCode', key: 'sponsorCode', width: 15 }, // Relative Only
+                { header: 'Relation', key: 'relation', width: 15 } // Relative Only
+            ];
+
+            // Add example row
+            worksheet.addRow({
+                firstName: 'John',
+                lastName: 'Doe',
+                email: 'john@example.com',
+                phone: '9876543210',
+                memberType: 'Student',
+                gender: 'Male',
+                dob: '2000-01-01',
+                code: 'STU12345',
+                homeBranchId: '1',
+                biometricId: '101'
+            });
+
+            res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            res.setHeader('Content-Disposition', 'attachment; filename=Members_Import_Template.xlsx');
+
+            await workbook.xlsx.write(res);
+            res.end();
+        } catch (e) {
+            console.error('[BulkTemplate] Error:', e);
+            error(res, 'Failed to generate template', 500);
+        }
+    }
+
+    /**
+     * Bulk Upload Members
+     * POST /api/members/bulk-upload
+     */
+    static async bulkUpload(req, res) {
+        if (!req.file) return error(res, 'No file uploaded', 400);
+
+        const ExcelJS = require('exceljs');
+        const workbook = new ExcelJS.Workbook();
+
+        const results = {
+            total: 0,
+            success: 0,
+            failed: 0,
+            errors: []
+        };
+
+        try {
+            await workbook.xlsx.load(req.file.buffer);
+            const worksheet = workbook.getWorksheet(1);
+
+            if (!worksheet) return error(res, 'Invalid Excel file', 400);
+
+            // Process rows
+            const rows = [];
+            worksheet.eachRow((row, rowNumber) => {
+                if (rowNumber === 1) return; // Skip header
+
+                // Map columns safely (assuming fixed order from template, but safer to use keys if possible)
+                // Since user might download template, let's assume columns match.
+                // Col 1: FirstName, 2: LastName, 3: Email ...
+                const rowData = {
+                    firstName: row.getCell(1).value,
+                    lastName: row.getCell(2).value,
+                    email: row.getCell(3).text, // Use text for email/links
+                    phone: String(row.getCell(4).value || ''),
+                    memberType: row.getCell(5).value,
+                    gender: row.getCell(6).value,
+                    dob: row.getCell(7).value,
+                    code: String(row.getCell(8).value || ''),
+                    homeBranchId: row.getCell(9).value,
+                    designation: row.getCell(10).value,
+                    department: row.getCell(11).value,
+                    biometricId: String(row.getCell(12).value || ''),
+                    sponsorCode: String(row.getCell(13).value || ''),
+                    relationshipType: row.getCell(14).value
+                };
+
+                // Only add if row has minimal data
+                if (rowData.email || rowData.phone) {
+                    rows.push({ rowNumber, data: rowData });
+                }
+            });
+
+            results.total = rows.length;
+
+            // Process each row sequentially (to avoid race conditions on DB or Main App rate limits)
+            for (const { rowNumber, data } of rows) {
+                try {
+                    // 1. Basic Validation
+                    if (!data.email || !data.phone || !data.firstName || !data.memberType) {
+                        throw new Error('Missing required fields (Email, Phone, Name, Type)');
+                    }
+
+                    // 2. Check Local Duplicates
+                    const existing = await prisma.users.findFirst({
+                        where: {
+                            OR: [
+                                { email: data.email },
+                                { phone: data.phone }
+                            ]
+                        }
+                    });
+
+                    if (existing) {
+                        throw new Error(`User already exists (ID: ${existing.id})`);
+                    }
+
+                    // 3. Prepare User Data
+                    let authUserId = null;
+                    let enrollmentNo = null;
+
+                    // 4. Main App Sync (Try to find or create)
+                    if (data.memberType !== 'Relative') {
+                        const mainAppService = new MainAppService(req.headers.authorization);
+                        let mainAppUser = null;
+
+                        // Try finding
+                        if (data.memberType === 'Student') {
+                            mainAppUser = await mainAppService.findStudent({
+                                email: data.email,
+                                phone: data.phone,
+                                code: data.code
+                            });
+                        } else if (data.memberType === 'Employee') {
+                            mainAppUser = await mainAppService.findEmployee({
+                                email: data.email,
+                                phone: data.phone,
+                                code: data.code
+                            });
+                        }
+
+                        // If found, user ID
+                        if (mainAppUser && mainAppUser.user) {
+                            authUserId = mainAppUser.user.id;
+                            enrollmentNo = mainAppUser.enrollmentNo || mainAppUser.studentId || mainAppUser.employeeId;
+                            // Update local details from Main App if empty in excel? 
+                            // For now, respect Excel but link ID.
+                        } else {
+                            // Valid attempt to create if not found?
+                            // Or just Log that we couldn't sync
+                            // Let's NOT auto-create in Main App from Bulk Upload unless heavily requested, 
+                            // as headers might miss required Main App fields.
+                            // We will flag it as unsynced (authUserId null).
+                        }
+                    }
+
+                    // 5. Create Local User
+                    const newUser = await prisma.users.create({
+                        data: {
+                            auth_user_id: authUserId, // Might be null
+                            first_name: data.firstName,
+                            last_name: data.lastName,
+                            email: data.email,
+                            phone: data.phone,
+                            password_hash: await bcrypt.hash(data.dob ? String(data.dob) : '123456', 10), // Default pass
+                            member_type: data.memberType,
+                            gender: data.gender,
+                            dob: data.dob ? new Date(data.dob) : new Date(),
+                            home_branch_id: data.homeBranchId ? parseInt(data.homeBranchId) : null,
+                            university_code: data.memberType === 'Student' ? data.code : null,
+                            sponsor_employee_code: data.memberType === 'Relative' ? data.sponsorCode : null,
+                            relationship_type: data.relationshipType,
+                            biometric_id: data.biometricId || null,
+                            department: data.department,
+                            designation: data.designation,
+                            enrollment_no: enrollmentNo,
+                            // Grant access to home branch
+                            user_branch_access: data.homeBranchId ? {
+                                create: { branch_id: parseInt(data.homeBranchId) }
+                            } : undefined
+                        }
+                    });
+
+                    results.success++;
+
+                } catch (err) {
+                    results.failed++;
+                    results.errors.push({
+                        row: rowNumber,
+                        email: data.email,
+                        message: err.message
+                    });
+                }
+            }
+
+            res.json({ success: true, results });
+
+        } catch (e) {
+            console.error('[BulkUpload] Error:', e);
+            error(res, 'Bulk upload failed', 500);
+        }
+    }
+
+    /**
+     * Sync User with Main App
+     * POST /api/members/:id/sync
+     */
+    static async syncWithMainApp(req, res) {
+        const { id } = req.params;
+        try {
+            const user = await prisma.users.findUnique({ where: { id: parseInt(id) } });
+            if (!user) return error(res, 'User not found', 404);
+
+            if (user.auth_user_id) {
+                return success(res, 'User is already synced', { authUserId: user.auth_user_id });
+            }
+
+            if (user.member_type === 'Relative') {
+                return error(res, 'Relative members cannot be synced with Main App', 400);
+            }
+
+            const mainAppService = new MainAppService(req.headers.authorization);
+            let mainAppUser = null;
+            let updatedData = {};
+
+            // 1. Try Finding
+            if (user.member_type === 'Student') {
+                mainAppUser = await mainAppService.findStudent({
+                    email: user.email,
+                    phone: user.phone,
+                    code: user.university_code
+                });
+            } else if (user.member_type === 'Employee') {
+                mainAppUser = await mainAppService.findEmployee({
+                    email: user.email,
+                    phone: user.phone,
+                    code: user.university_code
+                });
+            }
+
+            // 2. If Not Found, Create
+            if (!mainAppUser) {
+                const createPayload = {
+                    firstName: user.first_name,
+                    lastName: user.last_name,
+                    email: user.email,
+                    phone: user.phone,
+                    gender: user.gender,
+                    dob: user.dob,
+                    // Student specific
+                    universityCode: user.university_code,
+                    program: user.program,
+                    currentYear: user.current_year,
+                    // Employee specific
+                    employeeCode: user.university_code, // Assuming map
+                    designation: user.designation,
+                    department: user.department,
+                    password: 'ChangeMe@123' // Temp password for main app? Or generate random
+                };
+
+                try {
+                    if (user.member_type === 'Student') {
+                        const result = await mainAppService.createStudent(createPayload);
+                        // Result: { student: { id... }, user: { id: UUID } }
+                        if (result?.user?.id) {
+                            updatedData.auth_user_id = result.user.id;
+                            updatedData.enrollment_no = result.student.enrollmentNo || result.student.studentId;
+                        }
+                    } else if (user.member_type === 'Employee') {
+                        const result = await mainAppService.createEmployee(createPayload);
+                        if (result?.user?.id) {
+                            updatedData.auth_user_id = result.user.id;
+                            updatedData.enrollment_no = result.employee?.employeeId;
+                        }
+                    }
+                } catch (createErr) {
+                    console.error('[Sync] Create Failed:', createErr.message);
+                    return error(res, `Sync Failed: ${createErr.message}`, 400);
+                }
+            } else if (mainAppUser.user) {
+                // Link existing
+                updatedData.auth_user_id = mainAppUser.user.id;
+                updatedData.enrollment_no = mainAppUser.enrollmentNo || mainAppUser.studentId || mainAppUser.employeeId;
+            }
+
+            // 3. Update Local User
+            if (updatedData.auth_user_id) {
+                const finalUser = await prisma.users.update({
+                    where: { id: user.id },
+                    data: updatedData
+                });
+                return success(res, 'User synced successfully', finalUser);
+            } else {
+                return error(res, 'Failed to retrieve Auth ID from Main App', 500);
+            }
+
+        } catch (e) {
+            console.error('[Sync] Error:', e);
+            error(res, 'Sync failed', 500);
         }
     }
 }

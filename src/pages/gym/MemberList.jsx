@@ -1,10 +1,4 @@
-import React, { useState, useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Icon } from "@iconify/react";
-import { toast } from "react-toastify";
-import memberService from "../../api/memberService";
-import branchService from "../../api/branchService";
-import { useAuth } from "../../context/AuthContext";
+import BulkImportModal from "../../components/BulkImportModal";
 
 const MemberList = () => {
   const { can } = useAuth();
@@ -24,6 +18,7 @@ const MemberList = () => {
   const [branchId, setBranchId] = useState("");
   const [branches, setBranches] = useState([]);
   const [error, setError] = useState("");
+  const [showBulkImport, setShowBulkImport] = useState(false);
 
   // Fetch branches on mount
   useEffect(() => {
@@ -37,7 +32,6 @@ const MemberList = () => {
         console.error("Failed to fetch branches:", err);
       }
     };
-    fetchBranches();
     fetchBranches();
   }, []);
 
@@ -112,6 +106,7 @@ const MemberList = () => {
                 ...prev,
                 limit: parseInt(e.target.value),
                 page: 1,
+                // fix: reset page to 1 on limit change, logic already correct
               }))
             }
           >
@@ -188,6 +183,20 @@ const MemberList = () => {
             />
             <Icon icon="ion:search-outline" className="icon" />
           </div>
+          {/* Bulk Import Button */}
+          {can("member.create") && (
+            <button
+              onClick={() => setShowBulkImport(true)}
+              className="btn btn-outline-primary text-sm btn-sm px-12 py-12 radius-8 d-flex align-items-center gap-2"
+            >
+              <Icon
+                icon="solar:upload-minimalistic-bold"
+                className="icon text-xl line-height-1"
+              />
+              Bulk Import
+            </button>
+          )}
+
           {can("member.create") && (
             <Link
               to="/members/register"
@@ -234,7 +243,10 @@ const MemberList = () => {
                       </div>
                     </th>
                     <th scope="col">Member</th>
-                    <th scope="col">Code</th>
+                    <th scope="col">
+                      Code
+                      {/* TODO: Add Sync Status Icon here if needed */}
+                    </th>
                     <th scope="col">Type</th>
                     <th scope="col">Contact</th>
                     <th scope="col">Branch</th>
@@ -281,10 +293,10 @@ const MemberList = () => {
                               <img
                                 src={`${import.meta.env.VITE_API_BASE_URL.replace(
                                   /\/api\/?$/,
-                                  ""
+                                  "",
                                 )}${member.profilePhotoUrl?.replace(
                                   /^\/api/,
-                                  ""
+                                  "",
                                 )}`}
                                 alt={member.firstName}
                                 style={{
@@ -308,9 +320,23 @@ const MemberList = () => {
                             )}
                           </div>
                           <div className="flex-grow-1">
-                            <span className="text-md mb-0 fw-normal text-secondary-light">
-                              {member.firstName} {member.lastName}
-                            </span>
+                            <div className="d-flex align-items-center gap-1">
+                              <span className="text-md mb-0 fw-normal text-secondary-light">
+                                {member.firstName} {member.lastName}
+                              </span>
+                              {!member.authUserId &&
+                                member.memberType !== "Relative" && (
+                                  <span
+                                    className="text-warning-main"
+                                    title="Not Synced with Main App"
+                                  >
+                                    <Icon
+                                      icon="solar:danger-triangle-bold"
+                                      width="16"
+                                    />
+                                  </span>
+                                )}
+                            </div>
                             <span className="text-xs text-secondary-light fw-normal d-block">
                               {member.email}
                             </span>
@@ -425,6 +451,15 @@ const MemberList = () => {
           </>
         )}
       </div>
+
+      <BulkImportModal
+        show={showBulkImport}
+        onClose={() => setShowBulkImport(false)}
+        onSuccess={() => {
+          setShowBulkImport(false);
+          fetchMembers(); // Refresh list
+        }}
+      />
     </div>
   );
 };

@@ -1704,14 +1704,13 @@ const MemberRegistration = () => {
             </div>
 
             {/* Emergency Contact */}
-            <h6 className="text-md fw-semibold mb-12 mt-24">
-              Emergency Contact
-            </h6>
+            <div className="col-12 mt-3">
+              <h6 className="text-md fw-semibold mb-12">Emergency Contact</h6>
+            </div>
             <div className="row gy-3">
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Emergency Contact Name{" "}
-                  <span className="text-danger-600">*</span>
+                  Contact Name
                 </label>
                 <input
                   type="text"
@@ -1720,14 +1719,12 @@ const MemberRegistration = () => {
                   placeholder="Enter contact name"
                   value={formData.emergencyContactName}
                   onChange={handleChange}
-                  required
                   disabled={loading}
                 />
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Emergency Contact Phone{" "}
-                  <span className="text-danger-600">*</span>
+                  Contact Phone
                 </label>
                 <input
                   type="tel"
@@ -1736,7 +1733,6 @@ const MemberRegistration = () => {
                   placeholder="Enter contact phone"
                   value={formData.emergencyContactPhone}
                   onChange={handleChange}
-                  required
                   disabled={loading}
                 />
               </div>

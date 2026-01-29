@@ -18,6 +18,7 @@ const MemberProfile = () => {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -122,6 +123,22 @@ const MemberProfile = () => {
       ...prev,
       [name]: value,
     }));
+  };
+
+  const handleSync = async () => {
+    try {
+      setSyncing(true);
+      const response = await memberService.syncWithMainApp(id);
+      if (response.success) {
+        setSuccess("Synced with Main App successfully");
+        fetchMemberDetails();
+        setTimeout(() => setSuccess(""), 3000);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Sync failed");
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handleUpdate = async (e) => {
@@ -302,6 +319,32 @@ const MemberProfile = () => {
                   </span>
                 )}
               </div>
+
+              {/* Sync Status/Button */}
+              {!member.authUserId && member.memberType !== "Relative" && (
+                <div className="mb-3">
+                  <div className="d-inline-flex align-items-center gap-2 px-3 py-2 bg-warning-100 text-warning-700 rounded-pill mb-2">
+                    <Icon icon="solar:danger-triangle-bold" />
+                    <span className="text-sm fw-medium">
+                      Not Synced with Main App
+                    </span>
+                  </div>
+                  <br />
+                  {can("member.update") && (
+                    <button
+                      className="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-2"
+                      onClick={handleSync}
+                      disabled={syncing}
+                    >
+                      <Icon
+                        icon="solar:refresh-circle-bold"
+                        className={syncing ? "spin" : ""}
+                      />
+                      {syncing ? "Syncing..." : "Sync Now"}
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="mt-24 pt-24 border-top">
                 <div className="d-flex align-items-center justify-content-between mb-16">
