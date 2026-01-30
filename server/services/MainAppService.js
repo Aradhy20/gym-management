@@ -22,6 +22,15 @@ class MainAppService {
         };
     }
 
+    _sanitizePhone(phone) {
+        if (!phone) return phone;
+        const pStr = String(phone);
+        if (pStr.length > 10 && pStr.startsWith('91')) {
+            return pStr.slice(2);
+        }
+        return pStr;
+    }
+
     async getUserDetails(userId) {
         try {
             const response = await axios.get(`${this.baseUrl}/admin/user/details/${userId}`, {
@@ -109,6 +118,11 @@ class MainAppService {
                     // Fetch details
                     const details = await this.getUserDetails(match.user_id);
                     if (details) {
+                        // Sanitize Phone
+                        if (details.user && details.user.phone) {
+                            details.user.phone = this._sanitizePhone(details.user.phone);
+                        }
+
                         return {
                             ...match,
                             ...details.details, // Spread details (firstName, dateOfBirth, gender)
@@ -172,15 +186,20 @@ class MainAppService {
             });
 
             if (response.data && response.data.results && response.data.results.length > 0) {
-                // API keys (mapped): employee_id, user_id
+                // API keys (mapped): employee_id, user_id, user_code?
                 const match = response.data.results.find(e =>
-                    (query.code && e.employee_id === query.code) ||
+                    (query.code && (e.employee_id === query.code || e.user_code === query.code || e.userCode === query.code)) ||
                     (query.phone && e.phone === query.phone)
                 ) || response.data.results[0];
 
                 if (match && match.user_id) {
                     const details = await this.getUserDetails(match.user_id);
                     if (details) {
+                        // Sanitize Phone
+                        if (details.user && details.user.phone) {
+                            details.user.phone = this._sanitizePhone(details.user.phone);
+                        }
+
                         return {
                             ...match,
                             ...details.details,
@@ -308,15 +327,47 @@ class MainAppService {
                 const conflictData = error.response.data;
                 console.log('[MainAppService] Employee Conflict Data:', conflictData);
 
-                // If the main app returns the existing user in the error response
+                // 1. If ID provided directly
                 if (conflictData.employee && conflictData.employee.id) {
                     return { employee: conflictData.employee, user: conflictData.user };
                 }
                 if (conflictData.user && conflictData.user.id) {
-                    return { employee: { id: conflictData.user.id } };
+                    return { employee: { id: conflictData.user.id } }; // Adjusted to ensure employee.id structure match? Check if user.id is valid replacement
+                    // Actually return structure expected by Controller: { user_id: ..., user: { id: ... } }
+                    // If conflictData has user, likely we can use it.
                 }
+
+                // 2. If valid conflict flags exist, TRY TO FIND THE GHOST USER
                 if (conflictData.conflict) {
-                    return { employee: conflictData.conflict };
+                    // Start searching with User Code (most precise)
+                    if (conflictData.conflict.userCode && data.userCode) {
+                        console.log(`[MainAppService] Conflict on UserCode. Attempting resolution search for: ${data.userCode}`);
+                        const found = await this.findEmployee({ code: data.userCode });
+                        if (found) {
+                            console.log(`[MainAppService] Conflict resolution successful. Found user: ${found.user_id}`);
+                            return found;
+                        }
+                    }
+                    // Fallback to Phone
+                    if (conflictData.conflict.phone && data.phone) {
+                        console.log(`[MainAppService] Conflict on Phone. Attempting resolution search for: ${data.phone}`);
+                        const found = await this.findEmployee({ phone: data.phone });
+                        if (found) {
+                            console.log(`[MainAppService] Conflict resolution successful. Found user: ${found.user_id}`);
+                            return found;
+                        }
+                    }
+                    // Fallback to Email
+                    if (conflictData.conflict.email && data.email) {
+                        console.log(`[MainAppService] Conflict on Email. Attempting resolution search for: ${data.email}`);
+                        const found = await this.findEmployee({ email: data.email });
+                        if (found) return found;
+                    }
+
+                    // If we still can't find them but they exist... return the conflict object so Controller knows it failed?
+                    // Or throw? If we return { employee: conflict }, controller saves null ID.
+                    // Throwing forces a fail, which is better than broken data.
+                    throw new Error('User exists in Main App but could not be retrieved via Search (Code/Phone mismatch).');
                 }
 
                 throw new Error('Employee already exists in Main App but could not be retrieved.');

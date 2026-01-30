@@ -38,6 +38,10 @@ const MemberSearchInput = ({
       return;
     }
 
+    if (selectedMember) {
+      return;
+    }
+
     if (searchQuery.trim().length < 2) {
       setResults([]);
       setShowDropdown(false);
@@ -77,12 +81,14 @@ const MemberSearchInput = ({
         clearTimeout(searchTimeoutRef.current);
       }
     };
-  }, [searchQuery, branchId]);
+  }, [searchQuery, branchId, selectedMember]);
 
   // Handle member selection
   const handleSelectMember = (member) => {
     setSelectedMember(member);
-    setSearchQuery(`${member.firstName} ${member.lastName} - ${member.email}`);
+    setSearchQuery(
+      `${member.firstName} ${member.lastName} - ${member.phone || "N/A"}`,
+    );
     setShowDropdown(false);
     setHighlightedIndex(-1);
     onChange(member.id, member);
@@ -139,9 +145,15 @@ const MemberSearchInput = ({
           ref={inputRef}
           type="text"
           className="form-control"
-          placeholder="Search member by name or email..."
+          placeholder="Search member by name or phone..."
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            if (selectedMember) {
+              setSelectedMember(null);
+              onChange("", null); // Clear parent selection
+            }
+          }}
           onKeyDown={handleKeyDown}
           disabled={disabled || !branchId}
           required={required && !selectedMember}
@@ -232,15 +244,25 @@ const MemberSearchInput = ({
                     >
                       {member.firstName} {member.lastName}
                     </div>
-                    <div
-                      className={`small d-flex align-items-center gap-2 ${
-                        highlightedIndex === index
-                          ? "text-white text-opacity-90"
-                          : "text-neutral-600"
-                      }`}
-                    >
-                      <Icon icon="solar:letter-bold" width="14" />
-                      <span className="text-truncate">{member.email}</span>
+                    <div className="d-flex flex-column gap-1">
+                      <div
+                        className={`small d-flex align-items-center gap-2 ${
+                          highlightedIndex === index
+                            ? "text-white text-opacity-90"
+                            : "text-neutral-600"
+                        }`}
+                      >
+                        <Icon icon="solar:phone-bold" width="14" />
+                        <span>{member.phone || "N/A"}</span>
+                        {member.memberType !== "Relative" &&
+                          member.universityCode && (
+                            <>
+                              <span className="opacity-50">•</span>
+                              <Icon icon="solar:card-bold" width="14" />
+                              <span>{member.universityCode}</span>
+                            </>
+                          )}
+                      </div>
                     </div>
                   </div>
 

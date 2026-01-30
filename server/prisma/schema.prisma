@@ -363,13 +363,13 @@ model user_branches {
 model users {
   id                                                                       Int                          @id @default(autoincrement())
   auth_user_id                                                             String?                      @unique @db.Uuid
-  email                                                                    String                       @unique @db.VarChar(150)
+  email                                                                    String?                      @unique @db.VarChar(150)
   password_hash                                                            String?                      @db.VarChar(255)
   first_name                                                               String                       @db.VarChar(50)
   last_name                                                                String?                      @db.VarChar(50)
   phone                                                                    String?                      @db.VarChar(20)
   member_type                                                              member_type?
-  university_code                                                          String?                      @db.VarChar(50)
+  university_code                                                          String?                      @unique @db.VarChar(50)
   sponsor_employee_code                                                    String?                      @db.VarChar(50)
   biometric_id                                                             String?                      @unique @db.VarChar(50)
   relationship_type                                                        String?                      @db.VarChar(100)

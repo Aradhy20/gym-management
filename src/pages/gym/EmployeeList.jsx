@@ -43,7 +43,7 @@ const EmployeeList = () => {
     bloodGroup: "",
     address: "",
     religion: "",
-    nationality: "",
+    nationality: "India",
     fatherName: "",
   });
   const [isLocked, setIsLocked] = useState(false);
@@ -186,7 +186,7 @@ const EmployeeList = () => {
           bloodGroup: "",
           address: "",
           religion: "",
-          nationality: "",
+          nationality: "India",
         });
         setIsLocked(false);
         setFile(null);
@@ -215,14 +215,17 @@ const EmployeeList = () => {
           lastName: user.lastName || prev.lastName,
           email: user.email || user.user?.email || prev.email,
           phone: user.phone || user.user?.phone || prev.phone,
-          dob: user.dob || prev.dob,
+          dob: user.dob ? user.dob.split("T")[0] : prev.dob,
           gender: user.gender || prev.gender,
           designation: user.designation || prev.designation,
           department: user.department || prev.department,
           nationality: user.nationality || prev.nationality,
           address: user.address || prev.address,
           bloodGroup: user.bloodGroup || prev.bloodGroup,
-          dateOfJoining: user.dateOfJoining || prev.dateOfJoining,
+          dateOfJoining: user.dateOfJoining
+            ? user.dateOfJoining.split("T")[0]
+            : prev.dateOfJoining,
+          religion: user.religion || user.user?.religion || prev.religion,
 
           fatherName:
             user.fatherName || user.userDetails?.fatherName || prev.fatherName,
@@ -497,7 +500,7 @@ const EmployeeList = () => {
                       />
                     </div>
                     <div className="col-md-6">
-                      <label className="form-label">Email *</label>
+                      <label className="form-label">Email</label>
                       <input
                         type="email"
                         className={`form-control ${
@@ -507,7 +510,6 @@ const EmployeeList = () => {
                         value={createForm.email}
                         onChange={handleInputChange}
                         onBlur={handleBlur}
-                        required
                         disabled={isLocked}
                       />
                       {emailError && (
@@ -673,15 +675,21 @@ const EmployeeList = () => {
                     {/* Additional Fields Row 4 */}
                     <div className="col-md-6">
                       <label className="form-label">Nationality</label>
-                      <input
-                        type="text"
-                        className="form-control"
+                      <select
+                        className="form-select"
                         name="nationality"
-                        placeholder="e.g. Indian"
                         value={createForm.nationality}
                         onChange={handleInputChange}
                         disabled={isLocked && !!createForm.nationality}
-                      />
+                      >
+                        <option value="">Select Nationality</option>
+                        <option value="India">India</option>
+                        <option value="USA">USA</option>
+                        <option value="UK">UK</option>
+                        <option value="Canada">Canada</option>
+                        <option value="Australia">Australia</option>
+                        <option value="Others">Others</option>
+                      </select>
                     </div>
                     <div className="col-md-6">
                       <label className="form-label">Religion</label>

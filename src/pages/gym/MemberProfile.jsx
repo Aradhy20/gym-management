@@ -330,7 +330,7 @@ const MemberProfile = () => {
                     </span>
                   </div>
                   <br />
-                  {can("member.update") && (
+                  {can("member.sync") && (
                     <button
                       className="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-2"
                       onClick={handleSync}

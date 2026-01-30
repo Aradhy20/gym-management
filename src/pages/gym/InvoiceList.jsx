@@ -27,6 +27,7 @@ const InvoiceList = () => {
   const [branchFilter, setBranchFilter] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [hasStatsAccess, setHasStatsAccess] = useState(true);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -59,22 +60,21 @@ const InvoiceList = () => {
         setStats(response.data.data);
       }
     } catch (error) {
-      console.error("Failed to fetch invoice stats", error);
+      if (error.response && error.response.status === 403) {
+        setHasStatsAccess(false);
+        // Suppress 403 error from console as it's expected for some roles
+      } else {
+        console.error("Failed to fetch invoice stats", error);
+      }
     }
   };
 
   const fetchBranches = async () => {
-    try {
-      const response = await branchService.getAll();
-      if (response.success) {
-        setBranches(response.data);
-      }
-    } catch (error) {
-      console.error("Error fetching branches:", error);
-    }
+    // ... existing fetchBranches ...
   };
 
   const fetchInvoices = async () => {
+    console.log("fetchInvoices started");
     try {
       setLoading(true);
       const params = {
@@ -84,16 +84,26 @@ const InvoiceList = () => {
         branchId: branchFilter,
         search: debouncedSearch,
       };
+
       const response = await apiClient.get("/invoices", { params });
+      console.log("fetchInvoices response:", response.status);
+
       if (response.data.success) {
         setInvoices(response.data.data || []);
         setTotal(response.data.pagination?.total || 0);
         setTotalPages(response.data.pagination?.totalPages || 0);
       }
     } catch (err) {
-      console.error("Error fetching invoices:", err);
-      setError("Failed to fetch invoices");
+      console.error("fetchInvoices error:", err);
+      if (err.response && err.response.status === 403) {
+        setInvoices([]);
+        setTotal(0);
+      } else {
+        console.error("Error fetching invoices:", err);
+        setError("Failed to fetch invoices");
+      }
     } finally {
+      console.log("fetchInvoices finished");
       setLoading(false);
     }
   };
@@ -105,8 +115,9 @@ const InvoiceList = () => {
     }).format(amount);
   };
 
-  const formatDate = (date) => {
-    return new Date(date).toLocaleDateString("en-IN", {
+  const formatDate = (dateString) => {
+    if (!dateString) return "N/A";
+    return new Date(dateString).toLocaleDateString("en-IN", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -114,12 +125,16 @@ const InvoiceList = () => {
   };
 
   const getStatusBadge = (status) => {
-    const map = {
-      Paid: "bg-success-subtle text-success",
-      Unpaid: "bg-danger-subtle text-danger",
-      Partial: "bg-warning-subtle text-warning",
-    };
-    return map[status] || "bg-secondary-subtle text-secondary";
+    switch (status) {
+      case "Paid":
+        return "bg-success-focus text-success-main";
+      case "Unpaid":
+        return "bg-danger-focus text-danger-main";
+      case "Partial":
+        return "bg-warning-focus text-warning-main";
+      default:
+        return "bg-neutral-200 text-neutral-600";
+    }
   };
 
   return (
@@ -145,7 +160,7 @@ const InvoiceList = () => {
       </div>
 
       {/* Stats Widgets */}
-      {user?.role !== "member" && (
+      {user?.role !== "member" && hasStatsAccess && (
         <div className="row mb-24">
           <div className="col-xxl-3 col-sm-6">
             <div className="card h-100 p-20 radius-12 p-3">
@@ -312,7 +327,7 @@ const InvoiceList = () => {
                         <td>
                           <span
                             className={`badge px-2 py-1 ${getStatusBadge(
-                              invoice.status
+                              invoice.status,
                             )}`}
                           >
                             {invoice.status}

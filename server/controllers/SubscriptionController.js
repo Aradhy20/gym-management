@@ -247,10 +247,10 @@ class SubscriptionController {
                 throw new ValidationError('Member not found');
             }
 
-            // Check if member has Biometric ID
-            if (!member.biometric_id) {
-                throw new ValidationError('Member does not have a Biometric ID set. Please update their profile before assigning a subscription.');
-            }
+            // Check if member has Biometric ID - REMOVED per user request
+            // if (!member.biometric_id) {
+            //     throw new ValidationError('Member does not have a Biometric ID set. Please update their profile before assigning a subscription.');
+            // }
 
             // Check if member belongs to the package's branch (Home Branch check)
             // member.user_branches should contain the home branch assignment

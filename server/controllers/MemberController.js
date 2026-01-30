@@ -82,14 +82,11 @@ class MemberController {
             // Validation
             // Validation
             const errors = [];
-            if (!email) errors.push('Email is required');
-            if (!password) errors.push('Password is required');
             if (!firstName) errors.push('First Name is required');
             if (!memberType) errors.push('Member Type is required');
 
             // Enhanced Validation
             if (!phone) errors.push('Phone number is required');
-            if (!dob) errors.push('Date of Birth is required');
             if (!gender) errors.push('Gender is required');
             if (!emergencyContactName) errors.push('Emergency Contact Name is required');
             if (!emergencyContactPhone) errors.push('Emergency Contact Phone is required');
@@ -118,14 +115,20 @@ class MemberController {
             // Check if email or phone already exists in local database
 
             // Check if email or phone already exists in local database
+            const code = universityCode || employeeCode || null;
+            const whereOr = [{ phone: phone }];
+            if (email) {
+                whereOr.push({ email: email });
+            }
+            if (code) {
+                whereOr.push({ university_code: code });
+            }
+
             const existingUsers = await prisma.users.findMany({
                 where: {
-                    OR: [
-                        { email: email },
-                        { phone: phone }
-                    ]
+                    OR: whereOr
                 },
-                select: { id: true, email: true, phone: true, is_active: true }
+                select: { id: true, email: true, phone: true, university_code: true, is_active: true }
             });
 
             if (existingUsers.length > 0) {
@@ -136,11 +139,14 @@ class MemberController {
                 if (activeConflicts.length > 0) {
                     const conflictErrors = [];
                     activeConflicts.forEach(user => {
-                        if (user.email === email) {
+                        if (email && user.email === email) {
                             conflictErrors.push(`Email '${email}' is already registered to active member (ID: ${user.id})`);
                         }
                         if (user.phone === phone) {
                             conflictErrors.push(`Phone '${phone}' is already registered to active member (ID: ${user.id})`);
+                        }
+                        if (code && user.university_code === code) {
+                            conflictErrors.push(`University/Employee Code '${code}' is already registered to active member (ID: ${user.id})`);
                         }
                     });
 
@@ -180,166 +186,17 @@ class MemberController {
 
 
             // Hash password
-            const passwordHash = await bcrypt.hash(password, 10);
-
-            // ---------------------------------------------------------
-            // Main App Integration
-            // ---------------------------------------------------------
-            let authUserId = null; // This will store the UUID from Main App
-
-            // Only attempt Main App sync for Students (and potentially others if logic expands)
-            // User requested: "if they are not we have to register them for both"
-            // The constraint: "app users table id which is uuid in out users table auth_user_id"
-
-            // Note: 'Relative' members might not be in Main App? 
-            // The prompt says: "in register member/employee, not relative we need to also check our main app backend"
-            if (memberType !== 'Relative') {
-                try {
-                    const mainAppService = new MainAppService(req.headers.authorization);
-
-                    if (memberType === 'Student') {
-                        // 1a. Check for Student
-                        console.log(`[MemberCreate] Syncing Student with Main App. Code: ${universityCode}`);
-                        const student = await mainAppService.findStudent({ email, phone, code: universityCode });
-                        if (student) {
-                            console.log(`[MemberCreate] Student found in Main App: ${student.user_id}`);
-                            authUserId = student.user_id;
-
-                            // Map Student Fields
-                            if (student.userDetails) {
-                                firstName = student.userDetails.firstName || firstName;
-                                lastName = student.userDetails.lastName || lastName;
-                                email = student.email || email;
-                                phone = student.phone || phone;
-                                gender = student.userDetails.gender || gender;
-                                if (student.userDetails.dob) dob = student.userDetails.dob;
-                                programme = student.userDetails.programme || programme;
-                                batch = student.userDetails.batch || batch;
-                                admissionDate = student.userDetails.admissionDate || admissionDate;
-                                if (student.userDetails.year) currentYear = student.userDetails.year;
-                                if (student.userDetails.nationality) nationality = student.userDetails.nationality;
-                            }
-                            // Map Reporting Fields (Normalized in MainAppService)
-                            department = student.department || student.userDetails?.department || department;
-                            designation = student.designation || student.userDetails?.designation || designation;
-                            programme = student.program || student.userDetails?.programme || programme;
-                            currentYear = student.currentYear || student.userDetails?.year || currentYear;
-                            // fatherName not in body? We need to add it to destructured var or just usage.
-                            // Let's assume we add it to destructured vars first or just use a new var.
-                            // Since we didn't destructure fatherName, let's just use a new var, but we need to pass it to create.
-                            // Actually, I should update the destructuring first.
-
-                        }
-                    } else if (memberType === 'Employee') {
-                        // 1b. Check for Employee
-                        console.log(`[MemberCreate] Syncing Employee with Main App. Code: ${employeeCode}`);
-                        const employee = await mainAppService.findEmployee({ email, phone, code: employeeCode });
-                        if (employee) {
-                            console.log(`[MemberCreate] Employee found in Main App: ${employee.user_id}`);
-                            authUserId = employee.user_id;
-
-                            // Map Employee Fields
-                            if (employee.userDetails) {
-                                firstName = employee.userDetails.firstName || firstName;
-                                lastName = employee.userDetails.lastName || lastName;
-                                email = employee.email || email;
-                                phone = employee.phone || phone;
-                                gender = employee.userDetails.gender || gender;
-                                if (employee.userDetails.dob) dob = employee.userDetails.dob;
-                                designation = employee.userDetails.designation || designation;
-                                department = employee.userDetails.department || department;
-                                dateOfJoining = employee.userDetails.dateOfJoining || dateOfJoining;
-                                if (employee.userDetails.nationality) nationality = employee.userDetails.nationality;
-                            }
-                            // Map Reporting Fields
-                            department = employee.department || employee.userDetails?.department || department;
-                            designation = employee.designation || employee.userDetails?.designation || designation;
-                            fatherName = employee.fatherName || employee.userDetails?.fatherName || fatherName;
-                            // For employee, program/course might not apply, but if they have it?
-                            programme = employee.program || employee.userDetails?.programme || programme;
-                            enrollmentNo = employee.enrollmentNo || employee.userDetails?.employeeId || enrollmentNo;
-                        }
-                    } else {
-                        // Other types logic if needed, or skip
-                        console.log('[MemberCreate] Skipping Main App find for relative/other');
-                    }
-
-                    if (authUserId) {
-                        // User found, authUserId set above
-                    } else {
-                        // 2. If not found, create in Main App
-                        // Only for Students currently supported by provided Main App snippet?
-                        // Main App `createStudent` requires: email, phone, userCode, dateOfBirth, firstName
-                        if (memberType === 'Student') {
-                            console.log('[MemberCreate] User not found in Main App, creating...');
-
-                            const mainAppData = {
-                                email,
-                                phone: (phone && !phone.startsWith('91')) ? `91${phone}` : phone,
-                                userCode: universityCode || `TEMP-${Date.now()}`, // Fallback if missing
-                                studentId: universityCode, // Optional
-                                firstName,
-                                lastName,
-                                dateOfBirth: dob, // Main App expects format? Usually ISO or flexible.
-                                gender,
-                                nationality: nationality || 'India', // Default to India if not provided, or required?
-                                programme,
-                                batch,
-                                year: currentYear, // Map currentYear to year
-                                admissionDate,
-                                password: password // Pass raw password so they can login
-                            };
-
-                            const created = await mainAppService.createStudent(mainAppData);
-                            // Expect: { ok: true, student: { id: "USER_UUID", ... } }
-                            if (created && created.student && created.student.id) {
-                                authUserId = created.student.id;
-                                console.log(`[MemberCreate] Student Created in Main App. Auth ID: ${authUserId}`);
-                            }
-                        } else if (memberType === 'Employee') {
-                            console.log('[MemberCreate] Employee not found in Main App, creating...');
-
-                            const mainAppData = {
-                                email,
-                                phone: (phone && !phone.startsWith('91')) ? `91${phone}` : phone,
-                                userCode: employeeCode || `EMP-${Date.now()}`,
-                                firstName,
-                                lastName,
-                                dateOfBirth: dob,
-                                gender,
-                                nationality: nationality || 'India',
-                                designation,
-                                department,
-                                dateOfJoining,
-                                password: password
-                            };
-
-                            const created = await mainAppService.createEmployee(mainAppData);
-                            // Expect: { ok: true, employee: { id: "USER_UUID", ... } }
-                            if (created && created.employee && created.employee.id) {
-                                authUserId = created.employee.id;
-                                console.log(`[MemberCreate] Employee Created in Main App. Auth ID: ${authUserId}`);
-                            }
-                        } else {
-                            console.warn('[MemberCreate] Member is Relative/Other, skipping Main App creation.');
-                        }
-                    }
-
-                    // Link user to role in Main App
-                    if (authUserId) {
-                        console.log(`[MemberCreate] Linking role in Main App for user ${authUserId}`);
-                        await mainAppService.linkUserRole(authUserId, 'fa9a8e85-3bd0-47b5-b1b4-4b5cb6af282b');
-                    }
-
-                } catch (mainAppErr) {
-                    console.error('[MemberCreate] Main App Sync Failed:', mainAppErr.message);
-                    // Decide: Block registration or allow without auth_user_id?
-                    // User requirement: "we need to also check... and register them"
-                    // If this fails, we probably should Fail the request to maintain consistency.
-                    return error(res, `Main App Integration Failed: ${mainAppErr.message}`, 500);
-                }
+            // Use provided password or default to phone number
+            const finalPassword = password || phone;
+            if (!finalPassword) {
+                return error(res, 'Password or Phone is required to generate account credentials', 400);
             }
+            const passwordHash = await bcrypt.hash(finalPassword, 10);
 
+            // ---------------------------------------------------------
+            // Main App Integration (MOVED after transaction)
+            // ---------------------------------------------------------
+            let authUserId = null;
 
             // Handle Multi-Branch Logic
             // homeBranchId is required for Home Branch (user_branches)
@@ -400,11 +257,11 @@ class MemberController {
                 const newUser = await tx.users.create({
                     data: {
                         auth_user_id: authUserId,
-                        email,
+                        email: email || null,
                         password_hash: passwordHash,
                         first_name: firstName,
                         last_name: lastName,
-                        phone,
+                        phone: phone || null,
                         // role: removed
                         // role_id: removed
                         member_type: memberType,
@@ -472,7 +329,7 @@ class MemberController {
                     // Format: 4 + 5-digit padded user ID (e.g., id 10 -> 400010)
                     const paddedId = String(newUser.id).padStart(5, '0');
                     const bioMetricId = `4${paddedId}`;
- 
+     
                     await tx.users.update({
                         where: { id: newUser.id },
                         data: { university_code: bioMetricId }
@@ -484,8 +341,95 @@ class MemberController {
                 return newUser;
             });
 
-            // Hook: Trigger Biometric Sync (Add)
-            // Note: Original code had logic but commented/simplified. We'll leave it as is or simplified.
+            // ---------------------------------------------------------
+            // Main App Integration (Sync)
+            // ---------------------------------------------------------
+            if (memberType !== 'Relative') {
+                try {
+                    const mainAppService = new MainAppService(req.headers.authorization);
+                    let syncedAuthUserId = null;
+
+                    if (memberType === 'Student') {
+                        // 1a. Check for Student
+                        console.log(`[MemberCreate] Syncing Student with Main App. Code: ${universityCode}`);
+                        const student = await mainAppService.findStudent({ email, phone, code: universityCode });
+                        if (student) {
+                            console.log(`[MemberCreate] Student found in Main App: ${student.user_id}`);
+                            syncedAuthUserId = student.user_id;
+                        }
+                    } else if (memberType === 'Employee') {
+                        // 1b. Check for Employee
+                        console.log(`[MemberCreate] Syncing Employee with Main App. Code: ${employeeCode}`);
+                        const employee = await mainAppService.findEmployee({ email, phone, code: employeeCode });
+                        if (employee) {
+                            console.log(`[MemberCreate] Employee found in Main App: ${employee.user_id}`);
+                            syncedAuthUserId = employee.user_id;
+                        }
+                    }
+
+                    // 2. If not found, create in Main App
+                    if (!syncedAuthUserId) {
+                        if (memberType === 'Student') {
+                            console.log('[MemberCreate] User not found in Main App, creating...');
+                            const mainAppData = {
+                                email,
+                                phone: (phone && !phone.startsWith('91')) ? `91${phone}` : phone,
+                                userCode: universityCode || `TEMP-${Date.now()}`,
+                                studentId: universityCode,
+                                firstName,
+                                lastName,
+                                dateOfBirth: dob,
+                                gender,
+                                nationality: nationality || 'India',
+                                programme,
+                                batch,
+                                year: currentYear,
+                                admissionDate,
+                                password: password
+                            };
+                            const created = await mainAppService.createStudent(mainAppData);
+                            if (created && created.student && created.student.id) {
+                                syncedAuthUserId = created.student.id;
+                            }
+                        } else if (memberType === 'Employee') {
+                            console.log('[MemberCreate] Employee not found in Main App, creating...');
+                            const mainAppData = {
+                                email,
+                                phone: (phone && !phone.startsWith('91')) ? `91${phone}` : phone,
+                                userCode: employeeCode || `EMP-${Date.now()}`,
+                                firstName,
+                                lastName,
+                                dateOfBirth: dob,
+                                gender,
+                                nationality: 'India',
+                                designation,
+                                department,
+                                dateOfJoining,
+                                password: password
+                            };
+                            const created = await mainAppService.createEmployee(mainAppData);
+                            if (created && created.employee && created.employee.id) {
+                                syncedAuthUserId = created.employee.id;
+                            }
+                        }
+                    }
+
+                    // 3. Update Local User if Synced
+                    if (syncedAuthUserId) {
+                        console.log(`[MemberCreate] Updating local user ${member.id} with Auth ID: ${syncedAuthUserId}`);
+                        await prisma.users.update({
+                            where: { id: member.id },
+                            data: { auth_user_id: syncedAuthUserId }
+                        });
+                        // Link role
+                        await mainAppService.linkUserRole(syncedAuthUserId, 'fa9a8e85-3bd0-47b5-b1b4-4b5cb6af282b');
+                    }
+
+                } catch (mainAppErr) {
+                    console.error('[MemberCreate] Main App Sync Failed (Non-blocking):', mainAppErr.message);
+                    // Swallowed: Do not fail the request
+                }
+            }
 
             // Simplified Response
             return res.status(201).json({
@@ -531,7 +475,7 @@ class MemberController {
                 user_roles: {
                     some: {
                         roles: {
-                            name: { in: ['member', 'super_admin'] }
+                            name: { in: ['member'] }
                         }
                     }
                 }
@@ -597,6 +541,7 @@ class MemberController {
                 lastName: m.last_name,
                 phone: m.phone,
                 memberType: m.member_type,
+                authUserId: m.auth_user_id,
                 universityCode: m.university_code,
                 sponsorEmployeeCode: m.sponsor_employee_code,
                 relationshipType: m.relationship_type,
@@ -692,6 +637,7 @@ class MemberController {
                 phone: member.phone,
                 memberType: member.member_type,
                 universityCode: member.university_code,
+                authUserId: member.auth_user_id,
                 biometricId: member.biometric_id, // Added this line
                 sponsorEmployeeCode: member.sponsor_employee_code,
                 relationshipType: member.relationship_type,
@@ -1098,7 +1044,7 @@ class MemberController {
      * Upload profile picture
      * POST /api/members/:id/upload-photo
      */
-    static async uploadProfilePicture(req, res) {
+    static async uploadPhoto(req, res) {
         try {
             const { id } = req.params;
             const memberId = parseInt(id);
@@ -1379,14 +1325,10 @@ class MemberController {
             // 1. Try Finding
             if (user.member_type === 'Student') {
                 mainAppUser = await mainAppService.findStudent({
-                    email: user.email,
-                    phone: user.phone,
                     code: user.university_code
                 });
             } else if (user.member_type === 'Employee') {
                 mainAppUser = await mainAppService.findEmployee({
-                    email: user.email,
-                    phone: user.phone,
                     code: user.university_code
                 });
             }

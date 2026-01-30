@@ -237,7 +237,7 @@ const MemberRegistration = () => {
     heightFt: "",
     heightIn: "",
     // New Fields for Main App Sync
-    nationality: "",
+    nationality: "India",
     programme: "",
     batch: "",
     currentYear: "",
@@ -454,7 +454,7 @@ const MemberRegistration = () => {
       dob: "",
       gender: "",
       bloodGroup: "",
-      nationality: "",
+      nationality: "India",
       // Student specific reset
       universityCode: "",
       programme: "",
@@ -652,21 +652,9 @@ const MemberRegistration = () => {
       setError("First Name is required");
       return;
     }
-    if (!formData.email) {
-      setError("Email is required");
-      return;
-    }
-    if (!formData.password && !isLocked) {
-      // Password required only if not locked
-      setError("Password is required");
-      return;
-    }
+
     if (!formData.phone) {
       setError("Phone is required");
-      return;
-    }
-    if (!formData.dob) {
-      setError("Date of Birth is required");
       return;
     }
     if (!formData.gender) {
@@ -685,7 +673,7 @@ const MemberRegistration = () => {
 
     // Validations
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(formData.email)) {
+    if (formData.email && !emailRegex.test(formData.email)) {
       setError("Please enter a valid email address");
       return;
     }
@@ -750,9 +738,19 @@ const MemberRegistration = () => {
         state: { message: "Member registered successfully!" },
       });
     } catch (err) {
-      const errorMessage =
+      let errorMessage =
         err.response?.data?.message ||
         "Failed to register member. Please try again.";
+
+      // Use specific validation errors if available (e.g. detailed duplicates)
+      if (
+        err.response?.data?.errors &&
+        Array.isArray(err.response.data.errors) &&
+        err.response.data.errors.length > 0
+      ) {
+        errorMessage = err.response.data.errors.join("\n");
+      }
+
       setError(errorMessage);
     } finally {
       setLoading(false);
@@ -762,36 +760,19 @@ const MemberRegistration = () => {
   const isFormValid = () => {
     const {
       firstName,
-      email,
       phone,
-      dob,
       gender,
-      weightKg,
       emergencyContactName,
       emergencyContactPhone,
       branchIds,
       memberType,
       universityCode,
       employeeCode,
-      nationality,
-      programme,
-      batch,
-      currentYear,
-      admissionDate,
-      designation,
-      department,
-      dateOfJoining,
-      heightCm,
-      heightFt,
-      heightIn,
-      fatherName,
     } = formData;
 
     if (
       !firstName ||
-      !email ||
       !phone ||
-      !dob ||
       !gender ||
       !emergencyContactName ||
       !emergencyContactPhone
@@ -799,29 +780,12 @@ const MemberRegistration = () => {
       return false;
     if (!branchIds || branchIds.length === 0) return false;
 
-    // Height and Weight are now optional
-
-    // Password required if manual entry (not locked)
-    if (!isLocked && !formData.password) return false;
-
-    // Nationality - Required ONLY if Creating New User (not locked)
-    if (!isLocked && !nationality) return false;
-
     // Type Specific
     if (memberType === "Student") {
       if (!universityCode) return false;
-      // Extra details required ONLY if creating new user
-      if (!isLocked) {
-        if (!programme || !batch || !currentYear || !admissionDate)
-          return false;
-      }
     }
     if (memberType === "Employee") {
       if (!employeeCode) return false;
-      // Extra details required ONLY if creating new user
-      if (!isLocked) {
-        if (!designation || !department || !dateOfJoining) return false;
-      }
     }
 
     if (emailError || phoneError) return false;
@@ -862,7 +826,7 @@ const MemberRegistration = () => {
               role="alert"
             >
               <Icon icon="mdi:alert-circle" className="text-lg me-8" />
-              <div>{error}</div>
+              <div style={{ whiteSpace: "pre-line" }}>{error}</div>
             </div>
           )}
 
@@ -1156,33 +1120,6 @@ const MemberRegistration = () => {
                     disabled={loading || (isLocked && !!formData.batch)}
                   />
                 </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                    Current Year <span className="text-danger-600">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    name="currentYear"
-                    className="form-control radius-8"
-                    placeholder="e.g. 1"
-                    value={formData.currentYear}
-                    onChange={handleChange}
-                    disabled={loading || (isLocked && !!formData.currentYear)}
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                    Admission Date <span className="text-danger-600">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    name="admissionDate"
-                    className="form-control radius-8"
-                    value={formData.admissionDate}
-                    onChange={handleChange}
-                    disabled={loading || (isLocked && !!formData.admissionDate)}
-                  />
-                </div>
               </div>
             )}
 
@@ -1298,7 +1235,7 @@ const MemberRegistration = () => {
                 </div>
                 <div className="col-md-6">
                   <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                    Date of Joining <span className="text-danger-600">*</span>
+                    Date of Joining
                   </label>
                   <input
                     type="date"
@@ -1362,7 +1299,7 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Email <span className="text-danger-600">*</span>
+                  Email
                 </label>
                 <input
                   name="email"
@@ -1373,7 +1310,6 @@ const MemberRegistration = () => {
                   value={formData.email}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  required
                   disabled={loading || isLocked}
                 />
                 {emailError && (
@@ -1566,7 +1502,7 @@ const MemberRegistration = () => {
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Date of Birth <span className="text-danger-600">*</span>
+                  Date of Birth
                 </label>
                 <input
                   type="date"
@@ -1574,7 +1510,6 @@ const MemberRegistration = () => {
                   className="form-control radius-8"
                   value={formData.dob}
                   onChange={handleChange}
-                  required
                   disabled={loading || (isLocked && !!formData.dob)}
                 />
               </div>
@@ -1683,7 +1618,6 @@ const MemberRegistration = () => {
                   placeholder="Enter weight in kg"
                   value={formData.weightKg}
                   onChange={handleChange}
-                  required
                   disabled={loading}
                 />
               </div>
@@ -1710,7 +1644,7 @@ const MemberRegistration = () => {
             <div className="row gy-3">
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Contact Name
+                  Contact Name <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -1719,12 +1653,13 @@ const MemberRegistration = () => {
                   placeholder="Enter contact name"
                   value={formData.emergencyContactName}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 />
               </div>
               <div className="col-md-6">
                 <label className="form-label fw-semibold text-primary-light text-sm mb-8">
-                  Contact Phone
+                  Contact Phone <span className="text-danger-600">*</span>
                 </label>
                 <input
                   type="tel"
@@ -1733,6 +1668,7 @@ const MemberRegistration = () => {
                   placeholder="Enter contact phone"
                   value={formData.emergencyContactPhone}
                   onChange={handleChange}
+                  required
                   disabled={loading}
                 />
               </div>

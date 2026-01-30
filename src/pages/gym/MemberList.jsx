@@ -1,3 +1,10 @@
+import React, { useState, useEffect } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import memberService from "../../api/memberService";
+import branchService from "../../api/branchService";
+import { useAuth } from "../../context/AuthContext";
+import { toast } from "react-toastify";
 import BulkImportModal from "../../components/BulkImportModal";
 
 const MemberList = () => {
@@ -87,6 +94,20 @@ const MemberList = () => {
 
   const handleViewProfile = (id) => {
     navigate(`/members/${id}`);
+  };
+
+  const handleSync = async (id) => {
+    try {
+      toast.info("Syncing...", { autoClose: 1000 });
+      const response = await memberService.syncWithMainApp(id);
+      if (response.success) {
+        toast.success("Synced successfully");
+        fetchMembers(); // Refresh list to update status
+      }
+    } catch (err) {
+      console.error("Sync failed:", err);
+      toast.error(err.response?.data?.message || "Sync failed");
+    }
   };
 
   const totalPages = Math.ceil(pagination.total / pagination.limit);
@@ -184,7 +205,7 @@ const MemberList = () => {
             <Icon icon="ion:search-outline" className="icon" />
           </div>
           {/* Bulk Import Button */}
-          {can("member.create") && (
+          {can("member.bulk_upload") && (
             <button
               onClick={() => setShowBulkImport(true)}
               className="btn btn-outline-primary text-sm btn-sm px-12 py-12 radius-8 d-flex align-items-center gap-2"
@@ -380,13 +401,28 @@ const MemberList = () => {
                         )}
                       </td>
                       <td className="text-center">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary-600 radius-8 px-20 py-11"
-                          onClick={() => handleViewProfile(member.id)}
-                        >
-                          View Profile
-                        </button>
+                        <div className="d-flex align-items-center gap-2 justify-content-center">
+                          {can("member.sync") &&
+                            !member.authUserId &&
+                            member.memberType !== "Relative" && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-warning-main radius-8 px-12 py-11 d-flex align-items-center gap-2"
+                                onClick={() => handleSync(member.id)}
+                                title="Sync with Main App"
+                              >
+                                <Icon icon="lucide:refresh-cw" width="16" />
+                                Sync
+                              </button>
+                            )}
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary-600 radius-8 px-20 py-11"
+                            onClick={() => handleViewProfile(member.id)}
+                          >
+                            View Profile
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

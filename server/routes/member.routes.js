@@ -23,7 +23,7 @@ router.get('/', can('member.read'), MemberController.getAll);
 router.get('/:id', can('member.read'), MemberController.getById);
 
 // Sync with Main App
-router.post('/:id/sync', can('member.update'), MemberController.syncWithMainApp);
+router.post('/:id/sync', can('member.sync'), MemberController.syncWithMainApp);
 
 // Update member
 router.put('/:id', can('member.update'), MemberController.update);
@@ -31,7 +31,8 @@ router.put('/:id', can('member.update'), MemberController.update);
 // Delete (deactivate) member
 router.delete('/:id', can('member.delete'), MemberController.delete);
 
-// Upload profile picture
-// Re-ordering routes in next step or placing safely.
-// Since /:id usually catches everything, we MUST place specific routes BEFORE /:id.
+
+router.post('/:id/upload-photo', can('member.update'), upload.single('photo'), MemberController.uploadPhoto);
+
+module.exports = router;
 

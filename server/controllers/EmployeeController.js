@@ -28,7 +28,7 @@ class EmployeeController {
                 user_roles: {
                     some: {
                         roles: {
-                            name: { in: ['branch_manager', 'trainer'] }
+                            name: { in: ['branch_manager', 'trainer', 'super_admin', 'admin'] }
                         }
                     }
                 }
@@ -141,7 +141,7 @@ class EmployeeController {
                 dob, gender, address, heightCm, weightKg, bloodGroup,
                 emergencyContactName, emergencyContactPhone,
                 // Reporting
-                department, designation, program, currentYear, fatherName, enrollmentNo
+                department, designation, program, currentYear, fatherName, enrollmentNo, employeeCode
             } = req.body;
 
             // Sanitize Phone: Remove '91' prefix if length is 12
@@ -159,8 +159,8 @@ class EmployeeController {
             }
 
             // 1. Validation
-            if (!firstName || !email || !finalPassword || !role) {
-                throw new ValidationError('First Name, Email, Password and Role are required');
+            if (!firstName || !finalPassword || !role) {
+                throw new ValidationError('First Name, Password and Role are required');
             }
 
             if (role === 'member') {
@@ -176,18 +176,21 @@ class EmployeeController {
             // Start Local Duplicate Check
 
             // Uniqueness Check in local database
-            const existing = await prisma.users.findFirst({
-                where: {
-                    OR: [
-                        { email: email },
-                        // Phone is optional but if provided must be unique
-                        ...(phone ? [{ phone: phone }] : [])
-                    ]
-                }
-            });
+            const whereOr = [];
+            if (email) whereOr.push({ email });
+            if (phone) whereOr.push({ phone });
+
+            let existing = null;
+            if (whereOr.length > 0) {
+                existing = await prisma.users.findFirst({
+                    where: {
+                        OR: whereOr
+                    }
+                });
+            }
 
             if (existing) {
-                if (existing.email === email) throw new ValidationError('Email already registered');
+                if (email && existing.email === email) throw new ValidationError('Email already registered');
                 if (existing.phone === phone) throw new ValidationError('Phone number already registered');
             }
 
@@ -201,13 +204,39 @@ class EmployeeController {
             // Main App Integration (Employees)
             // ---------------------------------------------------------
             let authUserId = null;
+            let userCodeToUse = employeeCode;
+            if (!userCodeToUse) {
+                // Generate GYM-EMP-XXXX
+                const lastEmp = await prisma.users.findFirst({
+                    where: {
+                        university_code: {
+                            startsWith: 'GYM-EMP-'
+                        }
+                    },
+                    orderBy: {
+                        university_code: 'desc'
+                    }
+                });
+
+                let nextNum = 1;
+                if (lastEmp && lastEmp.university_code) {
+                    const parts = lastEmp.university_code.split('-');
+                    if (parts.length === 3) {
+                        const lastNum = parseInt(parts[2], 10);
+                        if (!isNaN(lastNum)) {
+                            nextNum = lastNum + 1;
+                        }
+                    }
+                }
+                userCodeToUse = `GYM-EMP-${String(nextNum).padStart(4, '0')}`;
+            }
 
             try {
                 const mainAppService = new MainAppService(req.headers.authorization);
 
                 // 1. Check if user exists in Main App (Employees)
                 // Note: MainAppService.findEmployee tries to search by phone/email if possible
-                let mainAppUser = await mainAppService.findEmployee({ email, phone }); // Using phone as query
+                let mainAppUser = await mainAppService.findEmployee({ email, phone, code: userCodeToUse }); // Using phone as query
 
                 // Fallback: Check if they exist as a Student? 
                 // "check our main app backend if they are already registered or not"
@@ -222,10 +251,10 @@ class EmployeeController {
                 }
 
                 if (mainAppUser) {
-                    // Main App returns different structure maybe? 
+                    // Main App returns different structure maybe?
                     // SearchEmployees return: { user_id, employee_id, ... }
                     console.log(`[EmployeeCreate] Employee found in Main App: ${mainAppUser.user_id}`);
-                    authUserId = mainAppUser.user_id;
+                    authUserId = mainAppUser.user_id || mainAppUser.user?.id; // Fallback to user.id if flattened match is awkward
 
                     // Map Reporting Fields
                     if (mainAppUser) {
@@ -239,22 +268,26 @@ class EmployeeController {
                         firstName = mainAppUser.firstName || firstName;
                         lastName = mainAppUser.lastName || lastName;
                     }
-                } else {
+                }
+
+                if (!mainAppUser) {
                     // 2. If not found, create in Main App
                     // Main App `createEmployee` requires: email, phone, userCode, dateOfBirth, firstName, designation...
                     // We don't have `userCode` in req.body usually?
                     // We'll generate one or use email prefix?
                     // "userCode" is usually the Employee ID.
-                    // Gym App doesn't ask for Employee ID, it generates usually? 
-                    // Use a temporary one or derive from name.
-                    const derivedUserCode = `EMP-${Date.now()}`;
 
                     console.log('[EmployeeCreate] User not found in Main App, creating...');
+
+                    if (!email) {
+                        const uniqueSuffix = Math.random().toString(36).substring(2, 7);
+                        email = `dummy.${uniqueSuffix}@tmu.ac.in`;
+                    }
 
                     const mainAppData = {
                         email,
                         phone,
-                        userCode: derivedUserCode,
+                        userCode: userCodeToUse,
                         firstName,
                         lastName,
                         dateOfBirth: dob ? new Date(dob).toISOString() : new Date().toISOString(),
@@ -296,9 +329,10 @@ class EmployeeController {
                         auth_user_id: authUserId,
                         first_name: firstName,
                         last_name: lastName,
-                        email,
-                        phone,
+                        email: email || null,
+                        phone: phone || null,
                         password_hash: passwordHash,
+                        university_code: userCodeToUse,
                         // role: role, // Removed
                         // role_id: roleRec.id, // Removed
                         // home_branch_id: parseInt(homeBranchId) || null, // REMOVED: Not in schema
@@ -619,10 +653,10 @@ class EmployeeController {
             });
             const user = await prisma.users.findUnique({
                 where: { id: userId },
-                select: { home_branch_id: true, university_code: true }
+                select: { university_code: true }
             });
 
-            const bIds = [...access.map(a => a.branch_id), user.home_branch_id].filter(Boolean);
+            const bIds = access.map(a => a.branch_id);
             const distinctBIds = [...new Set(bIds)];
 
             if (distinctBIds.length === 0) return;

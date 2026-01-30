@@ -175,6 +175,7 @@ const menuData = [
   {
     label: "Gym Operations",
     icon: "solar:settings-bold",
+    permissions: ["biometric.manage"],
     children: [
       {
         label: "Biometrics",

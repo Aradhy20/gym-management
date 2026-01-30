@@ -19,7 +19,7 @@ class DashboardController {
             if (hasMemberRole) {
                 memberWhere.id = req.user.id;
             } else if (!hasSuperAdminRole && branchId) {
-                memberWhere.home_branch_id = branchId;
+                memberWhere.user_branches = { some: { branch_id: branchId } };
             }
 
             // Parallelize counting
@@ -49,7 +49,7 @@ class DashboardController {
             if (hasMemberRole) {
                 subWhere.user_id = req.user.id;
             } else if (!hasSuperAdminRole && branchId) {
-                subWhere.users = { home_branch_id: branchId };
+                subWhere.users = { user_branches: { some: { branch_id: branchId } } };
             }
 
             const weekFromNow = new Date();
@@ -134,7 +134,7 @@ class DashboardController {
                 revenueWhere.invoices = { user_id: req.user.id };
             } else if (!hasSuperAdminRole && branchId) {
                 // Fetch branch users first (opt: could be optimized with join)
-                const branchUsers = await prisma.users.findMany({ where: { home_branch_id: branchId }, select: { id: true } });
+                const branchUsers = await prisma.users.findMany({ where: { user_branches: { some: { branch_id: branchId } } }, select: { id: true } });
                 revenueWhere.invoices = { user_id: { in: branchUsers.map(u => u.id) } };
             }
 
@@ -192,7 +192,7 @@ class DashboardController {
                 where: {
                     user_roles: { some: { roles: { name: 'member' } } },
                     created_at: { gte: fourWeeksAgo },
-                    ...(hasMemberRole ? { id: req.user.id } : (!hasSuperAdminRole && branchId ? { home_branch_id: branchId } : {}))
+                    ...(hasMemberRole ? { id: req.user.id } : (!hasSuperAdminRole && branchId ? { user_branches: { some: { branch_id: branchId } } } : {}))
                 },
                 select: { created_at: true }
             });
@@ -215,7 +215,7 @@ class DashboardController {
             const recentMembers = await prisma.users.findMany({
                 where: {
                     user_roles: { some: { roles: { name: 'member' } } },
-                    ...(hasMemberRole ? { id: req.user.id } : (!hasSuperAdminRole && branchId ? { home_branch_id: branchId } : {}))
+                    ...(hasMemberRole ? { id: req.user.id } : (!hasSuperAdminRole && branchId ? { user_branches: { some: { branch_id: branchId } } } : {}))
                 },
                 orderBy: { created_at: 'desc' },
                 take: 15,
@@ -274,7 +274,7 @@ class DashboardController {
                 by: ['user_id'],
                 where: {
                     punch_time: { gte: startOfToday },
-                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { home_branch_id: branchId } } : {}))
+                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { user_branches: { some: { branch_id: branchId } } } } : {}))
                 }
             });
             const memberPresentCount = todayAttendance.length;
@@ -316,7 +316,7 @@ class DashboardController {
             if (hasMemberRole) {
                 paymentWhere.invoices = { user_id: req.user.id };
             } else if (!hasSuperAdminRole && branchId) {
-                paymentWhere.invoices = { user_id: { in: (await prisma.users.findMany({ where: { home_branch_id: branchId }, select: { id: true } })).map(u => u.id) } };
+                paymentWhere.invoices = { user_id: { in: (await prisma.users.findMany({ where: { user_branches: { some: { branch_id: branchId } } }, select: { id: true } })).map(u => u.id) } };
             }
 
             const sevenDaysAgo = new Date();
@@ -342,7 +342,7 @@ class DashboardController {
             const pendingInvoices = await prisma.invoices.findMany({
                 where: {
                     status: { not: 'Paid' },
-                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { home_branch_id: branchId } } : {}))
+                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { user_branches: { some: { branch_id: branchId } } } } : {}))
                 },
                 select: { due_amount: true }
             });
@@ -354,7 +354,7 @@ class DashboardController {
             const activeUsersForBirthdays = await prisma.users.findMany({
                 where: {
                     is_active: true,
-                    ...(hasMemberRole ? { id: req.user.id } : (!hasSuperAdminRole && branchId ? { home_branch_id: branchId } : {}))
+                    ...(hasMemberRole ? { id: req.user.id } : (!hasSuperAdminRole && branchId ? { user_branches: { some: { branch_id: branchId } } } : {}))
                 },
                 select: { id: true, first_name: true, last_name: true, dob: true, created_at: true, profile_photo_url: true }
             });
@@ -418,7 +418,7 @@ class DashboardController {
                         gte: startOfToday,
                         lte: next5Days
                     },
-                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { home_branch_id: branchId } } : {}))
+                    ...(hasMemberRole ? { user_id: req.user.id } : (!hasSuperAdminRole && branchId ? { users: { user_branches: { some: { branch_id: branchId } } } } : {}))
                 },
                 include: {
                     users: {

@@ -13622,8 +13622,8 @@ select option {
 /* === vector-map css end === */
 /* === scroll css start === */
 .scroll-sm::-webkit-scrollbar {
-  width: 4px !important;
-  height: 4px !important;
+  width: 10px !important;
+  height: 10px !important;
   border-radius: 40px;
 }
 

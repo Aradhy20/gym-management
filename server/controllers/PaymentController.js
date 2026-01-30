@@ -474,8 +474,10 @@ class PaymentController {
                     };
                 }
             } else if (req.user.permissions?.includes('branch.read') || req.user.roles.includes('branch_manager')) {
-                // Filter by manager's branch
-                where.users = { user_branch_access: { some: { branch_id: { in: req.user.branch_ids || [] } } } };
+                // Filter by manager's branch (via Subscription -> Package -> Branch)
+                where.subscriptions = {
+                    packages: { branch_id: { in: req.user.branch_ids || [] } }
+                };
             } else {
                 // Fallback for other roles (trainers?) - restrict to self or handle appropriately
                 where.user_id = req.user.id;

@@ -123,7 +123,7 @@ const SubscriptionList = () => {
     try {
       const [membersRes, packagesRes, shiftsRes] = await Promise.all([
         memberService.getAll({ limit: 100, branchId, isActive: "true" }),
-        packageService.getAll({ limit: 100, branchId }),
+        packageService.getAll({ limit: 100, branchId, status: "true" }),
         apiClient.get(`/shifts?branchId=${branchId}`),
       ]);
 
@@ -334,6 +334,7 @@ const SubscriptionList = () => {
         const response = await packageService.getAll({
           limit: 100,
           branchId: sub.branchId,
+          status: "true",
         });
         if (response.success) {
           setPackages(response.data || []);
