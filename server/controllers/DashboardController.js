@@ -16,7 +16,25 @@ class DashboardController {
 
             // 1. Member Statistics
             // Filtering base
-            const memberWhere = { user_roles: { some: { roles: { name: 'member' } } } };
+            const memberWhere = {
+                AND: [
+                    {
+                        OR: [
+                            { user_roles: { some: { roles: { name: 'member' } } } },
+                            { member_type: { in: ['Student', 'Employee', 'Relative'] } }
+                        ]
+                    },
+                    {
+                        user_roles: {
+                            none: {
+                                roles: {
+                                    name: { in: ['super_admin', 'admin', 'branch_manager', 'trainer'] }
+                                }
+                            }
+                        }
+                    }
+                ]
+            };
             if (hasMemberRole) {
                 memberWhere.id = req.user.id;
             } else if (!hasSuperAdminRole && branchId) {

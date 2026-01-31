@@ -470,15 +470,26 @@ class MemberController {
             const { page = 1, limit = 10, search = '', memberType = '', branchId = '', gender = '', isActive = '' } = req.query;
             const skip = (page - 1) * limit;
 
-            // Build where clause - Allow members AND super_admins (so the list isn't empty initially)
+            // Fix: Also check for member_type to include users missing the explicit 'member' role
+            // AND explicitly exclude gym staff roles to prevent showing trainers/managers
             const where = {
-                user_roles: {
-                    some: {
-                        roles: {
-                            name: { in: ['member'] }
+                AND: [
+                    {
+                        OR: [
+                            { user_roles: { some: { roles: { name: 'member' } } } },
+                            { member_type: { in: ['Student', 'Employee', 'Relative'] } }
+                        ]
+                    },
+                    {
+                        user_roles: {
+                            none: {
+                                roles: {
+                                    name: { in: ['super_admin', 'admin', 'branch_manager', 'trainer'] }
+                                }
+                            }
                         }
                     }
-                }
+                ]
             };
 
             // Multi-gym logic - use user_branch_access for filtering
