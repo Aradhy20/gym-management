@@ -470,15 +470,18 @@ class MemberController {
             const { page = 1, limit = 10, search = '', memberType = '', branchId = '', gender = '', isActive = '' } = req.query;
             const skip = (page - 1) * limit;
 
-            // Fix: Also check for member_type to include users missing the explicit 'member' role
-            // AND explicitly exclude gym staff roles to prevent showing trainers/managers
+            // Build where clause - Allow members AND super_admins (so the list isn't empty initially)
+            // Build where clause - Allow members AND super_admins (so the list isn't empty initially)
             const where = {
                 AND: [
                     {
-                        OR: [
-                            { user_roles: { some: { roles: { name: 'member' } } } },
-                            { member_type: { in: ['Student', 'Employee', 'Relative'] } }
-                        ]
+                        user_roles: {
+                            some: {
+                                roles: {
+                                    name: { in: ['member'] }
+                                }
+                            }
+                        }
                     },
                     {
                         user_roles: {
@@ -510,9 +513,13 @@ class MemberController {
             }
 
             // Search filter
+            // Search filter
             if (search) {
                 const searchTerms = search.trim().split(/\s+/);
-                where.AND = searchTerms.map(term => ({
+                // Fix: Ensure we don't overwrite the existing AND array (which contains role filters)
+                if (!where.AND) where.AND = []; // Should exist, but safety first
+
+                const searchConditions = searchTerms.map(term => ({
                     OR: [
                         { first_name: { contains: term, mode: 'insensitive' } },
                         { last_name: { contains: term, mode: 'insensitive' } },
@@ -520,6 +527,8 @@ class MemberController {
                         { phone: { contains: term, mode: 'insensitive' } }
                     ]
                 }));
+
+                where.AND.push(...searchConditions);
             }
 
             // Other filters

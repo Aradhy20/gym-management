@@ -506,7 +506,14 @@ class EmployeeController {
             if (firstName) data.first_name = firstName;
             if (lastName) data.last_name = lastName;
             if (email) data.email = email;
-            if (phone) data.phone = phone;
+            if (email) data.email = email;
+            if (phone) {
+                const phoneRegex = /^[6-9]\d{9}$/;
+                if (!phoneRegex.test(phone)) {
+                    throw new ValidationError('Invalid Indian phone number. Must be 10 digits starting with 6-9.');
+                }
+                data.phone = phone;
+            }
             // if (homeBranchId) data.home_branch_id = parseInt(homeBranchId); // Removed
             if (isActive !== undefined) data.is_active = (isActive === 'true' || isActive === true);
             if (shiftId) data.shift_id = parseInt(shiftId);

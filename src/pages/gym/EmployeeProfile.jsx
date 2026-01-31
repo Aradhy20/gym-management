@@ -132,8 +132,12 @@ const EmployeeProfile = () => {
     }));
   };
 
+  const [phoneError, setPhoneError] = useState("");
+
   const handleUpdate = async (e) => {
     e.preventDefault();
+    if (phoneError) return; // Block submit if error exists
+
     try {
       setError("");
       // Construct payload (map camelCase to what backend expects if needed, or backend handles it)
@@ -147,6 +151,43 @@ const EmployeeProfile = () => {
       }
     } catch (err) {
       setError(err.response?.data?.message || "Failed to update employee");
+    }
+  };
+
+  const handlePhoneBlur = async (e) => {
+    const value = e.target.value;
+    if (!value) {
+      setPhoneError("");
+      return;
+    }
+
+    // 1. Format Validation
+    const phoneRegex = /^[6-9]\d{9}$/;
+    if (!phoneRegex.test(value)) {
+      setPhoneError(
+        "Invalid Indian phone number. Must be 10 digits starting with 6-9.",
+      );
+      return;
+    }
+
+    // 2. Existence Check (Only if changed)
+    if (value !== employee.phone) {
+      // Compare with original
+      try {
+        const response = await apiClient.get("/validation/check-user", {
+          params: { phone: value },
+        });
+        if (response.data.success && response.data.data.phoneExists) {
+          setPhoneError("Phone number already registered.");
+        } else {
+          setPhoneError("");
+        }
+      } catch (err) {
+        console.error("Validation check failed", err);
+        // Optional: setPhoneError("Could not validate phone number");
+      }
+    } else {
+      setPhoneError("");
     }
   };
 
@@ -546,12 +587,24 @@ const EmployeeProfile = () => {
                   <label className="form-label">Phone</label>
                   <input
                     type="text"
-                    className="form-control"
+                    className={`form-control ${phoneError ? "is-invalid" : ""}`}
                     name="phone"
                     value={formData.phone}
-                    onChange={handleInputChange}
+                    onChange={(e) => {
+                      // Allow only numbers
+                      const val = e.target.value.replace(/\D/g, "");
+                      handleInputChange({
+                        target: { name: "phone", value: val },
+                      });
+                      setPhoneError(""); // Clear error on typing
+                    }}
+                    onBlur={handlePhoneBlur}
                     disabled={!editing}
+                    maxLength={10}
                   />
+                  {phoneError && (
+                    <div className="invalid-feedback">{phoneError}</div>
+                  )}
                 </div>
 
                 <div className="col-md-6">
