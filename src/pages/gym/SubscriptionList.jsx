@@ -66,7 +66,8 @@ const SubscriptionList = () => {
   });
 
   const [freezeForm, setFreezeForm] = useState({
-    reason: "",
+    selectedReason: "",
+    customReason: "",
   });
 
   const [cancelForm, setCancelForm] = useState({
@@ -262,9 +263,14 @@ const SubscriptionList = () => {
   const handleFreeze = async (e) => {
     e.preventDefault();
     try {
+      const reason =
+        freezeForm.selectedReason === "other"
+          ? freezeForm.customReason
+          : freezeForm.selectedReason;
+
       const response = await subscriptionService.freeze(
         selectedSubscription.id,
-        freezeForm.reason,
+        reason,
       );
       if (response.success) {
         toast.success("Subscription frozen successfully");
@@ -382,7 +388,7 @@ const SubscriptionList = () => {
   };
 
   const resetFreezeForm = () => {
-    setFreezeForm({ reason: "" });
+    setFreezeForm({ selectedReason: "", customReason: "" });
   };
 
   // ... (other handlers)
@@ -833,6 +839,7 @@ const SubscriptionList = () => {
                         setAssignForm({
                           ...assignForm,
                           memberId: memberId,
+                          shiftId: memberData?.shiftId || "",
                         });
                       }}
                       disabled={!assignForm.branchId}
@@ -1436,9 +1443,12 @@ const SubscriptionList = () => {
                     <label className="form-label">Reason for Freezing</label>
                     <select
                       className="form-select"
-                      value={freezeForm.reason}
+                      value={freezeForm.selectedReason}
                       onChange={(e) =>
-                        setFreezeForm({ reason: e.target.value })
+                        setFreezeForm({
+                          ...freezeForm,
+                          selectedReason: e.target.value,
+                        })
                       }
                       required
                     >
@@ -1450,6 +1460,26 @@ const SubscriptionList = () => {
                       <option value="other">Other</option>
                     </select>
                   </div>
+                  {freezeForm.selectedReason === "other" && (
+                    <div className="mb-3">
+                      <label className="form-label">
+                        Specify Reason <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={freezeForm.customReason}
+                        onChange={(e) =>
+                          setFreezeForm({
+                            ...freezeForm,
+                            customReason: e.target.value,
+                          })
+                        }
+                        placeholder="Enter reason"
+                        required
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="modal-footer">
                   <button

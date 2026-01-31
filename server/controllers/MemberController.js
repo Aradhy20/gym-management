@@ -768,9 +768,9 @@ class MemberController {
             if (lastName) updates.last_name = lastName;
             if (phone) updates.phone = phone;
             if (memberType) updates.member_type = memberType;
-            if (universityCode !== undefined) updates.university_code = universityCode;
-            if (req.body.biometricId !== undefined) updates.biometric_id = req.body.biometricId;
-            if (sponsorEmployeeCode !== undefined) updates.sponsor_employee_code = sponsorEmployeeCode;
+            if (universityCode !== undefined) updates.university_code = universityCode || null;
+            if (req.body.biometricId !== undefined) updates.biometric_id = req.body.biometricId || null;
+            if (sponsorEmployeeCode !== undefined) updates.sponsor_employee_code = sponsorEmployeeCode || null;
             if (relationshipType !== undefined) updates.relationship_type = relationshipType;
             if (dob) updates.dob = new Date(dob);
             if (gender) updates.gender = gender;
@@ -877,18 +877,22 @@ class MemberController {
                 }
 
                 // Check Uniqueness
-                if (email || phone) {
+                const orConditions = [];
+                if (email) orConditions.push({ email: email });
+                if (phone) orConditions.push({ phone: phone });
+
+                if (orConditions.length > 0) {
                     const check = await tx.users.findFirst({
                         where: {
                             AND: [
                                 { id: { not: memberId } },
-                                { OR: [{ email: email }, { phone: phone }] }
+                                { OR: orConditions }
                             ]
                         }
                     });
                     if (check) {
-                        if (check.email === email) throw new ValidationError('Email already registered');
-                        if (check.phone === phone) throw new ValidationError('Phone number already registered');
+                        if (email && check.email === email) throw new ValidationError('Email already registered');
+                        if (phone && check.phone === phone) throw new ValidationError('Phone number already registered');
                     }
                 }
 
@@ -962,7 +966,13 @@ class MemberController {
             if (err instanceof NotFoundError || err instanceof ValidationError) {
                 return error(res, err.message, err.statusCode);
             }
-            if (err.code === 'P2002') return error(res, 'Email or Phone already registered', 400);
+            if (err.code === 'P2002') {
+                const target = err.meta?.target;
+                if (target) {
+                    return error(res, `${target} already registered`, 400);
+                }
+                return error(res, 'Duplicate entry found', 400);
+            }
 
             console.error('Update member error:', err);
             return error(res, 'Failed to update member');

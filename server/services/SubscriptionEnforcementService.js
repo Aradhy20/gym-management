@@ -253,10 +253,14 @@ class SubscriptionEnforcementService {
     async checkSubscriptions() {
         try {
             // 1. Activate upcoming subscriptions
+            const now = new Date();
+            // Use end of day to account for timezone differences (e.g., cron running at 2 AM IST vs UTC Start Date)
+            const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
             await prisma.subscriptions.updateMany({
                 where: {
                     status: 'upcoming',
-                    start_date: { lte: new Date() }
+                    start_date: { lte: endOfDay }
                 },
                 data: { status: 'active' }
             });

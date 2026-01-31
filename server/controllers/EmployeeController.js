@@ -494,7 +494,9 @@ class EmployeeController {
                 password,
                 // Optional fields
                 dob, gender, address, heightCm, weightKg, bloodGroup,
-                emergencyContactName, emergencyContactPhone
+                emergencyContactName, emergencyContactPhone,
+                // Reporting
+                department, designation, program, currentYear, fatherName, enrollmentNo
             } = req.body;
 
             const userCheck = await prisma.users.findUnique({ where: { id: parseInt(id) } });

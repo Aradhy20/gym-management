@@ -99,7 +99,7 @@ const GymLayout = ({ children }) => {
 
     // Attach click handlers
     const dropdownLinks = document.querySelectorAll(
-      ".sidebar-menu .dropdown > a"
+      ".sidebar-menu .dropdown > a",
     );
     dropdownLinks.forEach((link) => {
       link.addEventListener("click", handleDropdownClick);
@@ -127,8 +127,8 @@ const GymLayout = ({ children }) => {
           sidebarActive
             ? "sidebar active"
             : isMobileMenuOpen
-            ? "sidebar sidebar-open"
-            : "sidebar"
+              ? "sidebar sidebar-open"
+              : "sidebar"
         }
       >
         <button
@@ -146,7 +146,7 @@ const GymLayout = ({ children }) => {
               className="light-logo"
             />
             <img
-              src="/assets/images/logo.png"
+              src="/assets/images/logo-dark.png"
               alt="Logo"
               className="dark-logo"
             />
@@ -227,10 +227,10 @@ const GymLayout = ({ children }) => {
                             ? user.profile_photo_url
                             : `${import.meta.env.VITE_API_BASE_URL.replace(
                                 /\/api\/?$/,
-                                ""
+                                "",
                               )}${user.profile_photo_url?.replace(
                                 /^\/api/,
-                                ""
+                                "",
                               )}`
                         }
                         alt="User"
@@ -247,20 +247,24 @@ const GymLayout = ({ children }) => {
                     )}
                   </button>
                   <div className="dropdown-menu to-top dropdown-menu-sm">
-                    <div className="py-12 px-16 radius-8 bg-primary-50 mb-16 d-flex align-items-center justify-content-between gap-2">
+                    <div className="py-12 px-16 radius-8 bg-primary-50 d-flex align-items-center justify-content-between gap-2">
                       <div>
                         <h6 className="text-lg text-primary-light fw-semibold mb-2">
                           {user?.firstName} {user?.lastName}
                         </h6>
-                        <span className="text-secondary-light fw-medium text-sm">
-                          {user?.role?.replace("_", " ").toUpperCase()}
-                        </span>
+                        {user?.role && (
+                          <span className="text-secondary-light fw-medium text-sm">
+                            {user?.role?.replace("_", " ").toUpperCase()}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <ul className="to-top-list">
                       <li>
                         <Link
-                          className="dropdown-item text-black px-0 py-8 hover-bg-transparent hover-text-primary d-flex align-items-center gap-3"
+                          className={`dropdown-item px-0 py-8 hover-bg-transparent hover-text-primary d-flex align-items-center gap-3 ${
+                            isDark ? "text-white" : "text-black"
+                          }`}
                           to="/my-profile"
                         >
                           <Icon
@@ -272,7 +276,9 @@ const GymLayout = ({ children }) => {
                       </li>
                       <li>
                         <button
-                          className="dropdown-item text-black px-0 py-8 hover-bg-transparent hover-text-danger d-flex align-items-center gap-3 w-100 border-0 bg-transparent"
+                          className={`dropdown-item px-0 py-8 hover-bg-transparent hover-text-danger d-flex align-items-center gap-3 w-100 border-0 bg-transparent ${
+                            isDark ? "text-white" : "text-black"
+                          }`}
                           onClick={handleLogout}
                           style={{ cursor: "pointer" }}
                         >
