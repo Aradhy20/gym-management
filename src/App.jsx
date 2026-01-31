@@ -6,6 +6,7 @@ import RouteScrollToTop from "./helper/RouteScrollToTop";
 // Gym ERP Pages
 import Login from "./pages/gym/Login";
 import Dashboard from "./pages/gym/Dashboard";
+import DashboardAnalytics from "./pages/gym/DashboardAnalytics";
 import Unauthorized from "./pages/gym/Unauthorized";
 import MemberRegistration from "./pages/gym/MemberRegistration";
 import MemberList from "./pages/gym/MemberList";
@@ -54,6 +55,17 @@ function App() {
               <ProtectedRoute>
                 <GymLayout>
                   <Dashboard />
+                </GymLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/dashboard/analytics/:type"
+            element={
+              <ProtectedRoute>
+                <GymLayout>
+                  <DashboardAnalytics />
                 </GymLayout>
               </ProtectedRoute>
             }

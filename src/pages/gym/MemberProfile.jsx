@@ -320,8 +320,8 @@ const MemberProfile = () => {
                 )}
               </div>
 
-              {/* Sync Status/Button */}
-              {!member.authUserId && member.memberType !== "Relative" && (
+              {/* Sync Status/Button - Commented out for now */}
+              {/* {!member.authUserId && member.memberType !== "Relative" && (
                 <div className="mb-3">
                   <div className="d-inline-flex align-items-center gap-2 px-3 py-2 bg-warning-100 text-warning-700 rounded-pill mb-2">
                     <Icon icon="solar:danger-triangle-bold" />
@@ -344,7 +344,7 @@ const MemberProfile = () => {
                     </button>
                   )}
                 </div>
-              )}
+              )} */}
 
               <div className="mt-24 pt-24 border-top">
                 <div className="d-flex align-items-center justify-content-between mb-16">

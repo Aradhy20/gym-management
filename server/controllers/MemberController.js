@@ -291,11 +291,16 @@ class MemberController {
                 });
 
                 // Assign default member role
-                const roleRec = await tx.roles.findUnique({ where: { name: 'member' } });
+                const roleRec = await tx.roles.findFirst({
+                    where: { name: { equals: 'member', mode: 'insensitive' } }
+                });
+
                 if (roleRec) {
                     await tx.user_roles.create({
                         data: { user_id: newUser.id, role_id: roleRec.id }
                     });
+                } else {
+                    throw new Error("Critical Error: Default 'member' role not found in database. Please contact support.");
                 }
 
                 // Add to user_branch_access
@@ -1118,41 +1123,64 @@ class MemberController {
      * Download Bulk Upload Template
      * GET /api/members/bulk-template
      */
+    /**
+     * Download Bulk Upload Template
+     * GET /api/members/bulk-template
+     */
     static async downloadBulkTemplate(req, res) {
         try {
             const ExcelJS = require('exceljs');
             const workbook = new ExcelJS.Workbook();
             const worksheet = workbook.addWorksheet('Members Template');
 
+            // Columns matching User's Data Format exactly + optional system fields
             worksheet.columns = [
-                { header: 'FirstName', key: 'firstName', width: 15 },
-                { header: 'LastName', key: 'lastName', width: 15 },
-                { header: 'Email', key: 'email', width: 25 },
-                { header: 'Phone', key: 'phone', width: 15 },
-                { header: 'MemberType', key: 'memberType', width: 15 }, // Student, Employee, Relative
+                { header: 'Enrollment No_', key: 'enrollmentNo', width: 15 },
+                { header: 'Student No', key: 'code', width: 15 },
+                { header: 'Course Code', key: 'program', width: 15 },
+                { header: 'Batch', key: 'batch', width: 10 },
+                { header: 'Academic Year', key: 'currentYear', width: 12 },
+                { header: 'Date of Joining', key: 'doj', width: 15 },
+                { header: 'Student Name', key: 'firstName', width: 20 },
+                { header: 'Last Name', key: 'lastName', width: 20 },
+                { header: 'Fathers Name', key: 'fatherName', width: 20 },
+                { header: 'E-Mail Address', key: 'email', width: 25 },
+                { header: 'Phone Number', key: 'phone', width: 15 },
                 { header: 'Gender', key: 'gender', width: 10 },
-                { header: 'DOB', key: 'dob', width: 15 }, // YYYY-MM-DD
-                { header: 'Code', key: 'code', width: 15 }, // University Code or Employee Code
-                { header: 'HomeBranchID', key: 'homeBranchId', width: 15 },
-                { header: 'Designation', key: 'designation', width: 15 }, // Staff/Employee Only
-                { header: 'Department', key: 'department', width: 15 }, // Staff/Employee Only
-                { header: 'BiometricID', key: 'biometricId', width: 15 },
-                { header: 'SponsorCode', key: 'sponsorCode', width: 15 }, // Relative Only
-                { header: 'Relation', key: 'relation', width: 15 } // Relative Only
+                { header: 'Nationality', key: 'nationality', width: 15 },
+                { header: 'Date of Birth', key: 'dob', width: 15 },
+                { header: 'Blood Group', key: 'bloodGroup', width: 10 },
+                { header: 'Designation', key: 'designation', width: 15 },
+                { header: 'Department', key: 'department', width: 15 },
+                { header: 'Emergency Contact No_', key: 'emergencyPhone', width: 20 },
+                { header: 'Finger No_', key: 'biometricId', width: 15 },
+                { header: 'Member Type', key: 'memberType', width: 15 }, // Optional
+                { header: 'Branch ID', key: 'branchId', width: 10 }      // Optional
             ];
 
-            // Add example row
+            // Add example row based on user pattern
             worksheet.addRow({
-                firstName: 'John',
-                lastName: 'Doe',
-                email: 'john@example.com',
+                enrollmentNo: 'TCA22590xx',
+                code: 'ST/0467xx',
+                program: 'BTECH-022',
+                batch: '',
+                currentYear: '25-26',
+                doj: '30-Sep-2022',
+                firstName: 'JOHN DOE',
+                lastName: '',
+                fatherName: 'ROBERT DOE',
+                email: 'john.doe@example.com',
                 phone: '9876543210',
-                memberType: 'Student',
                 gender: 'Male',
-                dob: '2000-01-01',
-                code: 'STU12345',
-                homeBranchId: '1',
-                biometricId: '101'
+                nationality: 'IND',
+                dob: '11-Aug-2005',
+                bloodGroup: 'O+',
+                designation: 'Assistant Student',
+                department: 'CSE',
+                emergencyPhone: '9876543211',
+                biometricId: '220467xx',
+                memberType: 'Student',
+                branchId: 1
             });
 
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -1174,159 +1202,295 @@ class MemberController {
         if (!req.file) return error(res, 'No file uploaded', 400);
 
         const ExcelJS = require('exceljs');
-        const workbook = new ExcelJS.Workbook();
+        const { parse } = require('csv-parse/sync');
 
         const results = {
             total: 0,
             success: 0,
             failed: 0,
+            skipped: 0,
             errors: []
         };
 
+        const LOG_PREFIX = `[BulkUpload_${Date.now()}]`;
+
         try {
-            await workbook.xlsx.load(req.file.buffer);
-            const worksheet = workbook.getWorksheet(1);
+            let rows = [];
 
-            if (!worksheet) return error(res, 'Invalid Excel file', 400);
+            // 1. Parse File (CSV or XLSX)
+            const isCsv = req.file.mimetype === 'text/csv' ||
+                req.file.originalname.toLowerCase().endsWith('.csv');
 
-            // Process rows
-            const rows = [];
-            worksheet.eachRow((row, rowNumber) => {
-                if (rowNumber === 1) return; // Skip header
+            if (isCsv) {
+                // Parse CSV
+                const fileContent = req.file.buffer.toString('utf-8');
+                const parsedRecords = parse(fileContent, {
+                    columns: true,
+                    skip_empty_lines: true,
+                    trim: true,
+                    relax_column_count: true,
+                    skip_records_with_empty_values: false
+                });
+                rows = parsedRecords.map((record, index) => ({
+                    rowNumber: index + 2,
+                    data: record
+                }));
+            } else {
+                // Parse XLSX
+                const workbook = new ExcelJS.Workbook();
+                await workbook.xlsx.load(req.file.buffer);
+                const worksheet = workbook.getWorksheet(1);
 
-                // Map columns safely (assuming fixed order from template, but safer to use keys if possible)
-                // Since user might download template, let's assume columns match.
-                // Col 1: FirstName, 2: LastName, 3: Email ...
-                const rowData = {
-                    firstName: row.getCell(1).value,
-                    lastName: row.getCell(2).value,
-                    email: row.getCell(3).text, // Use text for email/links
-                    phone: String(row.getCell(4).value || ''),
-                    memberType: row.getCell(5).value,
-                    gender: row.getCell(6).value,
-                    dob: row.getCell(7).value,
-                    code: String(row.getCell(8).value || ''),
-                    homeBranchId: row.getCell(9).value,
-                    designation: row.getCell(10).value,
-                    department: row.getCell(11).value,
-                    biometricId: String(row.getCell(12).value || ''),
-                    sponsorCode: String(row.getCell(13).value || ''),
-                    relationshipType: row.getCell(14).value
-                };
+                if (!worksheet) return error(res, 'Invalid Excel file', 400);
 
-                // Only add if row has minimal data
-                if (rowData.email || rowData.phone) {
-                    rows.push({ rowNumber, data: rowData });
-                }
-            });
+                // Extract headers from first row
+                const headers = [];
+                worksheet.getRow(1).eachCell((cell, colNumber) => {
+                    headers[colNumber] = cell.text ? cell.text.trim() : '';
+                });
+
+                worksheet.eachRow((row, rowNumber) => {
+                    if (rowNumber === 1) return; // Skip header
+                    const rowData = {};
+                    row.eachCell((cell, colNumber) => {
+                        const header = headers[colNumber];
+                        if (header) {
+                            rowData[header] = cell.type === ExcelJS.ValueType.Hyperlink ? (cell.text || cell.value.text) : (cell.text || cell.value);
+                        }
+                    });
+                    // Only add if not empty
+                    if (Object.keys(rowData).length > 0) {
+                        rows.push({ rowNumber, data: rowData });
+                    }
+                });
+            }
 
             results.total = rows.length;
+            console.log(`${LOG_PREFIX} Parsed ${rows.length} rows.`);
 
-            // Process each row sequentially (to avoid race conditions on DB or Main App rate limits)
+            // 2. Fetch Helper Data
+            const memberRole = await prisma.roles.findFirst({
+                where: { name: { equals: 'member', mode: 'insensitive' } }
+            });
+            if (!memberRole) throw new Error("Critical: Default 'member' role not found in DB.");
+
+            // 3. Process Rows
             for (const { rowNumber, data } of rows) {
                 try {
-                    // 1. Basic Validation
-                    if (!data.email || !data.phone || !data.firstName || !data.memberType) {
-                        throw new Error('Missing required fields (Email, Phone, Name, Type)');
+                    // Robust helper to get value case-insensitively and ignoring special chars
+                    const getValue = (keys) => {
+                        if (!Array.isArray(keys)) keys = [keys];
+                        const dataKeys = Object.keys(data);
+
+                        for (const key of keys) {
+                            // 1. Exact match
+                            if (data[key] !== undefined && data[key] !== null && String(data[key]).trim() !== '') return String(data[key]).trim();
+
+                            // 2. Loose match (case-insensitive, strip non-alphanumeric)
+                            // e.g. 'Student Name' matches 'studentname', 'student_name', 'Student  Name'
+                            const searchKeyNorm = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+
+                            const foundKey = dataKeys.find(k => {
+                                const dataKeyNorm = k.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+                                return dataKeyNorm === searchKeyNorm;
+                            });
+
+                            if (foundKey && data[foundKey] !== undefined && data[foundKey] !== null) {
+                                const val = String(data[foundKey]).trim();
+                                if (val !== '') return val;
+                            }
+                        }
+                        return '';
+                    };
+
+                    // --- MAPPING ---
+                    // Branch ID
+                    const branchIdRaw = getValue(['Branch ID', 'BranchId', 'branch_id']);
+                    const branchId = branchIdRaw ? parseInt(branchIdRaw) : 1; // Default to 1
+
+                    // Member Type
+                    let memberType = getValue(['Member Type', 'Type', 'member_type']);
+                    // Normalize Member Type
+                    if (memberType.toLowerCase() === 'employee') memberType = 'Employee';
+                    else if (memberType.toLowerCase() === 'relative') memberType = 'Relative';
+                    else memberType = 'Student'; // Default
+
+                    // IDs
+                    const enrollmentNo = getValue(['Enrollment No_', 'Enrollment No', 'enrollment_no', 'EnrollmentNo']);
+                    // Student No / University Code / Employee Code
+                    // Re-use logic: "Student No" column maps to university_code
+                    const universityCode = getValue(['Code', 'Student No', 'University Code', 'university_code', 'Employee Code', 'employee_code', 'StudentNo']);
+                    const biometricId = getValue(['Finger No_', 'Finger No', 'Fingerprint ID', 'biometric_id', 'fingerno']);
+
+                    // Personal Info
+                    const studentName = getValue(['Student Name', 'Name', 'first_name', 'StudentName', 'FirstName']); // Full name or First Name
+                    let firstName = studentName;
+                    let lastName = getValue(['Last Name', 'last_name', 'LastName', 'Surname']);
+
+                    // Split name if last name missing
+                    if (!lastName && firstName.includes(' ')) {
+                        const parts = firstName.split(' ').filter(Boolean);
+                        if (parts.length > 0) {
+                            firstName = parts[0];
+                            if (parts.length > 1) {
+                                lastName = parts.slice(1).join(' ');
+                            }
+                        }
                     }
 
-                    // 2. Check Local Duplicates
+                    const fatherName = getValue(['Fathers Name', 'Father Name', 'father_name', 'FathersName']);
+                    const email = getValue(['E-Mail Address', 'Email', 'email', 'EmailAddress']);
+                    const phone = getValue(['Phone Number', 'Phone', 'phone', 'PhoneNumber', 'Mobile']);
+                    const genderRaw = getValue(['Gender', 'gender']);
+                    const nationality = getValue(['Nationality', 'nationality']);
+                    // Date Parsing - Try to match 'dd-MMM-yyyy' or 'dd-mm-yyyy' or Excel dates
+                    let dobRaw = getValue(['Date of Birth', 'DOB', 'dob', 'DateOfBirth']);
+
+                    const bloodGroup = getValue(['Blood Group', 'blood_group', 'BloodGroup']);
+                    const emergencyPhone = getValue(['Emergency Contact No_', 'Emergency Contact No', 'emergency_contact_phone', 'EmergencyContactNo']);
+                    const designation = getValue(['Designation', 'designation']);
+                    const department = getValue(['Department', 'department']);
+
+                    // Meta
+                    const courseCode = getValue(['Course Code', 'Program', 'program', 'CourseCode']);
+                    const batch = getValue(['Batch', 'batch']);
+                    const academicYear = getValue(['Academic Year', 'current_year', 'AcademicYear']);
+                    const doJ = getValue(['Date of Joining', 'doj']);
+
+                    // --- VALIDATION ---
+                    if (!universityCode && !email) {
+                        throw new Error('Skipped: Missing both ID (Student No) and Email');
+                    }
+                    if (!firstName) {
+                        throw new Error('Skipped: Missing Name');
+                    }
+
+                    // --- DUPLICATE CHECK ---
+                    // Check local DB
+                    const whereConditions = [];
+                    if (universityCode) whereConditions.push({ university_code: universityCode });
+                    if (email) whereConditions.push({ email: email });
+
                     const existing = await prisma.users.findFirst({
-                        where: {
-                            OR: [
-                                { email: data.email },
-                                { phone: data.phone }
-                            ]
-                        }
+                        where: { OR: whereConditions }
                     });
 
                     if (existing) {
-                        throw new Error(`User already exists (ID: ${existing.id})`);
+                        results.skipped++;
+                        results.errors.push({
+                            row: rowNumber,
+                            message: `Skipped: Duplicate found (ID: ${existing.university_code}, Email: ${existing.email})`,
+                            data: { name: firstName, code: universityCode, email }
+                        });
+                        continue;
                     }
 
-                    // 3. Prepare User Data
-                    let authUserId = null;
-                    let enrollmentNo = null;
+                    // --- FORMATTING ---
+                    // Gender
+                    let gender = 'Male'; // Fallback
+                    if (genderRaw.toLowerCase().includes('female')) gender = 'Female';
+                    else if (genderRaw.toLowerCase().includes('other')) gender = 'Other';
+                    else if (genderRaw.toLowerCase().includes('male')) gender = 'Male';
+                    else gender = null;
 
-                    // 4. Main App Sync (Try to find or create)
-                    if (data.memberType !== 'Relative') {
-                        const mainAppService = new MainAppService(req.headers.authorization);
-                        let mainAppUser = null;
+                    // Date Parsing
+                    const parseDate = (dStr) => {
+                        if (!dStr) return null;
+                        try {
+                            const d = new Date(dStr);
+                            return isNaN(d.getTime()) ? null : d;
+                        } catch { return null; }
+                    };
+                    const dobDate = parseDate(dobRaw);
+                    const dojDate = parseDate(doJ);
 
-                        // Try finding
-                        if (data.memberType === 'Student') {
-                            mainAppUser = await mainAppService.findStudent({
-                                email: data.email,
-                                phone: data.phone,
-                                code: data.code
-                            });
-                        } else if (data.memberType === 'Employee') {
-                            mainAppUser = await mainAppService.findEmployee({
-                                email: data.email,
-                                phone: data.phone,
-                                code: data.code
-                            });
-                        }
-
-                        // If found, user ID
-                        if (mainAppUser && mainAppUser.user) {
-                            authUserId = mainAppUser.user.id;
-                            enrollmentNo = mainAppUser.enrollmentNo || mainAppUser.studentId || mainAppUser.employeeId;
-                            // Update local details from Main App if empty in excel? 
-                            // For now, respect Excel but link ID.
-                        } else {
-                            // Valid attempt to create if not found?
-                            // Or just Log that we couldn't sync
-                            // Let's NOT auto-create in Main App from Bulk Upload unless heavily requested, 
-                            // as headers might miss required Main App fields.
-                            // We will flag it as unsynced (authUserId null).
-                        }
+                    // Password Generation (ddmmyyyy)
+                    let passwordPlain = 'TMU@123';
+                    if (dobDate) {
+                        const d = String(dobDate.getDate()).padStart(2, '0');
+                        const m = String(dobDate.getMonth() + 1).padStart(2, '0');
+                        const y = dobDate.getFullYear();
+                        passwordPlain = `${d}${m}${y}`;
                     }
+                    const passwordHash = await bcrypt.hash(passwordPlain, 10);
 
-                    // 5. Create Local User
-                    const newUser = await prisma.users.create({
-                        data: {
-                            auth_user_id: authUserId, // Might be null
-                            first_name: data.firstName,
-                            last_name: data.lastName,
-                            email: data.email,
-                            phone: data.phone,
-                            password_hash: await bcrypt.hash(data.dob ? String(data.dob) : '123456', 10), // Default pass
-                            member_type: data.memberType,
-                            gender: data.gender,
-                            dob: data.dob ? new Date(data.dob) : new Date(),
-                            home_branch_id: data.homeBranchId ? parseInt(data.homeBranchId) : null,
-                            university_code: data.memberType === 'Student' ? data.code : null,
-                            sponsor_employee_code: data.memberType === 'Relative' ? data.sponsorCode : null,
-                            relationship_type: data.relationshipType,
-                            biometric_id: data.biometricId || null,
-                            department: data.department,
-                            designation: data.designation,
-                            enrollment_no: enrollmentNo,
-                            // Grant access to home branch
-                            user_branch_access: data.homeBranchId ? {
-                                create: { branch_id: parseInt(data.homeBranchId) }
-                            } : undefined
-                        }
+                    // --- DB INSERTION ---
+                    await prisma.$transaction(async (tx) => {
+                        const newUser = await tx.users.create({
+                            data: {
+                                first_name: firstName,
+                                last_name: lastName || null,
+                                email: email || null,
+                                phone: phone || null,
+                                university_code: universityCode || null,
+                                enrollment_no: enrollmentNo || null,
+                                biometric_id: biometricId || null,
+                                password_hash: passwordHash,
+                                member_type: memberType,
+                                gender: gender,
+                                dob: dobDate,
+                                father_name: fatherName || null,
+                                blood_group: bloodGroup || null,
+                                // nationality: nationality || 'India',
+                                emergency_contact_phone: emergencyPhone || null,
+
+                                // Meta
+                                program: courseCode || null,
+                                current_year: academicYear || null,
+                                department: department || null,
+                                designation: designation || null,
+                                // batch? Not in schema, ignoring
+
+                                is_active: true,
+                                created_at: dojDate || new Date()
+                            }
+                        });
+
+                        // Role
+                        await tx.user_roles.create({
+                            data: {
+                                user_id: newUser.id,
+                                role_id: memberRole.id
+                            }
+                        });
+
+                        // Branch Access (Home Branch)
+                        await tx.user_branches.createMany({
+                            data: [{
+                                user_id: newUser.id,
+                                branch_id: branchId
+                            }],
+                            skipDuplicates: true
+                        });
+
+                        // Add Access
+                        await tx.user_branch_access.createMany({
+                            data: [{
+                                user_id: newUser.id,
+                                branch_id: branchId
+                            }],
+                            skipDuplicates: true
+                        });
                     });
 
                     results.success++;
 
-                } catch (err) {
+                } catch (rowError) {
+                    console.error(`${LOG_PREFIX} Row ${rowNumber} failed:`, rowError.message);
                     results.failed++;
                     results.errors.push({
                         row: rowNumber,
-                        email: data.email,
-                        message: err.message
+                        message: rowError.message,
+                        data: data
                     });
                 }
             }
 
-            res.json({ success: true, results });
+            return success(res, `Bulk upload processed. Success: ${results.success}, Skipped: ${results.skipped}, Failed: ${results.failed}`, results);
 
         } catch (e) {
-            console.error('[BulkUpload] Error:', e);
-            error(res, 'Bulk upload failed', 500);
+            console.error(`${LOG_PREFIX} Fatal Error:`, e);
+            return error(res, 'Bulk upload failed: ' + e.message, 500);
         }
     }
 

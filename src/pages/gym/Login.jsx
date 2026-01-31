@@ -149,7 +149,7 @@ export default function SignInLayer() {
             </Link>
             <h4 className="mb-12">Sign In.</h4>
             <p className="mb-20 text-secondary-light text-lg">
-              Welcome to TMU ONE app!
+              Welcome to TMU gym!
             </p>
           </div>
           {/* Error */}
@@ -354,21 +354,6 @@ export default function SignInLayer() {
                 )}
               </>
             )}
-
-            <div className="">
-              <div className="d-flex justify-content-between gap-2">
-                <div className="form-check style-check d-flex align-items-center">
-                  <input
-                    className="form-check-input border border-neutral-300"
-                    type="checkbox"
-                    id="remember"
-                  />
-                  <label className="form-check-label" htmlFor="remember">
-                    Remember me
-                  </label>
-                </div>
-              </div>
-            </div>
 
             <button
               type="submit"

@@ -245,9 +245,6 @@ const MemberRegistration = () => {
     designation: "",
     department: "",
     dateOfJoining: "",
-    designation: "",
-    department: "",
-    dateOfJoining: "",
     fatherName: "",
     biometricId: "", // Added biometricId
   });

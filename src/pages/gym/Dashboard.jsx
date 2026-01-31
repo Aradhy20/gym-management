@@ -164,68 +164,8 @@ const GymDashboard = () => {
             trend="up"
             icon="solar:users-group-rounded-bold"
             iconColor="bg-info"
-          />
-        </div>
-        <div className="col-12 col-sm-6 col-lg-3">
-          <StatsCard
-            title="Plans Expiring Today"
-            value={stats?.extra?.todayExpiryCount || 0}
-            trendText="Memberships ending today"
-            trend="neutral"
-            icon="solar:calendar-date-bold"
-            iconColor="bg-warning"
-          />
-        </div>
-        <div className="col-12 col-sm-6 col-lg-3">
-          <StatsCard
-            title="Today's Revenue"
-            value={formatCurrency(stats?.extra?.todayCollection || 0)}
-            trendText="Amount collected today"
-            trend="up"
-            icon="solar:wallet-bold"
-            iconColor="bg-success"
-          />
-        </div>
-        <div className="col-12 col-sm-6 col-lg-3">
-          <StatsCard
-            title="This Week's Revenue"
-            value={formatCurrency(stats?.extra?.weekCollection || 0)}
-            trendText="Total collected this week"
-            trend="up"
-            icon="solar:wad-of-money-bold"
-            iconColor="bg-primary"
-          />
-        </div>
-
-        {/* Row 2 */}
-        <div className="col-12 col-sm-6 col-lg-3">
-          <StatsCard
-            title="Outstanding Dues"
-            value={formatCurrency(stats?.extra?.pendingBalance || 0)}
-            trendText="Total unpaid amount"
-            trend="down"
-            icon="solar:bill-list-bold"
-            iconColor="bg-danger"
-          />
-        </div>
-        <div className="col-12 col-sm-6 col-lg-3">
-          <StatsCard
-            title="Renewals Due Today"
-            value={stats?.extra?.todayExpiryCount || 0}
-            trendText="Members requiring renewal today"
-            trend="neutral"
-            icon="solar:refresh-circle-bold"
-            iconColor="bg-warning"
-          />
-        </div>
-        <div className="col-12 col-sm-6 col-lg-3">
-          <StatsCard
-            title="Monthly Renewals"
-            value={stats?.extra?.monthExpiryCount || 0}
-            trendText="Due this month"
-            trend="neutral"
-            icon="solar:calendar-mark-bold"
-            iconColor="bg-info"
+            onClick={() => navigate("/dashboard/analytics/active_members")}
+            className="cursor-pointer"
           />
         </div>
         <div className="col-12 col-sm-6 col-lg-3">
@@ -236,6 +176,83 @@ const GymDashboard = () => {
             trend="up"
             icon="solar:user-check-bold"
             iconColor="bg-success"
+            onClick={() => navigate("/dashboard/analytics/checkins_today")}
+            className="cursor-pointer"
+          />
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <StatsCard
+            title="Members Registered Today"
+            value={stats?.members?.registeredToday || 0}
+            trendText="Joined today"
+            trend="up"
+            icon="solar:user-plus-bold"
+            iconColor="bg-primary"
+            onClick={() => navigate("/dashboard/analytics/registered_today")}
+            className="cursor-pointer"
+          />
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <StatsCard
+            title="Plans Expiring Today"
+            value={stats?.extra?.todayExpiryCount || 0}
+            trendText="Memberships ending today"
+            trend="neutral"
+            icon="solar:calendar-date-bold"
+            iconColor="bg-warning"
+            onClick={() => navigate("/dashboard/analytics/expiring_today")}
+            className="cursor-pointer"
+          />
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <StatsCard
+            title="Today's Revenue"
+            value={formatCurrency(stats?.extra?.todayCollection || 0)}
+            trendText="Amount collected today"
+            trend="up"
+            icon="solar:wallet-bold"
+            iconColor="bg-success"
+            onClick={() => navigate("/dashboard/analytics/today_revenue")}
+            className="cursor-pointer"
+          />
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <StatsCard
+            title="This Week's Revenue"
+            value={formatCurrency(stats?.extra?.weekCollection || 0)}
+            trendText="Total collected this week"
+            trend="up"
+            icon="solar:wad-of-money-bold"
+            iconColor="bg-primary"
+            onClick={() => navigate("/dashboard/analytics/week_revenue")}
+            className="cursor-pointer"
+          />
+        </div>
+
+        {/* Row 2 */}
+
+        <div className="col-12 col-sm-6 col-lg-3">
+          <StatsCard
+            title="Renewals Due Today"
+            value={stats?.extra?.todayExpiryCount || 0}
+            trendText="Members requiring renewal today"
+            trend="neutral"
+            icon="solar:refresh-circle-bold"
+            iconColor="bg-warning"
+            onClick={() => navigate("/dashboard/analytics/expiring_today")} // Reuse expiring today or make new for renewals due
+            className="cursor-pointer"
+          />
+        </div>
+        <div className="col-12 col-sm-6 col-lg-3">
+          <StatsCard
+            title="Monthly Renewals"
+            value={stats?.extra?.monthExpiryCount || 0}
+            trendText="Due this month"
+            trend="neutral"
+            icon="solar:calendar-mark-bold"
+            iconColor="bg-info"
+            onClick={() => navigate("/dashboard/analytics/monthly_renewals")}
+            className="cursor-pointer"
           />
         </div>
       </div>

@@ -18,7 +18,7 @@
     bottom: 0;
     left: 0;
     width: 33.33%;
-    background-color: #ffffff;
+    background-color: var(--primary-600, #4880FF);
     border-radius: 8px;
     box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -49,7 +49,7 @@
 }
 
 .seg-btn.is-active {
-    color: #0f172a;
+    color: #ffffff;
     font-weight: 600;
 }
 

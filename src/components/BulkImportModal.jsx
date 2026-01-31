@@ -161,19 +161,25 @@ const BulkImportModal = ({ show, onClose, onSuccess }) => {
             ) : (
               <div>
                 <div className="row text-center mb-4">
-                  <div className="col-4">
+                  <div className="col-3">
                     <div className="p-3 bg-neutral-100 radius-8">
                       <h4 className="mb-1">{results.total}</h4>
                       <p className="mb-0 text-sm text-secondary-light">Total</p>
                     </div>
                   </div>
-                  <div className="col-4">
+                  <div className="col-3">
                     <div className="p-3 bg-success-100 text-success-600 radius-8">
                       <h4 className="mb-1">{results.success}</h4>
                       <p className="mb-0 text-sm">Success</p>
                     </div>
                   </div>
-                  <div className="col-4">
+                  <div className="col-3">
+                    <div className="p-3 bg-warning-100 text-warning-600 radius-8">
+                      <h4 className="mb-1">{results.skipped}</h4>
+                      <p className="mb-0 text-sm">Skipped</p>
+                    </div>
+                  </div>
+                  <div className="col-3">
                     <div className="p-3 bg-danger-100 text-danger-600 radius-8">
                       <h4 className="mb-1">{results.failed}</h4>
                       <p className="mb-0 text-sm">Failed</p>

@@ -9,9 +9,14 @@ const StatsCard = ({
   trendText,
   icon,
   iconColor = "bg-info",
+  className,
+  ...props
 }) => {
   return (
-    <div className="card h-100 stats-card-custom">
+    <div
+      className={`card h-100 stats-card-custom ${className || ""}`}
+      {...props}
+    >
       <div className="d-flex justify-content-between align-items-start gap-3">
         <div className="w-100 overflow-hidden">
           <div className="stats-card-title text-truncate">{title}</div>
@@ -49,8 +54,8 @@ const StatsCard = ({
                   trend === "up"
                     ? "text-success-600"
                     : trend === "down"
-                    ? "text-danger-600"
-                    : "text-secondary-light"
+                      ? "text-danger-600"
+                      : "text-secondary-light"
                 }`}
               >
                 {percentage}

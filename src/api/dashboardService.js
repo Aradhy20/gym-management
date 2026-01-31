@@ -7,6 +7,12 @@ const dashboardService = {
         });
         return response.data;
     },
+    getAnalyticsDetail: async (type, branchId) => {
+        const response = await apiClient.get('/dashboard/analytics', {
+            params: { type, branchId }
+        });
+        return response.data;
+    },
 };
 
 export default dashboardService;

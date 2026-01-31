@@ -345,7 +345,7 @@ const MemberList = () => {
                               <span className="text-md mb-0 fw-normal text-secondary-light">
                                 {member.firstName} {member.lastName}
                               </span>
-                              {!member.authUserId &&
+                              {/* {!member.authUserId &&
                                 member.memberType !== "Relative" && (
                                   <span
                                     className="text-warning-main"
@@ -356,7 +356,7 @@ const MemberList = () => {
                                       width="16"
                                     />
                                   </span>
-                                )}
+                                )} */}
                             </div>
                             <span className="text-xs text-secondary-light fw-normal d-block">
                               {member.email}

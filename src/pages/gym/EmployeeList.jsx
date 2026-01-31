@@ -440,7 +440,7 @@ const EmployeeList = () => {
                   onClick={() => setShowCreateModal(false)}
                 ></button>
               </div>
-              <form onSubmit={handleCreate}>
+              <form onSubmit={handleCreate} autoComplete="off">
                 <div className="modal-body">
                   <div className="row g-3">
                     <div className="col-12">
@@ -455,6 +455,7 @@ const EmployeeList = () => {
                           value={createForm.employeeCode}
                           onChange={handleInputChange}
                           placeholder="Enter ID to search in Main App"
+                          autoComplete="off"
                         />
                         <button
                           type="button"
@@ -548,6 +549,7 @@ const EmployeeList = () => {
                           onChange={handleInputChange}
                           required
                           disabled={false}
+                          autoComplete="new-password"
                         />
                       </div>
                     )}

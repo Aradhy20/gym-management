@@ -410,13 +410,13 @@ class SubscriptionController {
 
                 for (const dev of devices) {
                     const associatedBranchId = dev.branch_devices[0]?.branch_id;
-                    SubscriptionEnforcementService.enqueue({
-                        type: 'sync',
-                        userId: member.id,
-                        userCode: userCode,
-                        deviceId: dev.id,
-                        branchId: associatedBranchId
-                    });
+                    // SubscriptionEnforcementService.enqueue({
+                    //     type: 'sync',
+                    //     userId: member.id,
+                    //     userCode: userCode,
+                    //     deviceId: dev.id,
+                    //     branchId: associatedBranchId
+                    // });
                     SubscriptionEnforcementService.enqueue({
                         type: 'unblock',
                         userId: member.id,
