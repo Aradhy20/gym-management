@@ -493,7 +493,7 @@ class MemberController {
             };
 
             // Multi-gym logic - use user_branch_access for filtering
-            if (!req.user.roles.includes('super_admin') && !req.user.roles.includes('admin')) {
+            if (!req.user.roles.includes('super_admin') && !req.user.roles.includes('admin') && !req.user.roles.includes('Administrator')) {
                 // Non-admin: filter by user's accessible branches
                 where.user_branch_access = {
                     some: {

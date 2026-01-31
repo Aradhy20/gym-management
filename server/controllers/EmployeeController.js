@@ -35,7 +35,7 @@ class EmployeeController {
             };
 
             // Scoped Access
-            if (!req.user.roles.includes('super_admin') && !req.user.roles.includes('admin')) {
+            if (!req.user.roles.includes('super_admin') && !req.user.roles.includes('admin') && !req.user.roles.includes('Administrator')) {
                 where.user_branch_access = { some: { branch_id: { in: req.user.branch_ids || [] } } };
             } else if (req.query.branchId) {
                 // Allow super_admin to filter by branch
