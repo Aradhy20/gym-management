@@ -9,7 +9,8 @@ class DashboardController {
     static async getStats(req, res) {
         try {
             const hasMemberRole = req.user.roles.includes('member');
-            const hasSuperAdminRole = req.user.roles.includes('super_admin');
+            // Treat 'admin' same as 'super_admin' for dashboard stats visibility
+            const hasSuperAdminRole = req.user.roles.includes('super_admin') || req.user.roles.includes('admin');
             const branchId = req.user.branch_ids[0] || null;
             const now = new Date();
 
