@@ -15,7 +15,7 @@
                 "xmlns": "http://tempuri.org/"
               },
               "DeviceCommand_BlockUnBlockUserResult": [
-                "error"
+                ""
               ]
             }
           ]

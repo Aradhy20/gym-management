@@ -51,6 +51,18 @@ const MemberProfile = () => {
     emergencyContactName: "",
     emergencyContactPhone: "",
     shiftId: "",
+    universityCode: "",
+    biometricId: "",
+    authUserId: "",
+    enrollmentNo: "",
+    fatherName: "",
+    program: "",
+    currentYear: "",
+    department: "",
+    designation: "",
+    password: "", // Optional
+    sponsorEmployeeCode: "",
+    relationshipType: "",
   });
 
   useEffect(() => {
@@ -108,6 +120,16 @@ const MemberProfile = () => {
           shiftId: response.data.shiftId || "",
           universityCode: response.data.universityCode || "",
           biometricId: response.data.biometricId || "",
+          authUserId: response.data.authUserId || "",
+          enrollmentNo: response.data.enrollmentNo || "",
+          fatherName: response.data.fatherName || "",
+          program: response.data.program || "",
+          currentYear: response.data.currentYear || "",
+          department: response.data.department || "",
+          designation: response.data.designation || "",
+          sponsorEmployeeCode: response.data.sponsorEmployeeCode || "",
+          relationshipType: response.data.relationshipType || "",
+          password: "",
         });
       }
     } catch (err) {
@@ -505,6 +527,40 @@ const MemberProfile = () => {
                     </div>
                   </div>
                 </div>
+
+                {/* Member Type & Auth Info */}
+                <div className="col-md-6">
+                  <label className="form-label">Member Type</label>
+                  <select
+                    className="form-select"
+                    name="memberType"
+                    value={formData.memberType}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  >
+                    <option value="Student">Student</option>
+                    <option value="Employee">Employee</option>
+                    <option value="Relative">Relative</option>
+                  </select>
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">
+                    {formData.memberType === "Student"
+                      ? "University Code"
+                      : formData.memberType === "Employee"
+                        ? "Employee Code"
+                        : "User Code"}
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="universityCode"
+                    value={formData.universityCode || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
                 <div className="col-md-6">
                   <label className="form-label">Biometric ID</label>
                   <input
@@ -551,6 +607,144 @@ const MemberProfile = () => {
                     disabled={!editing}
                   />
                 </div>
+                <div className="col-md-6">
+                  <label className="form-label">Email</label>
+                  <input
+                    type="email"
+                    className="form-control"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                {/* Additional Info Fields */}
+                <div className="col-md-6">
+                  <label className="form-label">Auth User ID</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="authUserId"
+                    value={formData.authUserId || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Enrollment No</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="enrollmentNo"
+                    value={formData.enrollmentNo || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Father's Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="fatherName"
+                    value={formData.fatherName || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                <div className="col-md-6">
+                  <label className="form-label">Program / Course</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="program"
+                    value={formData.program || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Year / Semester</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="currentYear"
+                    value={formData.currentYear || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Department</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="department"
+                    value={formData.department || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label">Designation</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="designation"
+                    value={formData.designation || ""}
+                    onChange={handleInputChange}
+                    disabled={!editing}
+                  />
+                </div>
+
+                {/* Conditional Fields for Relative */}
+                {formData.memberType === "Relative" && (
+                  <>
+                    <div className="col-md-6">
+                      <label className="form-label">
+                        Sponsor Employee Code
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="sponsorEmployeeCode"
+                        value={formData.sponsorEmployeeCode || ""}
+                        onChange={handleInputChange}
+                        disabled={!editing}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label">Relationship Type</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        name="relationshipType"
+                        value={formData.relationshipType || ""}
+                        onChange={handleInputChange}
+                        disabled={!editing}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {/* Password Change (Optional) */}
+                {editing && (
+                  <div className="col-md-6">
+                    <label className="form-label">
+                      New Password (Optional)
+                    </label>
+                    <input
+                      type="password"
+                      className="form-control"
+                      name="password"
+                      placeholder="Leave blank to keep current"
+                      value={formData.password || ""}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+                )}
                 <div className="col-md-6">
                   <label className="form-label">Date of Birth</label>
                   <input

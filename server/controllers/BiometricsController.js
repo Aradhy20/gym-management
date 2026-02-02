@@ -3,6 +3,8 @@ const { success, error, paginated } = require('../utils/response');
 const { ValidationError, NotFoundError, ForbiddenError } = require('../utils/errors');
 const SoapClient = require('../utils/soapClient');
 const SubscriptionEnforcementService = require('../services/SubscriptionEnforcementService');
+const fs = require('fs');
+const path = require('path');
 
 class BiometricsController {
     /**
@@ -43,7 +45,7 @@ class BiometricsController {
 
                 // Check blocked & Resolve User
                 let user = await prisma.users.findFirst({
-                    where: { university_code: userId.toString() },
+                    where: { biometric_id: userId.toString() },
                     select: { id: true, is_active: true }
                 });
 
@@ -56,7 +58,7 @@ class BiometricsController {
                 }
 
                 if (!user) {
-                    console.warn(`[Sync Warning] Device sent log for UserID ${userId}, but user not found in DB (checked university_code and id).`);
+                    console.warn(`[Sync Warning] Device sent log for UserID ${userId}, but user not found in DB (checked biometric_id and id).`);
                 }
 
                 if (user && user.is_active) {
@@ -617,27 +619,40 @@ class BiometricsController {
             });
             if (sub) expiryTo = sub.end_date.toISOString().split('T')[0];
 
-            // Determine Biometric ID (Clean Alphanumeric)
-            let biometricId = user.biometric_id;
+            // Determine Biometric ID (Strict: Must be provided)
+            const biometricId = user.biometric_id;
 
             if (!biometricId) {
-                // Generate from existing codes by stripping non-alphanumeric
-                const rawCode = user.university_code || user.sponsor_employee_code || user.id.toString();
-                biometricId = rawCode.replace(/[^a-zA-Z0-9]/g, '');
+                // Do not auto-generate. Fail if missing as per user request.
+                return error(res, 'User does not have a Biometric ID. Please update profile/registration manually.', 400);
+            }
 
-                // Ensure it's not empty?
-                if (!biometricId) biometricId = user.id.toString();
-
-                // Persist it
+            // Handle Photo: Read file and convert to Base64
+            let photoBase64 = '';
+            if (user.profile_photo_url) {
                 try {
-                    await prisma.users.update({
-                        where: { id: user.id },
-                        data: { biometric_id: biometricId }
-                    });
+                    // user.profile_photo_url is like "/uploads/profile-pictures/filename.jpg"
+                    // We need to resolve this to absolute path
+                    // Assuming uploads is in root server directory
+                    const relPath = user.profile_photo_url.replace('/uploads/', ''); // strip prefix if needed, or join properly
+                    // Actually, if it starts with /uploads, we can simpler logic:
+                    // server.js serves 'uploads' from path.join(__dirname, 'uploads')? 
+                    // Let's assume standard structure: server/uploads
+
+                    const uploadsDir = path.join(__dirname, '../uploads');
+                    const cleanPath = user.profile_photo_url.replace(/^\/uploads\//, '');
+                    // If url is /uploads/profile-pictures/foo.jpg -> clean is profile-pictures/foo.jpg
+
+                    const filePath = path.join(uploadsDir, cleanPath);
+
+                    if (fs.existsSync(filePath)) {
+                        const bitmap = fs.readFileSync(filePath);
+                        photoBase64 = Buffer.from(bitmap).toString('base64');
+                    } else {
+                        console.warn(`[Biometrics] Photo file not found at ${filePath}`);
+                    }
                 } catch (err) {
-                    console.error('Failed to save biometric_id:', err);
-                    // If unique constraint fails (rare/collision), fallback to original ID?
-                    // But for now proceed with calculated one.
+                    console.error('[Biometrics] Failed to process photo:', err);
                 }
             }
 
@@ -647,7 +662,7 @@ class BiometricsController {
                 expiryFrom: new Date().toISOString().split('T')[0],
                 expiryTo: expiryTo,
                 groupId: user.shift_id || 1,
-                photoBase64: user.profile_photo_url || ''
+                photoBase64: photoBase64
             };
 
             // Branches
@@ -716,7 +731,10 @@ class BiometricsController {
 
             const user = await prisma.users.findUnique({ where: { id: parseInt(userId) } });
             if (!user) throw new NotFoundError('User not found');
-            const userCode = user.university_code || user.id.toString();
+
+            // Use biometric_id strictly
+            const userCode = user.biometric_id;
+            if (!userCode) return error(res, 'User has no Biometric ID', 400);
 
             let devices = [];
             if (deviceId) {

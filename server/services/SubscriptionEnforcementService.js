@@ -1,6 +1,8 @@
 const prisma = require('../config/prismaClient');
 const SoapClient = require('../utils/soapClient');
 const cron = require('node-cron');
+const fs = require('fs');
+const path = require('path');
 
 class SubscriptionEnforcementService {
     constructor() {
@@ -78,28 +80,12 @@ class SubscriptionEnforcementService {
         });
         if (!user) return;
 
-        // Determine Biometric ID (Clean Alphanumeric)
-        // Determine Biometric ID (Strict Numeric: 4 + 5-digit padded user.id)
-        // This ensures compatibility with devices that only accept numbers.
-        let biometricId = user.biometric_id;
+        // Determine Biometric ID (Strict: Must be provided)
+        const biometricId = user.biometric_id;
 
-        // Verify if existing biometricId is valid (numeric and starts with 4?)
-        // If not, or if null, generate the correct strict format.
-        // We defer to the generated one if the existing one looks like "TMU..."
-        const expectedId = `4${String(user.id).padStart(5, '0')}`;
-
-        if (!biometricId || isNaN(biometricId)) {
-            biometricId = expectedId;
-
-            try {
-                // Save it for future consistency
-                await prisma.users.update({
-                    where: { id: user.id },
-                    data: { biometric_id: biometricId }
-                });
-            } catch (err) {
-                console.error('[SubscriptionService] Failed to save biometric_id:', err.message);
-            }
+        if (!biometricId) {
+            console.warn(`[SubscriptionService] Skipping ${type} for User ${user.id}: No Biometric ID`);
+            return;
         }
 
         if (type === 'sync') {
@@ -139,6 +125,22 @@ class SubscriptionEnforcementService {
                 }
             }
 
+            // Handle Photo: Read file and convert to Base64
+            let photoBase64 = '';
+            if (user.profile_photo_url) {
+                try {
+                    const uploadsDir = path.join(__dirname, '../uploads');
+                    const cleanPath = user.profile_photo_url.replace(/^\/uploads\//, '');
+                    const filePath = path.join(uploadsDir, cleanPath);
+                    if (fs.existsSync(filePath)) {
+                        const bitmap = fs.readFileSync(filePath);
+                        photoBase64 = Buffer.from(bitmap).toString('base64');
+                    }
+                } catch (err) {
+                    console.error('[SubscriptionService] Failed to process photo:', err);
+                }
+            }
+
             const soapUser = {
                 employeeCode: biometricId,
                 name: `${user.first_name} ${user.last_name}`,
@@ -149,7 +151,7 @@ class SubscriptionEnforcementService {
                 expiryTo: expiryTo,
                 cardNumber: biometricId,
                 groupId: resolvedGroupId,
-                photoBase64: user.profile_photo_url || ''
+                photoBase64: photoBase64
             };
 
             // Update local membership

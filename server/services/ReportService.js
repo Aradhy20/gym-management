@@ -30,7 +30,7 @@ class ReportService {
 
         const usersWithData = users.map(user => {
             // 1. Resolve Branches
-            const homeBranchName = user.gym_branches?.name || 'N/A';
+            const homeBranchName = user.user_branches?.[0]?.gym_branches?.name || 'N/A';
 
             const userAccess = branchAccess.filter(ba => ba.user_id === user.id);
             const accessBranchNames = userAccess.map(ba => ba.gym_branches.name);
@@ -62,7 +62,10 @@ class ReportService {
                     allBranches: allBranches,
                     currentPlan: planName,
                     planExpiry: planExpiry,
-                    subStatus: subStatus
+                    subStatus: subStatus,
+                    currentPlanPrice: currentSub?.packages?.base_price || 0,
+                    currentPlanStart: currentSub ? new Date(currentSub.start_date).toLocaleDateString() : 'N/A',
+                    currentPlanEnd: currentSub ? new Date(currentSub.end_date).toLocaleDateString() : 'N/A'
                 }
             };
         });

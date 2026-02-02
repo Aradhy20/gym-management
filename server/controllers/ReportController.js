@@ -31,7 +31,12 @@ class ReportController {
             // Fetch Data
             const users = await prisma.users.findMany({
                 where,
-                include: { shifts: true },
+                include: {
+                    shifts: true,
+                    user_branches: {
+                        include: { gym_branches: true }
+                    }
+                },
                 orderBy: { id: 'asc' }
             });
 
@@ -52,18 +57,20 @@ class ReportController {
 
             // Columns
             const columns = [
-                { header: 'ID', width: 10 },
-                { header: 'Full Name', width: 25 },
-                { header: 'Phone', width: 15 },
-                { header: 'Email', width: 30 },
-                { header: 'Gender', width: 10 },
-                { header: 'Type', width: 15 },
-                { header: 'Univ Code / Sponsor', width: 20 },
-                { header: 'Home Branch', width: 20 },
-                { header: 'Current Plan', width: 20 },
-                { header: 'Plan Expiry', width: 15 },
-                { header: 'Status', width: 10 },
-                { header: 'Shift', width: 15 }
+                { header: 'S.No', width: 8 },
+                { header: 'Name', width: 25 },
+                { header: 'Father Name', width: 25 },
+                { header: 'University Code', width: 20 },
+                { header: 'Program', width: 15 },
+                { header: 'DOR', width: 15 }, // Date of Registration
+                { header: 'Mobile No.', width: 15 },
+                { header: 'Amount', width: 15 }, // Package Base Price
+                { header: 'Shift', width: 15 },
+                { header: 'Photo', width: 40 }, // URL
+                { header: 'Branch', width: 20 },
+                { header: 'Package', width: 20 },
+                { header: 'Start Date', width: 15 },
+                { header: 'End Date', width: 15 }
             ];
 
             let currentRow = ExcelService.addHeader(sheet, 'Member Information Report', metadata, columns.length);
@@ -73,20 +80,25 @@ class ReportController {
             enrichedUsers.forEach((u, index) => {
                 const row = sheet.getRow(currentRow + index);
                 row.values = [
-                    u.id,
+                    index + 1,
                     `${u.first_name} ${u.last_name || ''}`,
+                    u.father_name || '-',
+                    u.university_code || '-',
+                    u.program || '-',
+                    u.created_at ? new Date(u.created_at).toLocaleDateString() : '-',
                     u.phone || 'N/A',
-                    u.email,
-                    u.gender || '-',
-                    u.member_type,
-                    u.university_code || u.sponsor_employee_code || '-',
+                    u.enrichment.currentPlanPrice,
+                    u.shifts?.name || '-',
+                    u.profile_photo_url ? `${process.env.APP_URL || ''}${u.profile_photo_url}` : 'No Photo', // Assumes local path needs base URL or just path
                     u.enrichment.homeBranch,
                     u.enrichment.currentPlan,
-                    u.enrichment.planExpiry,
-                    u.is_active ? 'Active' : 'Inactive',
-                    u.shifts?.name || '-'
+                    u.enrichment.currentPlanStart,
+                    u.enrichment.currentPlanEnd
                 ];
                 ExcelService.styleDataRow(row, index % 2 === 0);
+
+                // Set alignment for specific columns if needed
+                row.getCell(1).alignment = { horizontal: 'center' };
             });
 
             await ReportController.sendWorkbook(res, workbook, `MIR_Report_${Date.now()}`);

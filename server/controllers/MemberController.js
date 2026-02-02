@@ -744,7 +744,9 @@ class MemberController {
                 heightIn,
                 shiftId,
                 // Reporting
-                department, designation, program, currentYear, fatherName, enrollmentNo
+                department, designation, program, currentYear, fatherName, enrollmentNo,
+                // System/Auth
+                authUserId, password
             } = req.body;
 
             // Height Conversion Logic
@@ -818,7 +820,15 @@ class MemberController {
             if (program !== undefined) updates.program = program || null;
             if (currentYear !== undefined) updates.current_year = currentYear ? String(currentYear) : null;
             if (fatherName !== undefined) updates.father_name = fatherName || null;
+
             if (enrollmentNo !== undefined) updates.enrollment_no = enrollmentNo || null;
+
+            // System/Auth Updates
+            if (authUserId !== undefined) updates.auth_user_id = authUserId || null;
+            if (email !== undefined) updates.email = email || null; // Uniqueness checked in transaction or before
+            if (password) {
+                updates.password_hash = await bcrypt.hash(password, 10);
+            }
 
 
             // Transaction
@@ -903,21 +913,25 @@ class MemberController {
 
                 // Check Uniqueness
                 const orConditions = [];
+                // ONLY check if value is provided and not null/empty
                 if (email) orConditions.push({ email: email });
                 if (phone) orConditions.push({ phone: phone });
+                if (universityCode) orConditions.push({ university_code: universityCode });
+                // Note: sponsor_employee_code is NOT unique
 
                 if (orConditions.length > 0) {
                     const check = await tx.users.findFirst({
                         where: {
                             AND: [
-                                { id: { not: memberId } },
+                                { id: { not: memberId } }, // Ignore self
                                 { OR: orConditions }
                             ]
                         }
                     });
                     if (check) {
-                        if (email && check.email === email) throw new ValidationError('Email already registered');
-                        if (phone && check.phone === phone) throw new ValidationError('Phone number already registered');
+                        if (email && check.email === email) throw new ValidationError(`Email '${email}' is already registered`);
+                        if (phone && check.phone === phone) throw new ValidationError(`Phone number '${phone}' is already registered`);
+                        if (universityCode && check.university_code === universityCode) throw new ValidationError(`University Code '${universityCode}' is already registered`);
                     }
                 }
 
@@ -1442,7 +1456,7 @@ class MemberController {
                                 // batch? Not in schema, ignoring
 
                                 is_active: true,
-                                created_at: dojDate || new Date()
+                                created_at: new Date()
                             }
                         });
 
