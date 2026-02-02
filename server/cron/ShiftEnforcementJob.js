@@ -43,7 +43,7 @@ class ShiftEnforcementJob {
                     is_active: true,
                     shift_id: { not: null },
                     subscriptions: {
-                        some: { status: 'active' } // Only enforce for active members
+                        some: { status: { in: ['active', 'upcoming'] } } // Enforce for active and upcoming members
                     }
                 },
                 include: {

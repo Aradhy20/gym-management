@@ -186,6 +186,41 @@ class SoapClient {
       <varToDate>${this.escapeXml(toDate)}</varToDate>
     </DeviceCommand_GetDeviceLogs>`;
   }
+  static async getDeviceLogs(device, dateStr) {
+    // Determine Location: Use uppercase device name as fallback if no location field
+    // In future we might want to store 'location_string' in DB
+    const location = device.device_name ? device.device_name.toUpperCase() : 'UNISEX-GYM';
+
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+               xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetDeviceLogs xmlns="http://tempuri.org/">
+      <UserName>${this.escapeXml(device.username || 'admin')}</UserName>
+      <Password>${this.escapeXml(device.password || '')}</Password>
+      <Location>${this.escapeXml(location)}</Location>
+      <LogDate>${this.escapeXml(dateStr)}</LogDate>
+    </GetDeviceLogs>
+  </soap:Body>
+</soap:Envelope>`;
+
+    const action = 'http://tempuri.org/GetDeviceLogs';
+
+    // logic similar to sendRequest but specialized for this return type
+    // We can reuse sendRequest if we pass the body, but sendRequest wraps in Envelope which we just built manually?
+    // Wait, sendRequest takes BODY (contents of soap:Body).
+    // so I should just construct the INNER part.
+
+    const innerBody = `<GetDeviceLogs xmlns="http://tempuri.org/">
+      <UserName>${this.escapeXml(device.username || 'admin')}</UserName>
+      <Password>${this.escapeXml(device.password || '')}</Password>
+      <Location>${this.escapeXml(location)}</Location>
+      <LogDate>${this.escapeXml(dateStr)}</LogDate>
+    </GetDeviceLogs>`;
+
+    return this.sendRequest(device.ip_address, device.port || 80, action, innerBody);
+  }
 }
 
 module.exports = SoapClient;

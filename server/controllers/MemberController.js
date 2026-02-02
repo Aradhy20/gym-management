@@ -1169,7 +1169,8 @@ class MemberController {
                 { header: 'Emergency Contact No_', key: 'emergencyPhone', width: 20 },
                 { header: 'Finger No_', key: 'biometricId', width: 15 },
                 { header: 'Member Type', key: 'memberType', width: 15 }, // Optional
-                { header: 'Branch ID', key: 'branchId', width: 10 }      // Optional
+                { header: 'Branch ID', key: 'branchId', width: 10 },      // Optional
+                { header: 'Shift Name', key: 'shiftName', width: 20 }
             ];
 
             // Add example row based on user pattern
@@ -1194,7 +1195,11 @@ class MemberController {
                 emergencyPhone: '9876543211',
                 biometricId: '220467xx',
                 memberType: 'Student',
-                branchId: 1
+                biometricId: '220467xx',
+                memberType: 'Student',
+                memberType: 'Student',
+                branchId: 1,
+                shiftName: 'Morning Shift'
             });
 
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -1371,6 +1376,9 @@ class MemberController {
                     const academicYear = getValue(['Academic Year', 'current_year', 'AcademicYear']);
                     const doJ = getValue(['Date of Joining', 'doj']);
 
+                    // Shift
+                    const shiftNameVal = getValue(['Shift Name', 'ShiftName', 'shift', 'Shift']);
+
                     // --- VALIDATION ---
                     if (!universityCode && !email) {
                         throw new Error('Skipped: Missing both ID (Student No) and Email');
@@ -1384,6 +1392,10 @@ class MemberController {
                     const whereConditions = [];
                     if (universityCode) whereConditions.push({ university_code: universityCode });
                     if (email) whereConditions.push({ email: email });
+                    if (enrollmentNo) {
+                        whereConditions.push({ enrollment_no: enrollmentNo });
+                        whereConditions.push({ university_code: enrollmentNo });
+                    }
 
                     const existing = await prisma.users.findFirst({
                         where: { OR: whereConditions }
@@ -1393,8 +1405,8 @@ class MemberController {
                         results.skipped++;
                         results.errors.push({
                             row: rowNumber,
-                            message: `Skipped: Duplicate found (ID: ${existing.university_code}, Email: ${existing.email})`,
-                            data: { name: firstName, code: universityCode, email }
+                            message: `Skipped: Duplicate found (ID: ${existing.university_code}, Enroll: ${existing.enrollment_no}, Email: ${existing.email})`,
+                            data: { name: firstName, code: universityCode, email, enrollmentNo }
                         });
                         continue;
                     }
@@ -1428,6 +1440,20 @@ class MemberController {
                     }
                     const passwordHash = await bcrypt.hash(passwordPlain, 10);
 
+                    // --- LOOKUP SHIFT & PACKAGE ---
+                    let foundShiftId = null;
+                    if (shiftNameVal) {
+                        const shift = await prisma.shifts.findFirst({
+                            where: {
+                                name: { equals: shiftNameVal, mode: 'insensitive' },
+                                branch_id: branchId // strict check for branch
+                            }
+                        });
+                        if (shift) foundShiftId = shift.id;
+                    }
+
+
+
                     // --- DB INSERTION ---
                     await prisma.$transaction(async (tx) => {
                         const newUser = await tx.users.create({
@@ -1456,6 +1482,7 @@ class MemberController {
                                 // batch? Not in schema, ignoring
 
                                 is_active: true,
+                                shift_id: foundShiftId || null,
                                 created_at: new Date()
                             }
                         });
@@ -1485,6 +1512,8 @@ class MemberController {
                             }],
                             skipDuplicates: true
                         });
+
+
                     });
 
                     results.success++;

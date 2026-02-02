@@ -7,44 +7,48 @@ class AttendanceService {
      * Format usually: "PIN=101\tTime=2024-01-01 10:00:00\tStatus=0\tVerify=1\tWorkCode=0\n..."
      * @param {string} strDataList 
      */
+    /**
+     * Parse the CSV-like string data from GetDeviceLogs
+     * Format: "2026-02-02 17:49:50,24059153,Physical EDUCATION,UNISEX-GYM,INOUT;"
+     */
     static parseLogs(strDataList) {
         if (!strDataList || typeof strDataList !== 'string') return [];
 
         const logs = [];
-        const lines = strDataList.split('\n');
+        // Split by semicolon first (based on observed output ending with ;)
+        // Or split by newline if applicable? Ideally the format seems to be one line or separated by newlines/semicolons.
+        // Debug output showed newlines. Let's split by newline first.
+        const lines = strDataList.split(/[\r\n]+/);
 
         for (const line of lines) {
             const trimmed = line.trim();
             if (!trimmed) continue;
 
-            // Simple parser for key=value format
-            const entry = {};
-            // Check if line contains Key=Value pairs
-            if (trimmed.includes('=')) {
-                const parts = trimmed.split('\t'); // Tab separated
-                parts.forEach(p => {
-                    const [key, val] = p.split('=');
-                    if (key && val) entry[key] = val;
-                });
-            } else {
-                // Fallback: Assume positional TSV: PIN [TAB] Time [TAB] Status(opt)
-                const parts = trimmed.split('\t');
-                if (parts.length >= 2) {
-                    entry.PIN = parts[0];
-                    entry.Time = parts[1];
-                    entry.Status = parts[2] || '0';
-                    entry.Verify = parts[3] || '1';
-                }
-            }
+            // Expected: Date Time, UserID, Dept, Location, Type;
+            // Remove trailing semicolon if exists
+            const cleanLine = trimmed.replace(/;$/, '');
+            const parts = cleanLine.split(',');
 
-            if (entry.PIN && entry.Time) {
-                logs.push({
-                    pin: entry.PIN,
-                    time: entry.Time,
-                    status: entry.Status || '0', // 0=CheckIn/Gen, 1=CheckOut often
-                    verify: entry.Verify || '1',
-                    raw: entry // Keep raw parts or reconstructed object
-                });
+            if (parts.length >= 4) {
+                // parts[0] = Timestamp (2026-02-02 17:49:50)
+                // parts[1] = UserID / EmpCode
+                // parts[2] = Dept
+                // parts[3] = Location
+                // parts[4] = Type (INOUT) - Optional?
+
+                const timeStr = parts[0].trim();
+                const userId = parts[1].trim();
+                const type = parts[4] ? parts[4].trim() : '0';
+
+                if (timeStr && userId) {
+                    logs.push({
+                        pin: userId,
+                        time: timeStr,
+                        status: type, // 'INOUT' or raw status
+                        verify: '1', // Default
+                        raw: cleanLine
+                    });
+                }
             }
         }
         return logs;
@@ -64,61 +68,50 @@ class AttendanceService {
             if (!device) throw new Error('Device not found');
             if (!device.is_active) return { success: false, message: 'Device inactive' };
 
-            // Determine Time Range
-            // Default to yesterday if first time, or last sync time
-            let fromDate = new Date();
-            fromDate.setDate(fromDate.getDate() - 1);
-            fromDate.setHours(0, 0, 0, 0);
+            // Fetch logs for TODAY (and maybe yesterday if near midnight? Let's stick to Today as requested first)
+            // Format: DD-MMM-YYYY (e.g. 02-Feb-2026)
+            const dateObj = new Date();
+            const year = dateObj.getFullYear();
+            const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            const month = monthNames[dateObj.getMonth()];
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            const dateStr = `${day}-${month}-${year}`;
 
-            if (device.last_sync_time) {
-                fromDate = new Date(device.last_sync_time);
-            }
+            console.log(`[Attendance Sync] Querying Device: ${device.device_name} for Date: ${dateStr}`);
 
-            // Format for specific device requirement if needed
-            // eSSL often accepts YYYY-MM-DD HH:mm:ss
-            const fromStr = fromDate.toISOString().replace('T', ' ').split('.')[0];
-            const toStr = new Date().toISOString().replace('T', ' ').split('.')[0]; // Now
-
-            // Call SOAP API
-            const xmlBody = SoapClient.createGetDeviceLogsBody(fromStr, toStr, device);
-            const soapRes = await SoapClient.sendRequest(device.ip_address, device.port, 'http://tempuri.org/DeviceCommand_GetDeviceLogs', xmlBody);
+            const soapRes = await SoapClient.getDeviceLogs(device, dateStr);
 
             if (!soapRes.success) {
                 console.error(`Failed to sync logs from device ${device.device_name}: ${soapRes.error}`);
                 return { success: false, message: soapRes.error };
             }
 
-            // Parse Response
-            const responseBody = soapRes.data['soap:Envelope']['soap:Body'][0]['DeviceCommand_GetDeviceLogsResponse'][0];
-            const strDataList = responseBody['DeviceCommand_GetDeviceLogsResult'] ? responseBody['DeviceCommand_GetDeviceLogsResult'][0] : '';
-            // console.log('--- [DEBUG] Raw Device Data Start ---');
-            // console.log(strDataList);
-            // console.log('--- [DEBUG] Raw Device Data End ---');
+            // Parse Response: The result is in GetDeviceLogsResult
+            const responseBody = soapRes.data['soap:Envelope']['soap:Body'][0]['GetDeviceLogsResponse'][0];
+            const resultStr = responseBody['GetDeviceLogsResult'] ? responseBody['GetDeviceLogsResult'][0] : '';
 
-            const logs = this.parseLogs(strDataList);
+            const logs = this.parseLogs(resultStr);
             console.log(`[Attendance] Fetched ${logs.length} logs from ${device.device_name}`);
 
             let insertedCount = 0;
             if (logs.length > 0) {
                 // Bulk prepare data
-                // We need to map PIN to User ID one by one or bulk fetch map
-                // To be safe and handling text vs int pins, we iterate or optimize.
-
                 // Optimization: Collect all unique PINs
                 const uniquePins = [...new Set(logs.map(l => l.pin))];
 
                 // Fetch users for these PINs
+                // Device uses biometric_id (EmployeeCode), not university_code
                 const users = await prisma.users.findMany({
                     where: {
-                        university_code: { in: uniquePins }
+                        biometric_id: { in: uniquePins }
                     },
-                    select: { id: true, university_code: true }
+                    select: { id: true, biometric_id: true }
                 });
 
                 // Map PIN -> UserID
                 const pinToUserId = {};
                 users.forEach(u => {
-                    if (u.university_code) pinToUserId[u.university_code] = u.id;
+                    if (u.biometric_id) pinToUserId[u.biometric_id] = u.id;
                 });
 
                 // Prepare records
@@ -129,9 +122,9 @@ class AttendanceService {
                         recordsToInsert.push({
                             user_id: userId,
                             device_id: device.id,
-                            punch_time: new Date(log.time), // Log time is usually local string
+                            punch_time: new Date(log.time), // Log time is usually local string, Date parse handles ISO-like
                             punch_type: log.status,
-                            raw_data: JSON.stringify(log.raw || log)
+                            raw_data: JSON.stringify(log.raw)
                         });
                     }
                 }
